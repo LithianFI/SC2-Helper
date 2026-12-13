@@ -49,6 +49,8 @@ mod tests {
                 at_seconds,
                 text: format!("at {at_seconds}"),
                 say: None,
+                unit: String::new(),
+                count: 1,
             })
             .collect()
     }

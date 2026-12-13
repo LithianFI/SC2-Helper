@@ -1,8 +1,11 @@
 //! Build-order files for live mode: `<app data>/builds/<matchup>/*.toml`, read on every
 //! request so edits show up without restarting. The chosen build per matchup is a store setting.
 
+use crate::commands::load_game;
 use crate::cues::CueControl;
+use crate::detail::shown_player;
 use crate::library::Library;
+use sc2_analysis::{PlannedStep, StepCheck, check_build};
 use sc2_live::{BuildOrder, is_matchup, load_builds};
 use sc2_store::{Store, StoreResult};
 use serde::Serialize;
@@ -150,6 +153,79 @@ pub fn select_build(
         .map_err(|error| error.to_string())?;
     cues.builds_changed();
     Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepCheckView {
+    pub planned_seconds: f64,
+    pub text: String,
+    pub count: u32,
+    pub is_checked: bool,
+    /// When the first one started; `None` if not checked or none were made.
+    pub actual_seconds: Option<f64>,
+    pub found: u32,
+    pub is_estimated: bool,
+}
+
+/// Planned vs actual: each step of the build against the game's replay.
+#[tauri::command]
+pub fn compare_build(
+    folder: State<'_, BuildsFolder>,
+    library: State<'_, Library>,
+    game_id: i64,
+    build_id: String,
+) -> Result<Vec<StepCheckView>, String> {
+    let (builds, _) = load_builds(&folder.0);
+    let build = builds
+        .into_iter()
+        .find(|build| build.id == build_id)
+        .ok_or_else(|| format!("build {build_id} not found"))?;
+    let (replay, owner) = load_game(&library, game_id)?;
+    let player = shown_player(&replay, owner)
+        .ok_or_else(|| format!("game {game_id}: the replay has no players"))?;
+    let empty = sc2_model::PlayerBuild {
+        player_id: player.player_id,
+        steps: Vec::new(),
+        workers_built: 0,
+    };
+    let actual = replay.build_of(player.player_id).unwrap_or(&empty);
+    let planned: Vec<PlannedStep> = build
+        .steps
+        .iter()
+        .map(|step| PlannedStep {
+            at_seconds: step.at_seconds,
+            unit: Some(step.unit.clone()),
+            count: step.count,
+        })
+        .collect();
+    let checks = check_build(&planned, actual);
+    Ok(build
+        .steps
+        .into_iter()
+        .zip(checks)
+        .map(|(step, check)| step_check_view(step, check))
+        .collect())
+}
+
+fn step_check_view(step: sc2_live::BuildOrderStep, check: StepCheck) -> StepCheckView {
+    let (is_checked, actual_seconds, found, is_estimated) = match check {
+        StepCheck::NotChecked => (false, None, 0, false),
+        StepCheck::Checked {
+            actual_start_seconds,
+            found,
+            is_estimated,
+        } => (true, actual_start_seconds, found, is_estimated),
+    };
+    StepCheckView {
+        planned_seconds: step.at_seconds,
+        text: step.text,
+        count: step.count,
+        is_checked,
+        actual_seconds,
+        found,
+        is_estimated,
+    }
 }
 
 #[cfg(test)]

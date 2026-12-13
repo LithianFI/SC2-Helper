@@ -4,6 +4,9 @@
 # One file per build, in a folder per matchup (PvP, PvT, PvZ, PvR for random).
 # time = when to start the step, as the game clock shows it (m:ss).
 # say  = optional; what to speak instead of text.
+# unit, count = optional; what the step makes, for checking it against your replays.
+#   Without them the text is used, and a "×3" or "x3" at its end is the count.
+#   Names are the game's (e.g. CyberneticsCore, WarpGateResearch); spaces and case don't matter.
 
 name = "DT Prism (example)"
 notes = "Twilight into Dark Shrine off two bases, Warp Prism to drop DTs."
@@ -69,6 +72,11 @@ text = "Gateway ×3"
 say = "Three gates"
 
 [[steps]]
+time = "3:57"
+text = "Warp Prism"
+say = "Prism"
+
+[[steps]]
 time = "4:05"
 text = "Shield Battery"
 say = "Battery"
@@ -79,16 +87,17 @@ text = "Pylon ×2"
 say = "Two pylons"
 
 [[steps]]
-time = "4:32"
-text = "Warp Prism"
-say = "Prism"
+time = "4:39"
+text = "Assimilator"
+say = "Gas"
 
 [[steps]]
 time = "4:39"
-text = "Assimilator, Pylon"
-say = "Gas and pylon"
+text = "Pylon"
 
 [[steps]]
 time = "4:47"
 text = "Warp in Dark Templar ×4"
 say = "Warp in DTs"
+unit = "DarkTemplar"
+count = 4

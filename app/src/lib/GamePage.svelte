@@ -4,6 +4,7 @@
   import { endedAt, gameTime, unitName } from "./format";
   import TimeChart from "./TimeChart.svelte";
   import Timeline from "./Timeline.svelte";
+  import PlanCheck from "./PlanCheck.svelte";
   import { CHART } from "./theme";
 
   let { gameId, onBack }: { gameId: number; onBack: () => void } = $props();
@@ -65,6 +66,7 @@
               : []),
           ]}
         />
+        <PlanCheck {gameId} matchup={detail.matchup} />
         <TimeChart
           title="Workers"
           seconds={detail.series.seconds}

@@ -1,12 +1,14 @@
 //! Coaching metrics derived from a parsed [`Replay`], for one player at a time.
 
 mod abilities;
+mod build_check;
 mod chrono;
 mod period;
 mod probes;
 mod supply;
 mod workers;
 
+pub use build_check::{PlannedStep, StepCheck, check_build, known_name};
 pub use chrono::ChronoUsage;
 pub use period::Period;
 pub use probes::ProbeProduction;

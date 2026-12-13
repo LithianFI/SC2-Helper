@@ -65,10 +65,17 @@ pub struct ChronoSummary {
     pub targets: Vec<(String, u32)>,
 }
 
+/// Whose view a game's pages show: the owner, or the first player in games they observed.
+pub fn shown_player(replay: &Replay, owner: ToonHandle) -> Option<&Player> {
+    replay
+        .player_by_toon(owner)
+        .or_else(|| replay.players.first())
+}
+
 /// `None` if the replay has no players.
 pub fn game_detail(replay: &Replay, owner: ToonHandle) -> Option<GameDetail> {
     let owner_player = replay.player_by_toon(owner);
-    let player = owner_player.or_else(|| replay.players.first())?;
+    let player = shown_player(replay, owner)?;
     let analysis = analyse_player(replay, player.player_id, &AnalysisSettings::default());
     let build = replay.build_of(player.player_id);
     Some(GameDetail {

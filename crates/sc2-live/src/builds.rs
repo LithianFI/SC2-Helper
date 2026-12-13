@@ -28,6 +28,11 @@ pub struct BuildOrderStep {
     pub text: String,
     /// What to speak instead of `text`, if set.
     pub say: Option<String>,
+    /// What the step makes, for checking it against a replay: the file's `unit`, else
+    /// `text` without a count suffix. Whether it names a real unit is up to the checker.
+    pub unit: String,
+    /// How many: the file's `count`, else a `×3`/`x3` suffix of `text`, else 1.
+    pub count: u32,
 }
 
 #[derive(Debug)]
@@ -72,6 +77,8 @@ struct StepFile {
     time: String,
     text: String,
     say: Option<String>,
+    unit: Option<String>,
+    count: Option<u32>,
 }
 
 pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, BuildError> {
@@ -85,8 +92,11 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
                 step: index + 1,
                 time: step.time.clone(),
             })?;
+            let (text_unit, text_count) = split_count(&step.text);
             Ok(BuildOrderStep {
                 at_seconds,
+                unit: step.unit.unwrap_or_else(|| text_unit.to_owned()),
+                count: step.count.unwrap_or(text_count),
                 text: step.text,
                 say: step.say,
             })
@@ -101,6 +111,16 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
         notes: file.notes,
         steps,
     })
+}
+
+/// "Gateway ×3" → ("Gateway", 3); text without such a suffix counts once.
+fn split_count(text: &str) -> (&str, u32) {
+    let trimmed = text.trim();
+    let suffix = trimmed.rsplit_once(' ').and_then(|(name, last)| {
+        let digits = last.strip_prefix('×').or_else(|| last.strip_prefix('x'))?;
+        Some((name.trim_end(), digits.parse().ok()?))
+    });
+    suffix.unwrap_or((trimmed, 1))
 }
 
 /// `m:ss` as on the game clock, e.g. `1:29`.
@@ -197,6 +217,34 @@ mod tests {
         assert_eq!(build.steps[0].text, "Pylon");
         assert_eq!(build.steps[0].at_seconds, 17.0);
         assert_eq!(build.steps[1].say.as_deref(), Some("Gate"));
+    }
+
+    #[test]
+    fn unit_and_count_come_from_text_unless_given() {
+        let text = r#"
+            name = "x"
+            [[steps]]
+            time = "3:37"
+            text = "Gateway ×3"
+            [[steps]]
+            time = "4:00"
+            text = "Warp in DTs"
+            unit = "DarkTemplar"
+            count = 4
+            [[steps]]
+            time = "4:10"
+            text = "Pylon x2"
+        "#;
+        let build = parse_build("PvZ/x.toml", "PvZ", text).unwrap();
+        let units: Vec<(&str, u32)> = build
+            .steps
+            .iter()
+            .map(|step| (step.unit.as_str(), step.count))
+            .collect();
+        assert_eq!(
+            units,
+            vec![("Gateway", 3), ("DarkTemplar", 4), ("Pylon", 2)]
+        );
     }
 
     #[test]

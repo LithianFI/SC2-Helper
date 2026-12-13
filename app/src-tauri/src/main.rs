@@ -43,6 +43,7 @@ fn main() {
             commands::live_state,
             builds::list_builds,
             builds::select_build,
+            builds::compare_build,
             cues::cue_settings,
             cues::set_cue_settings
         ])

@@ -70,6 +70,10 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Cues: `sc2_live::CueTracker` (each step once, `lead` s early, default 5, skips cues >3 s stale);
   app `cues.rs` speaks via `tts` from the poller thread. Settings `cue.muted`, `cue.lead_seconds`.
   Linux needs the speech-dispatcher daemon (package `speech-dispatcher`; `libspeechd` alone is not enough).
+- Planned vs actual: `sc2_analysis::check_build`. Build steps have optional `unit`/`count` (else text, with a
+  `×3`/`x3` suffix as count). Trained units/research: start = finish − build time (table in
+  `build_check.rs`, LotV 5.0.x, no Chrono → shown "≈"). Matches only within 60 s of the plan, else "missed".
+  Verified: example build vs its source game (Old Sun Temple (6)) matches every step within 1 s.
 - App: `live.rs` polls every 1 s on its own thread, emits `live-changed` (LiveView) on change; Live tab.
 
 ## Known debt / open items

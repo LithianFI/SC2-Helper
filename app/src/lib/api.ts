@@ -148,3 +148,18 @@ export interface CueSettings {
 export const cueSettings = () => invoke<CueSettings>("cue_settings");
 export const setCueSettings = (isMuted: boolean, leadSeconds: number) =>
   invoke<CueSettings>("set_cue_settings", { isMuted, leadSeconds });
+
+export interface StepCheck {
+  plannedSeconds: number;
+  text: string;
+  count: number;
+  isChecked: boolean;
+  /** When the first one started; null if not checked or none were made. */
+  actualSeconds: number | null;
+  found: number;
+  /** The start was worked out from a finish time (trained units, research). */
+  isEstimated: boolean;
+}
+
+export const compareBuild = (gameId: number, buildId: string) =>
+  invoke<StepCheck[]>("compare_build", { gameId, buildId });
