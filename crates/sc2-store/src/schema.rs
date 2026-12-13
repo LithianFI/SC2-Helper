@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
 /// Bump when the schema changes, and add the step to `migrate`.
-const SCHEMA_VERSION: i32 = 6;
+const SCHEMA_VERSION: i32 = 7;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE games (
@@ -132,6 +132,20 @@ CREATE TABLE player_tags (
 );
 ";
 
+/// The owners' notes and labels on opponents, by account so re-imports keep them.
+const SCHEMA_V7: &str = "
+CREATE TABLE opponent_notes (
+    toon         TEXT PRIMARY KEY,
+    note         TEXT NOT NULL,
+    updated_unix INTEGER NOT NULL
+);
+CREATE TABLE opponent_labels (
+    toon  TEXT NOT NULL,
+    label TEXT NOT NULL,
+    PRIMARY KEY (toon, label)
+);
+";
+
 pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "foreign_keys", true)?;
     let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -152,6 +166,9 @@ pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     }
     if version < 6 {
         connection.execute_batch(SCHEMA_V6)?;
+    }
+    if version < 7 {
+        connection.execute_batch(SCHEMA_V7)?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)
 }

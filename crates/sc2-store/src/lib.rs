@@ -1,6 +1,7 @@
 //! SQLite storage for imported games and their metrics. Holds summaries only;
 //! timelines are re-read from the replay file when needed (~10 ms).
 
+mod opponents;
 mod schema;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -9,6 +10,7 @@ use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+pub use opponents::{OpponentGame, OpponentSummary};
 pub use rusqlite::Error as StoreError;
 
 /// How long a write waits for another connection's write to finish.

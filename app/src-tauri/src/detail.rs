@@ -21,6 +21,8 @@ pub struct GameDetail {
     pub result: &'static str,
     pub matchup: String,
     pub opponents: Vec<String>,
+    /// Accounts of the human opponents, for their opponent-database entries.
+    pub opponent_toons: Vec<String>,
     pub build: Vec<BuildStepRow>,
     pub workers_built: u32,
     pub series: StatsSeries,
@@ -100,6 +102,12 @@ pub fn game_detail(replay: &Replay, owner: Option<ToonHandle>) -> Option<GameDet
         result: player.result.name(),
         matchup: replay.matchup_for(player),
         opponents: opponent_names(replay, player),
+        opponent_toons: replay
+            .players
+            .iter()
+            .filter(|other| other.team != player.team && other.is_human)
+            .map(|other| other.toon.to_string())
+            .collect(),
         build: build.map_or_else(Vec::new, |build| {
             build.steps.iter().map(build_step_row).collect()
         }),

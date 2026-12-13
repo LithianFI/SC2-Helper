@@ -8,45 +8,45 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 
 ## Architecture (agreed)
 - Rust workspace, crates under `crates/`; Tauri 2 + Svelte 5/TS (pnpm) in `app/`, crate `sc2-helper-app`.
-- `sc2-model` domain types; `sc2-parse` the only crate touching `s2protocol`; `sc2-analysis` metrics;
-  `sc2-store` SQLite (rusqlite bundled, summaries only, timelines re-read from file); `sc2-library`
-  discovery (incl. Wine/Proton prefixes), import, watcher (file emitted once its size is stable 1 s);
-  `sc2-live` Client API + build files.
+- `sc2-model` types; `sc2-parse` (only user of `s2protocol`); `sc2-analysis`; `sc2-store` SQLite (summaries
+  only); `sc2-library` discovery (Wine/Proton too), import, watcher (stable 1 s); `sc2-live` Client API + builds.
 - Run `cd app && pnpm tauri dev`. Checks: `cargo test -q`, `cargo clippy -q --all-targets`, `pnpm check`.
-- App worker thread (own Store connection) imports + watches, takes `WorkerEvent`s (new replay, reference
-  folders changed) on one channel, emits `library-changed` (LibraryStatus).
+- App worker thread (own Store) imports + watches via `WorkerEvent`s, emits `library-changed`.
   DB `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Pins: Tauri + plugins 2.x (3.0 is alpha), TypeScript 6 (svelte-check lacks TS 7).
 - Svelte 5 trims whitespace at tag edges: write separators as `{" vs "}`.
-- Window min 1024×640 (all tabs + status fit); header title/tabs never shrink, status items ellipsize.
+- Window min 1024×640; header title/tabs never shrink, status items ellipsize (7 tabs: status ~icon only).
   Overflow check: headless Chromium + scratch Vite config mocking Tauri; `optimizeDeps.exclude: ["svelte"]`.
 - Done: parse, analysis, store/watch, list, game page, live (no second window: user decision), planned vs
-  actual, economy + Trends, settings, pro library, Builds tab, opening tags. Roadmap (agreed 2026-12-13):
-  opponent DB (notes, manual tags, live name lookup) → last N days/games filter → win-rate breakdowns +
-  rating trend (`scaled_rating` in init data, unverified) → army/trades.
+  actual, economy + Trends, settings, pro library, Builds tab, opening tags, opponent DB. Roadmap next:
+  last N days/games filter → win-rate breakdowns + rating trend (`scaled_rating`, unverified) → army/trades.
 
 ## Opening tags (`sc2_analysis::opening_tags`, `openings.rs`)
 - Both players tagged (user choice); `UnitLife.position` (map cells). Main = first town hall. Rules and
   thresholds documented in the module, from 70 own + 59 pro 1v1s. Proxy = production ≥70 from own main
   and nearer the enemy; rushes (cannon/bunker/spine/hatch) also ≤45 from the enemy main. Lone forward
   Pylons are not proxies (common pro warp-in Pylons). "One base" only if the game lasted past 4:00.
-- Stored in `player_tags` (schema v6), rewritten on every re-import → manual tags (opponent-DB step)
-  need their own table keyed by game_key + toon. List shows opponent tags only (both columns overflow
-  at 1024); own tags in the Opening filter and on the game page (computed from the re-read replay).
+- Stored in `player_tags` (schema v6), rewritten on re-import. List shows opponent tags only (two columns
+  overflow at 1024); own tags in the Opening filter and on the game page (from the re-read replay).
+
+## Opponent database (`sc2-store/src/opponents.rs`, Opponents tab)
+- Opponent = human on the other team in own `played` games ≥60 s, keyed by toon. Notes/labels in
+  `opponent_notes`/`opponent_labels` (schema v7) by toon, so re-imports keep them. No per-game manual
+  tags, lookup shown not spoken (user decisions). Left 4v4s are "Undecided": counted in games, not W–L.
+- Live: on game appear, `LiveGame::opponent()` (1v1) name → `opponents_named` (any name used, case-
+  insensitive, clan prefix `<X>`/`[X]` stripped, owners' regions) → `knownOpponents` in LiveView.
+  Whether the Client API name carries a clan tag is unverified.
 
 ## Pro replay library
 - Folders via `tauri-plugin-dialog`, setting `library.reference_folders` (newline-separated); recursive scan
   and watch; may not overlap own folders. Removing one deletes its games, not the files.
 - `games.source` = own/reference (schema v5); reference games have empty `owner_toon` and a
   `reference:`-prefixed game_key, so a game in both places is kept twice. Game page shows player 1.
-- Benchmarks: `list_reference_rows` = pro games as GameRows, one per player; `trends.ts` `benchmark()` =
-  pros' median + middle half (25–75 %) per matchup, ≥5 games. Dashed line + band on Trends (user chose
-  a band over length-matched lines), tiles, and "Compared with pros" on own game pages.
-- Save as build: `sc2_analysis::draft_build` (estimated starts, repeats within 5 s grouped ×N, cut-off 6:00)
-  → `sc2_live::save_new_build` writes a new `builds/<matchup>/<slug>.toml`. Protoss only (user decision).
-- Builds tab: form editor (user choice over raw TOML; hand-written comments are lost on save). Save keeps
-  the file name (Live selection stays); `sc2_live::overwrite_build`/`delete_build` refuse ids outside
-  `<matchup>/<file>.toml`. Empty unit/count = from the text (`NewBuildStep::edited`, `buildEdit.ts`).
+- Benchmarks: `list_reference_rows` (one GameRow per pro player); `trends.ts` `benchmark()` = median +
+  25–75 % band per matchup, ≥5 games (user chose a band); Trends, tiles, "Compared with pros".
+- Save as build: `draft_build` (estimated starts, ×N within 5 s, 6:00) → new `builds/<matchup>/<slug>.toml`; Protoss only.
+- Builds tab: form editor (user choice; TOML comments lost on save). Save keeps the file name; overwrite/
+  delete refuse ids outside `<matchup>/<file>.toml`. Empty unit/count = from the text (`buildEdit.ts`).
   Leaving the tab asks via `leaveDraft`; closing the window does not ask yet.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)

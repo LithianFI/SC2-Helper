@@ -20,6 +20,7 @@
   import TrendsPage from "./lib/TrendsPage.svelte";
   import ProPage from "./lib/ProPage.svelte";
   import BuildsPage from "./lib/BuildsPage.svelte";
+  import OpponentsPage from "./lib/OpponentsPage.svelte";
 
   const ALL_MATCHUPS = "all";
   const ALL_OPENINGS = "all";
@@ -36,9 +37,11 @@
   let matchup = $state(ALL_MATCHUPS);
   let opening = $state(ALL_OPENINGS);
   let selectedGameId = $state<number | null>(null);
-  type Tab = "games" | "trends" | "pro" | "builds" | "live" | "settings";
+  type Tab = "games" | "trends" | "opponents" | "pro" | "builds" | "live" | "settings";
   let tab = $state<Tab>("games");
   let buildsPage = $state<BuildsPage | undefined>();
+  /** The player open on the Opponents tab. */
+  let opponentToon = $state<string | null>(null);
   let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [] });
 
   // What the settings include; the Settings page itself sees every game.
@@ -106,6 +109,7 @@
 <StatusBar {status}>
   <button class:active={tab === "games"} onclick={() => selectTab("games")}>Games</button>
   <button class:active={tab === "trends"} onclick={() => selectTab("trends")}>Trends</button>
+  <button class:active={tab === "opponents"} onclick={() => selectTab("opponents")}>Opponents</button>
   <button class:active={tab === "pro"} onclick={() => selectTab("pro")}>Pro</button>
   <button class:active={tab === "builds"} onclick={() => selectTab("builds")}>Builds</button>
   <button class:active={tab === "live"} onclick={() => selectTab("live")}>Live</button>
@@ -116,6 +120,14 @@
   <LivePanel />
 {:else if tab === "trends"}
   <TrendsPage games={includedGames} {proRows} />
+{:else if tab === "opponents"}
+  <OpponentsPage
+    bind:selectedToon={opponentToon}
+    onOpenGame={(id) => {
+      selectedGameId = id;
+      tab = "games";
+    }}
+  />
 {:else if tab === "builds"}
   <BuildsPage bind:this={buildsPage} />
 {:else if tab === "pro"}
@@ -129,6 +141,10 @@
       onBack={() => (selectedGameId = null)}
       row={games.find((game) => game.id === selectedGameId) ?? null}
       {proRows}
+      onOpenOpponent={(toon) => {
+        opponentToon = toon;
+        tab = "opponents";
+      }}
     />
   {/key}
 {:else}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { gameDetail, type GameDetail, type GameRow, type TimeRange } from "./api";
+  import { gameDetail, listOpponents, type GameDetail, type GameRow, type OpponentRow, type TimeRange } from "./api";
+  import OpponentNotes from "./OpponentNotes.svelte";
   import ProComparison from "./ProComparison.svelte";
   import SaveBuildPanel from "./SaveBuildPanel.svelte";
   import TagChips from "./TagChips.svelte";
@@ -16,19 +17,38 @@
     onBack,
     row = null,
     proRows = [],
-  }: { gameId: number; onBack: () => void; row?: GameRow | null; proRows?: GameRow[] } = $props();
+    onOpenOpponent = () => {},
+  }: {
+    gameId: number;
+    onBack: () => void;
+    row?: GameRow | null;
+    proRows?: GameRow[];
+    onOpenOpponent?: (toon: string) => void;
+  } = $props();
 
 
   let detail = $state<GameDetail | null>(null);
   let isSavingBuild = $state(false);
   let loadError = $state<string | null>(null);
+  /** This game's opponents as the opponent database knows them (own games only). */
+  let opponents = $state<OpponentRow[]>([]);
 
   const totalSeconds = (ranges: TimeRange[]) =>
     Math.round(ranges.reduce((sum, range) => sum + range.endSeconds - range.startSeconds, 0));
 
+  function loadOpponents(toons: string[]) {
+    listOpponents().then(
+      (all) => (opponents = all.filter((opponent) => toons.includes(opponent.toon))),
+      (error) => (loadError = String(error)),
+    );
+  }
+
   onMount(() => {
     gameDetail(gameId).then(
-      (loaded) => (detail = loaded),
+      (loaded) => {
+        detail = loaded;
+        if (row !== null) loadOpponents(loaded.opponentToons);
+      },
       (error) => (loadError = String(error)),
     );
   });
@@ -91,6 +111,21 @@
         {/if}
       </p>
     </header>
+
+    {#each opponents as opponent (opponent.toon)}
+      <section class="panel opponent">
+        <div class="opponent-head">
+          <span>
+            <strong>{opponent.name}</strong>
+            <span class="muted">
+              played {opponent.games} {opponent.games === 1 ? "time" : "times"} ({opponent.wins}–{opponent.losses})
+            </span>
+          </span>
+          <button onclick={() => onOpenOpponent(opponent.toon)}>Open in Opponents</button>
+        </div>
+        <OpponentNotes {opponent} />
+      </section>
+    {/each}
 
     {#if isSavingBuild}
       <SaveBuildPanel {gameId} onClose={() => (isSavingBuild = false)} />
@@ -170,6 +205,16 @@
   }
   header p {
     margin: 0 0 6px;
+  }
+  .opponent {
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  .opponent-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
   }
   .openings {
     display: flex;

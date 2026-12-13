@@ -8,6 +8,7 @@ mod detail;
 mod draft;
 mod library;
 mod live;
+mod opponents;
 mod reference;
 mod settings;
 
@@ -61,7 +62,12 @@ fn main() {
             reference::list_reference_games,
             reference::list_reference_rows,
             draft::draft_build_from_game,
-            draft::save_build_from_game
+            draft::save_build_from_game,
+            opponents::list_opponents,
+            opponents::opponent_games,
+            opponents::set_opponent_note,
+            opponents::set_opponent_labels,
+            opponents::opponent_labels_in_use
         ])
         .run(tauri::generate_context!())
         .expect("failed to start SC2 Helper");

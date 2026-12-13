@@ -125,6 +125,8 @@ export interface GameDetail {
   result: "Win" | "Loss" | "Tie" | "Undecided";
   matchup: string;
   opponents: string[];
+  /** Accounts of the human opponents, matching `OpponentRow.toon`. */
+  opponentToons: string[];
   build: BuildStepRow[];
   workersBuilt: number;
   series: StatsSeries;
@@ -270,3 +272,44 @@ export const draftBuildFromGame = (gameId: number, playerId: number | null, cuto
 /** Returns the new build's id, e.g. "PvT/hero-pvt-washout-le.toml". */
 export const saveBuildFromGame = (gameId: number, playerId: number, cutoffSeconds: number, name: string) =>
   invoke<string>("save_build_from_game", { gameId, playerId, cutoffSeconds, name });
+
+export interface OpponentRow {
+  /** Account id, the opponent's identity across name changes. */
+  toon: string;
+  /** Name and clan tag in their latest game. */
+  name: string;
+  clanTag: string | null;
+  /** Earlier names, newest first. */
+  otherNames: string[];
+  races: string[];
+  games: number;
+  /** Your wins and losses against them. */
+  wins: number;
+  losses: number;
+  lastPlayedUnix: number;
+  /** Their most frequent opening tags. */
+  commonTags: { name: string; games: number }[];
+  note: string;
+  labels: string[];
+}
+
+export interface OpponentGameRow {
+  gameId: number;
+  endedAtUnix: number;
+  map: string;
+  durationSeconds: number;
+  /** Their name and race in that game. */
+  name: string;
+  race: string;
+  /** Your result. */
+  result: "Win" | "Loss" | "Tie" | "Undecided";
+  matchup: string;
+  tags: OpeningTag[];
+}
+
+export const listOpponents = () => invoke<OpponentRow[]>("list_opponents");
+export const opponentGames = (toon: string) => invoke<OpponentGameRow[]>("opponent_games", { toon });
+export const setOpponentNote = (toon: string, note: string) => invoke<void>("set_opponent_note", { toon, note });
+export const setOpponentLabels = (toon: string, labels: string[]) =>
+  invoke<void>("set_opponent_labels", { toon, labels });
+export const opponentLabelsInUse = () => invoke<string[]>("opponent_labels_in_use");

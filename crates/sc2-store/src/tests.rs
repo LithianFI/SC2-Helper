@@ -89,9 +89,10 @@ fn tag_view(tags: &[SummaryTag]) -> Vec<(bool, &str)> {
         .collect()
 }
 
-/// Takes a database back to before schema version 5 (and so before 6), to test upgrades.
+/// Takes a database back to before schema version 5 (and so before later ones), to test upgrades.
 const UNDO_VERSION_5: &str =
-    "DROP TABLE player_tags; DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
+    "DROP TABLE opponent_notes; DROP TABLE opponent_labels; DROP TABLE player_tags;
+    DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
 
 fn stamp(path: &str, size: u64) -> FileStamp {
     FileStamp {
@@ -397,4 +398,89 @@ fn tags_are_listed_from_the_summary_players_view() {
         [(false, "Early pool"), (true, "Stargate")],
         "player 2's view"
     );
+}
+
+/// Two games against OPPONENT: a win as "p1", then a newer loss as "Renamed".
+fn store_with_two_opponent_games() -> Store {
+    let mut store = Store::open_in_memory().unwrap();
+    save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
+    let mut newer = replay(200);
+    newer.players[0].name = "Renamed".into();
+    newer.players[0].result = GameResult::Win;
+    newer.players[1].result = GameResult::Loss;
+    save(&mut store, &stamp("b.SC2Replay", 10), &newer, 1);
+    store
+}
+
+#[test]
+fn opponents_sum_up_games_names_and_openings() {
+    let store = store_with_two_opponent_games();
+    let opponents = store.opponents().unwrap();
+    assert_eq!(opponents.len(), 1, "the owner is not their own opponent");
+    let opponent = &opponents[0];
+    assert_eq!(opponent.toon, OPPONENT);
+    assert_eq!(opponent.name, "Renamed");
+    assert_eq!(opponent.other_names, ["p1"]);
+    assert_eq!(opponent.races, [Race::Zerg]);
+    assert_eq!((opponent.games, opponent.wins, opponent.losses), (2, 1, 1));
+    assert_eq!(opponent.last_played_unix, 200);
+    assert_eq!(opponent.common_tags, [("Early pool".to_string(), 2)]);
+    assert!(opponent.note.is_empty() && opponent.labels.is_empty());
+}
+
+#[test]
+fn notes_and_labels_survive_reimports() {
+    let mut store = store_with_two_opponent_games();
+    store
+        .set_opponent_note(OPPONENT, "  Cannon rushes on small maps ", 500)
+        .unwrap();
+    let labels = ["cheeser", " ", "Cheeser", "proxy"].map(String::from);
+    store.set_opponent_labels(OPPONENT, &labels).unwrap();
+    // Re-importing rewrites the game rows.
+    save(&mut store, &stamp("a.SC2Replay", 11), &replay(100), 2);
+
+    let opponent = &store.opponents().unwrap()[0];
+    assert_eq!(opponent.note, "Cannon rushes on small maps");
+    assert_eq!(opponent.labels, ["cheeser", "proxy"]);
+    assert_eq!(
+        store.opponent_labels_in_use().unwrap(),
+        ["cheeser", "proxy"]
+    );
+
+    store.set_opponent_note(OPPONENT, "", 600).unwrap();
+    store.set_opponent_labels(OPPONENT, &[]).unwrap();
+    let opponent = &store.opponents().unwrap()[0];
+    assert!(opponent.note.is_empty() && opponent.labels.is_empty());
+}
+
+#[test]
+fn opponents_are_found_by_any_name_they_used() {
+    let store = store_with_two_opponent_games();
+    let found = |name: &str, regions: &[u8]| store.opponents_named(name, regions).unwrap().len();
+    assert_eq!(found("renamed", &[2]), 1, "case is ignored");
+    assert_eq!(found("p1", &[2]), 1, "an earlier name");
+    assert_eq!(found("<CLAN>Renamed", &[2]), 1);
+    assert_eq!(found("[CLAN] Renamed", &[2]), 1);
+    assert_eq!(found("Renamed", &[1]), 0, "another region");
+    assert_eq!(found("Someone", &[2]), 0);
+    assert_eq!(found("", &[2]), 0);
+}
+
+#[test]
+fn opponent_games_carry_their_openings() {
+    let store = store_with_two_opponent_games();
+    let games = store.opponent_games(OPPONENT).unwrap();
+    assert_eq!(
+        games
+            .iter()
+            .map(|game| (game.ended_at_unix, game.name.as_str(), game.owner_result))
+            .collect::<Vec<_>>(),
+        [
+            (200, "Renamed", GameResult::Loss),
+            (100, "p1", GameResult::Win)
+        ]
+    );
+    assert_eq!(games[0].matchup, "PvZ");
+    assert_eq!(games[0].tags[0].name, "Early pool");
+    assert!(store.opponent_games(OWNER).unwrap().is_empty());
 }
