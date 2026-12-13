@@ -94,6 +94,11 @@
             {Math.floor(detail.chrono.castsWasted)} wasted at full energy
           </span>
         {/if}
+        {#if detail.inject && detail.inject.uptimePercent !== null}
+          <span title="Share of Hatchery time under inject, from the first Queen until {detail.inject.windowMinutes}:00">
+            Inject uptime {Math.round(detail.inject.uptimePercent)}% ({detail.inject.injects} injects)
+          </span>
+        {/if}
         <span>{detail.workersBuilt} workers built</span>
         {#if detail.spendingQuotient !== null}
           <span title="Spending quotient: spending relative to income; higher is better">

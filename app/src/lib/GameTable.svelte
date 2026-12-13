@@ -12,6 +12,13 @@
   // Where a value starts to deserve attention. Rough guides, not benchmarks.
   const SUPPLY_BLOCKED_WARN_SECONDS = 30;
   const CHRONO_USED_WARN_PERCENT = 50;
+  const INJECT_UPTIME_WARN_PERCENT = 50;
+
+  /** Chrono for Protoss, inject for Zerg: one column, as there is no room for two. */
+  function macroWarning(game: GameRow): boolean {
+    if (game.chronoUsedPercent !== null) return game.chronoUsedPercent < CHRONO_USED_WARN_PERCENT;
+    return game.injectUptimePercent !== null && game.injectUptimePercent < INJECT_UPTIME_WARN_PERCENT;
+  }
   const PROBE_IDLE_WARN_PERCENT = 25;
 </script>
 
@@ -25,7 +32,7 @@
       <th title="Hover a tag for the evidence">Opponent opening</th>
       <th class="num">Length</th>
       <th class="num" title="Time at supply cap (below 200)">Supply blocked</th>
-      <th class="num" title="Chrono Boosts used out of those available">Chrono used</th>
+      <th class="num" title="Protoss: Chrono Boosts used out of those available. Zerg: Hatchery time under inject, first 10 minutes">Chrono / inject</th>
       <th class="num" title="Nexus time not making Probes, below 70 workers">Probe idle</th>
     </tr>
   </thead>
@@ -51,8 +58,8 @@
         <td class="num" class:warn={(game.supplyBlockedSeconds ?? 0) > SUPPLY_BLOCKED_WARN_SECONDS}>
           {seconds(game.supplyBlockedSeconds)}
         </td>
-        <td class="num" class:warn={game.chronoUsedPercent !== null && game.chronoUsedPercent < CHRONO_USED_WARN_PERCENT}>
-          {percent(game.chronoUsedPercent)}
+        <td class="num" class:warn={macroWarning(game)}>
+          {percent(game.chronoUsedPercent ?? game.injectUptimePercent)}
         </td>
         <td class="num" class:warn={(game.probeIdlePercent ?? 0) > PROBE_IDLE_WARN_PERCENT}>
           {percent(game.probeIdlePercent)}

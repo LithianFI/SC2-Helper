@@ -70,7 +70,7 @@
         >
           {#each draft?.players ?? [] as player (player.playerId)}
             <option value={player.playerId} disabled={!player.canDraft}>
-              {player.name} ({player.race}){player.canDraft ? "" : " – Protoss only for now"}
+              {player.name} ({player.race}){player.canDraft ? "" : " – race unknown"}
             </option>
           {/each}
         </select>

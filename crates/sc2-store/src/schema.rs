@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
 /// Bump when the schema changes, and add the step to `migrate`.
-const SCHEMA_VERSION: i32 = 7;
+const SCHEMA_VERSION: i32 = 8;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE games (
@@ -146,6 +146,14 @@ CREATE TABLE opponent_labels (
 );
 ";
 
+/// Zerg inject uptime. Filled by re-importing, which the analysis version bump that came
+/// with this triggers.
+const SCHEMA_V8: &str = "
+ALTER TABLE player_metrics ADD COLUMN inject_count INTEGER;
+ALTER TABLE player_metrics ADD COLUMN inject_seconds REAL;
+ALTER TABLE player_metrics ADD COLUMN inject_possible_seconds REAL;
+";
+
 pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "foreign_keys", true)?;
     let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -169,6 +177,9 @@ pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     }
     if version < 7 {
         connection.execute_batch(SCHEMA_V7)?;
+    }
+    if version < 8 {
+        connection.execute_batch(SCHEMA_V8)?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)
 }

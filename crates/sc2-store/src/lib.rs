@@ -5,7 +5,7 @@ mod opponents;
 mod schema;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use sc2_analysis::{Checkpoint, Economy, KeyTimings, OpeningTag, PlayerAnalysis};
+use sc2_analysis::{Checkpoint, Economy, InjectUsage, KeyTimings, OpeningTag, PlayerAnalysis};
 use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -105,6 +105,8 @@ pub struct PlayerMetrics {
     pub chrono_wasted: Option<f64>,
     pub probe_idle_seconds: Option<f64>,
     pub probe_nexus_seconds: Option<f64>,
+    /// Zerg only.
+    pub inject: Option<InjectUsage>,
     pub economy: Option<Economy>,
     pub timings: KeyTimings,
     /// Workers and income at fixed game times, in time order.
@@ -636,12 +638,14 @@ fn insert_analysis(
     let probes = analysis.probe_production.as_ref();
     let economy = analysis.economy.as_ref();
     let timings = &analysis.timings;
+    let inject = analysis.inject.as_ref();
     transaction.execute(
         "INSERT INTO player_metrics (game_id, player_id, supply_blocked_seconds, supply_block_count, chrono_casts,
                                      chrono_available, chrono_wasted, probe_idle_seconds, probe_nexus_seconds,
                                      average_unspent, average_income, spending_quotient,
-                                     second_base_loop, third_base_loop, first_gas_loop, cybernetics_core_loop)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                                     second_base_loop, third_base_loop, first_gas_loop, cybernetics_core_loop,
+                                     inject_count, inject_seconds, inject_possible_seconds)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             game_id,
             analysis.player_id,
@@ -659,6 +663,9 @@ fn insert_analysis(
             timings.third_base.map(|at| at.0),
             timings.first_gas.map(|at| at.0),
             timings.cybernetics_core.map(|at| at.0),
+            inject.map(|usage| usage.injects),
+            inject.map(|usage| usage.injected_seconds),
+            inject.map(|usage| usage.possible_seconds),
         ],
     )?;
     for tag in &analysis.opening {
@@ -708,9 +715,23 @@ const GAME_SUMMARY_COLUMNS: &str =
     m.supply_blocked_seconds, m.supply_block_count, m.chrono_casts, m.chrono_available,
     m.chrono_wasted, m.probe_idle_seconds, m.probe_nexus_seconds,
     m.average_unspent, m.average_income, m.spending_quotient,
-    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop";
+    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop,
+    m.inject_count, m.inject_seconds, m.inject_possible_seconds";
 /// Columns selected after these start at this index.
-const GAME_SUMMARY_COLUMN_COUNT: usize = 23;
+const GAME_SUMMARY_COLUMN_COUNT: usize = 26;
+
+fn inject_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<InjectUsage>> {
+    let (Some(injects), Some(injected_seconds), Some(possible_seconds)) =
+        (row.get(23)?, row.get(24)?, row.get(25)?)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(InjectUsage {
+        injects,
+        injected_seconds,
+        possible_seconds,
+    }))
+}
 
 fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummary> {
     let race: Option<String> = row.get(6)?;
@@ -725,6 +746,7 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
             chrono_wasted: row.get(13)?,
             probe_idle_seconds: row.get(14)?,
             probe_nexus_seconds: row.get(15)?,
+            inject: inject_from_row(row)?,
             economy: economy_from_row(row)?,
             timings: KeyTimings {
                 second_base: row.get::<_, Option<u32>>(19)?.map(GameLoop),

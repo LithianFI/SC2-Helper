@@ -3,8 +3,10 @@
 mod abilities;
 mod build_check;
 mod build_draft;
+mod build_times;
 mod chrono;
 mod economy;
+mod inject;
 mod openings;
 mod period;
 mod probes;
@@ -18,6 +20,7 @@ pub use build_check::{
 pub use build_draft::{DraftStep, draft_build, readable_name};
 pub use chrono::ChronoUsage;
 pub use economy::Economy;
+pub use inject::{INJECT_WINDOW_MINUTES, InjectUsage};
 pub use openings::{OpeningTag, opening_tags};
 pub use period::Period;
 pub use probes::ProbeProduction;
@@ -28,7 +31,7 @@ use sc2_model::{Command, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 3;
+pub const ANALYSIS_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -62,6 +65,8 @@ pub struct PlayerAnalysis {
     pub chrono: Option<ChronoUsage>,
     /// Protoss only.
     pub probe_production: Option<ProbeProduction>,
+    /// Zerg only.
+    pub inject: Option<InjectUsage>,
     /// How the player opened, earliest first.
     pub opening: Vec<OpeningTag>,
 }
@@ -102,6 +107,8 @@ pub fn analyse_player(
             .unwrap_or_default(),
         chrono,
         probe_production,
+        inject: (player.race == Race::Zerg)
+            .then(|| inject::inject_usage(&replay.units, player_id, replay.duration)),
         opening: opening_tags(replay, player_id),
     })
 }

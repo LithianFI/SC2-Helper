@@ -59,7 +59,9 @@
         mean: average(values),
         pro: benchmark(metric, proRows, proMatchups),
       };
-    }),
+    })
+      // Race-specific metrics (chrono, inject) have nothing to show for other races.
+      .filter(({ values, pro }) => pro !== null || values.some((value) => value !== null)),
   );
 </script>
 

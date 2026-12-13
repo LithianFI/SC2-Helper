@@ -1,9 +1,10 @@
 //! Planned vs actual build: matches a build order's steps to what the replay shows.
 //!
-//! Replays record when structures and warp-ins *start*, but only when trained units and
-//! research *finish*. Those start times are estimated by subtracting the build time
+//! Replays record when structures and warp-ins *start*, but only when trained units, morphs
+//! and research *finish*. Those start times are estimated by subtracting the build time
 //! (without Chrono Boost, so a boosted item's estimate is a little early).
 
+use crate::build_times::{ALIASES, build_seconds, display_name, known_replay_names};
 use sc2_model::{BuildStepKind, PlayerBuild};
 
 /// A step of the plan, as far as checking it needs.
@@ -34,77 +35,6 @@ pub enum StepCheck {
 /// 8:19 Shield Battery is not a missed 4:05 one done late.
 const MATCH_WINDOW_SECONDS: f64 = 60.0;
 
-/// Game seconds to train or research, at Faster speed (LotV balance, patch 5.0.x).
-/// Only needed for items whose replay time is when they finish.
-const BUILD_SECONDS: &[(&str, f64)] = &[
-    ("Zealot", 27.0),
-    ("Stalker", 30.0),
-    ("Sentry", 26.0),
-    ("Adept", 30.0),
-    ("HighTemplar", 39.0),
-    ("DarkTemplar", 39.0),
-    ("Immortal", 39.0),
-    ("Colossus", 54.0),
-    ("Disruptor", 36.0),
-    ("Observer", 21.0),
-    ("WarpPrism", 36.0),
-    ("Phoenix", 25.0),
-    ("VoidRay", 43.0),
-    ("Oracle", 37.0),
-    ("Tempest", 43.0),
-    ("Carrier", 64.0),
-    ("Mothership", 89.0),
-    ("WarpGateResearch", 100.0),
-    ("Charge", 100.0),
-    ("BlinkTech", 121.0),
-    ("AdeptPiercingAttack", 100.0),
-    ("PsiStormTech", 79.0),
-    ("DarkTemplarBlinkUpgrade", 121.0),
-    ("ExtendedThermalLance", 100.0),
-    ("ObserverGraviticBooster", 57.0),
-    ("GraviticDrive", 57.0),
-    ("PhoenixRangeUpgrade", 64.0),
-    ("VoidRaySpeedUpgrade", 57.0),
-    ("TempestGroundAttackUpgrade", 79.0),
-    ("ProtossGroundWeaponsLevel1", 129.0),
-    ("ProtossGroundWeaponsLevel2", 154.0),
-    ("ProtossGroundWeaponsLevel3", 179.0),
-    ("ProtossGroundArmorsLevel1", 129.0),
-    ("ProtossGroundArmorsLevel2", 154.0),
-    ("ProtossGroundArmorsLevel3", 179.0),
-    ("ProtossShieldsLevel1", 129.0),
-    ("ProtossShieldsLevel2", 154.0),
-    ("ProtossShieldsLevel3", 179.0),
-    ("ProtossAirWeaponsLevel1", 129.0),
-    ("ProtossAirWeaponsLevel2", 154.0),
-    ("ProtossAirWeaponsLevel3", 179.0),
-    ("ProtossAirArmorsLevel1", 129.0),
-    ("ProtossAirArmorsLevel2", 154.0),
-    ("ProtossAirArmorsLevel3", 179.0),
-];
-
-/// Structures, whose replay time is already the start.
-const STRUCTURES: &[&str] = &[
-    "Nexus",
-    "Pylon",
-    "Assimilator",
-    "Gateway",
-    "Forge",
-    "CyberneticsCore",
-    "PhotonCannon",
-    "ShieldBattery",
-    "TwilightCouncil",
-    "RoboticsFacility",
-    "Stargate",
-    "TemplarArchive",
-    "DarkShrine",
-    "RoboticsBay",
-    "FleetBeacon",
-];
-
-/// Replay names that count as another for matching (a gas on a rich geyser is still a gas).
-const ALIASES: &[(&str, &str)] = &[("AssimilatorRich", "Assimilator")];
-
 /// Lower case without spaces or punctuation, so "Cybernetics Core" matches "CyberneticsCore".
 fn normalize(name: &str) -> String {
     name.chars()
@@ -113,23 +43,21 @@ fn normalize(name: &str) -> String {
         .collect()
 }
 
-/// Every name a plan's `unit` can be checked against, e.g. for suggestions while editing.
+/// Every name a plan's `unit` can be checked against, e.g. for suggestions while editing:
+/// the in-game name where the replay name is unreadable (`Metabolic Boost`).
 pub fn known_names() -> Vec<&'static str> {
-    BUILD_SECONDS
-        .iter()
-        .map(|(known, _)| *known)
-        .chain(STRUCTURES.iter().copied())
+    known_replay_names()
+        .map(|name| display_name(name).unwrap_or(name))
         .collect()
 }
 
-/// The replay name for a plan's name, if it is one this module knows.
+/// The replay name for a plan's name (replay or in-game), if it is one this module knows.
 pub fn known_name(name: &str) -> Option<&'static str> {
     let wanted = normalize(name);
-    BUILD_SECONDS
-        .iter()
-        .map(|(known, _)| *known)
-        .chain(STRUCTURES.iter().copied())
-        .find(|known| normalize(known) == wanted)
+    known_replay_names().find(|known| {
+        normalize(known) == wanted
+            || display_name(known).is_some_and(|shown| normalize(shown) == wanted)
+    })
 }
 
 /// Something the player started, with its start time on the game clock.
@@ -142,7 +70,7 @@ pub struct StartedItem {
     pub is_estimated: bool,
 }
 
-/// The Protoss items of the build this module knows, by start time.
+/// The items of the build this module knows, by start time.
 pub fn started_items(build: &PlayerBuild) -> Vec<StartedItem> {
     let mut items: Vec<StartedItem> = build
         .steps
@@ -156,10 +84,7 @@ pub fn started_items(build: &PlayerBuild) -> Vec<StartedItem> {
             let at = step.at.as_seconds();
             let build_seconds = match step.kind {
                 BuildStepKind::Started => None,
-                BuildStepKind::Produced | BuildStepKind::Researched => BUILD_SECONDS
-                    .iter()
-                    .find(|(known, _)| *known == name)
-                    .map(|(_, seconds)| *seconds),
+                BuildStepKind::Produced | BuildStepKind::Researched => build_seconds(name),
             };
             Some(StartedItem {
                 name,
@@ -322,6 +247,41 @@ mod tests {
         let game = actual(&[(50.0, BuildStepKind::Started, "AssimilatorRich")]);
         let checks = check_build(&[plan(50.0, "Assimilator", 1)], &game);
         assert!((start(&checks[0]) - 50.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn terran_and_zerg_morphs_and_research_are_estimated() {
+        let game = actual(&[
+            (82.0, BuildStepKind::Produced, "OrbitalCommand"),
+            (200.0, BuildStepKind::Produced, "Lair"),
+            (228.0, BuildStepKind::Researched, "zerglingmovementspeed"),
+            (40.0, BuildStepKind::Started, "ExtractorRich"),
+        ]);
+        let checks = check_build(
+            &[
+                plan(40.0, "Extractor", 1),
+                plan(57.0, "Orbital Command", 1),
+                plan(143.0, "Lair", 1),
+                plan(149.0, "Metabolic Boost", 1),
+            ],
+            &game,
+        );
+        assert!((start(&checks[0]) - 40.0).abs() < 0.1);
+        assert!((start(&checks[1]) - 57.0).abs() < 0.1);
+        assert!((start(&checks[2]) - 143.0).abs() < 0.1);
+        assert!((start(&checks[3]) - 149.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn suggestions_use_in_game_names_that_resolve_back() {
+        let names = known_names();
+        assert!(names.contains(&"Metabolic Boost"));
+        assert!(!names.contains(&"zerglingmovementspeed"));
+        assert_eq!(known_name("metabolic boost"), Some("zerglingmovementspeed"));
+        assert_eq!(
+            known_name("zerglingmovementspeed"),
+            Some("zerglingmovementspeed")
+        );
     }
 
     #[test]

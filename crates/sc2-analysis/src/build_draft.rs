@@ -1,8 +1,8 @@
 //! A build order drafted from a replay: what a player started up to a cut-off time,
-//! with repeats close together grouped ("Gateway ×3"). Protoss only for now, as the
-//! build-time table behind the start estimates is.
+//! with repeats close together grouped ("Gateway ×3").
 
 use crate::build_check::{StartedItem, started_items};
+use crate::build_times::display_name;
 use sc2_model::PlayerBuild;
 
 /// The same item started again within this of the group's first counts as one step.
@@ -58,9 +58,13 @@ fn belongs_to(step: &DraftStep, item: &StartedItem) -> bool {
     step.unit == item.name && item.start_seconds - step.at_seconds <= GROUP_WINDOW_SECONDS
 }
 
-/// Splits the game's internal name into words: `WarpGateResearch` → `Warp Gate Research`,
-/// `ProtossGroundWeaponsLevel1` → `Protoss Ground Weapons Level 1`.
+/// The in-game name where the internal one is unreadable (`zerglingmovementspeed` →
+/// `Metabolic Boost`), otherwise the internal name split into words: `WarpGateResearch` →
+/// `Warp Gate Research`, `ProtossGroundWeaponsLevel1` → `Protoss Ground Weapons Level 1`.
 pub fn readable_name(name: &str) -> String {
+    if let Some(shown) = display_name(name) {
+        return shown.to_owned();
+    }
     let mut text = String::with_capacity(name.len() + 4);
     let mut previous: Option<char> = None;
     for character in name.chars() {
@@ -148,5 +152,7 @@ mod tests {
             "Protoss Ground Weapons Level 1"
         );
         assert_eq!(readable_name("Nexus"), "Nexus");
+        assert_eq!(readable_name("zerglingmovementspeed"), "Metabolic Boost");
+        assert_eq!(readable_name("BarracksReactor"), "Barracks Reactor");
     }
 }

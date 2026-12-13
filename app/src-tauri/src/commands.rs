@@ -23,6 +23,8 @@ pub struct GameRow {
     pub result: Option<&'static str>,
     pub supply_blocked_seconds: Option<f64>,
     pub chrono_used_percent: Option<f64>,
+    /// Zerg: share of Hatchery time under inject in the first minutes.
+    pub inject_uptime_percent: Option<f64>,
     pub probe_idle_percent: Option<f64>,
     pub spending_quotient: Option<f64>,
     pub average_unspent: Option<f64>,
@@ -89,6 +91,10 @@ pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
         chrono_used_percent: metrics.and_then(|metrics| {
             ratio_percent(f64::from(metrics.chrono_casts?), metrics.chrono_available?)
         }),
+        inject_uptime_percent: metrics.and_then(|metrics| {
+            let inject = metrics.inject.as_ref()?;
+            ratio_percent(inject.injected_seconds, inject.possible_seconds)
+        }),
         probe_idle_percent: metrics.and_then(|metrics| {
             ratio_percent(metrics.probe_idle_seconds?, metrics.probe_nexus_seconds?)
         }),
@@ -124,7 +130,7 @@ fn checkpoint_row(checkpoint: &sc2_analysis::Checkpoint) -> CheckpointRow {
     }
 }
 
-fn ratio_percent(part: f64, whole: f64) -> Option<f64> {
+pub fn ratio_percent(part: f64, whole: f64) -> Option<f64> {
     (whole > 0.0).then(|| part / whole * PERCENT)
 }
 

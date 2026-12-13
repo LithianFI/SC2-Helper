@@ -21,6 +21,7 @@ const whole = (value: number) => String(Math.round(value));
 export const TREND_METRICS: TrendMetric[] = [
   { label: "Supply blocked (s)", value: (game) => game.supplyBlockedSeconds, format: whole, isHigherBetter: false },
   { label: "Chrono used (%)", value: (game) => game.chronoUsedPercent, format: whole, isHigherBetter: true },
+  { label: "Inject uptime (%)", value: (game) => game.injectUptimePercent, format: whole, isHigherBetter: true },
   { label: "Nexus idle (%)", value: (game) => game.probeIdlePercent, format: whole, isHigherBetter: false },
   { label: SPENDING_QUOTIENT_LABEL, value: (game) => game.spendingQuotient, format: whole, isHigherBetter: true },
   { label: "Average unspent", value: (game) => game.averageUnspent, format: whole, isHigherBetter: false },

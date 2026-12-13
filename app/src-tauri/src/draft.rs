@@ -1,5 +1,5 @@
 //! "Save as build": drafts a build order from one player's opening in a stored game and
-//! writes it as a new build file. Protoss only for now, like the build-time table.
+//! writes it as a new build file.
 
 use crate::builds::BuildsFolder;
 use crate::commands::load_game;
@@ -24,7 +24,7 @@ pub struct DraftPlayerView {
     pub player_id: u8,
     pub name: String,
     pub race: &'static str,
-    /// Only Protoss builds can be drafted for now.
+    /// Builds are filed by matchup, so the player's race must be known.
     pub can_draft: bool,
 }
 
@@ -48,7 +48,8 @@ pub struct DraftStepView {
     pub is_estimated: bool,
 }
 
-/// The draft for `player_id`, or for the page's player (else the first Protoss) if `None`.
+/// The draft for `player_id`, or for the page's player (else the first one with a known
+/// race) if `None`.
 #[tauri::command]
 pub fn draft_build_from_game(
     library: State<'_, Library>,
@@ -115,11 +116,11 @@ fn draft_player<'a>(
         None => shown
             .filter(|player| can_draft(player))
             .or_else(|| replay.players.iter().find(|player| can_draft(player)))
-            .ok_or("builds can be made from Protoss players only, for now")?,
+            .ok_or("no player in this game has a known race")?,
     };
     if !can_draft(player) {
         return Err(format!(
-            "{} is not Protoss; only Protoss builds for now",
+            "{}'s race is unknown, so the build has no matchup",
             player.name
         ));
     }
@@ -127,7 +128,7 @@ fn draft_player<'a>(
 }
 
 fn can_draft(player: &Player) -> bool {
-    player.race == Race::Protoss
+    matches!(player.race, Race::Protoss | Race::Terran | Race::Zerg)
 }
 
 fn draft(replay: &Replay, player: &Player, cutoff_seconds: f64) -> Result<Vec<DraftStep>, String> {

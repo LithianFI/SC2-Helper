@@ -1,7 +1,9 @@
 //! The single-game page's data, built from a re-read replay and its analysis.
 
-use crate::commands::{TagRow, tag_row};
-use sc2_analysis::{AnalysisSettings, Period, PlayerAnalysis, analyse_player, opening_tags};
+use crate::commands::{TagRow, ratio_percent, tag_row};
+use sc2_analysis::{
+    AnalysisSettings, INJECT_WINDOW_MINUTES, Period, PlayerAnalysis, analyse_player, opening_tags,
+};
 use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
 use serde::Serialize;
 
@@ -29,6 +31,7 @@ pub struct GameDetail {
     pub supply_blocks: Vec<TimeRange>,
     pub probe_gaps: Vec<TimeRange>,
     pub chrono: Option<ChronoSummary>,
+    pub inject: Option<InjectSummary>,
     pub spending_quotient: Option<f64>,
     pub average_unspent: Option<f64>,
     pub second_base_seconds: Option<f64>,
@@ -72,6 +75,15 @@ pub struct ChronoSummary {
     pub casts_available: f64,
     pub casts_wasted: f64,
     pub targets: Vec<(String, u32)>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InjectSummary {
+    pub injects: u32,
+    /// `None` when no Hatchery had a Queen in the window.
+    pub uptime_percent: Option<f64>,
+    pub window_minutes: f64,
 }
 
 /// Whose view a game's pages show: the owner, or the first player in games they observed
@@ -125,6 +137,7 @@ pub fn game_detail(replay: &Replay, owner: Option<ToonHandle>) -> Option<GameDet
                 .map(|production| &production.idle[..]),
         ),
         chrono: analysis.as_ref().and_then(chrono_summary),
+        inject: analysis.as_ref().and_then(inject_summary),
         spending_quotient: economy.map(|economy| economy.spending_quotient),
         average_unspent: economy.map(|economy| economy.average_unspent),
         second_base_seconds: timings
@@ -220,6 +233,15 @@ fn chrono_summary(analysis: &PlayerAnalysis) -> Option<ChronoSummary> {
         casts_available: chrono.casts_available,
         casts_wasted: chrono.casts_wasted,
         targets: chrono.targets.clone(),
+    })
+}
+
+fn inject_summary(analysis: &PlayerAnalysis) -> Option<InjectSummary> {
+    let inject = analysis.inject.as_ref()?;
+    Some(InjectSummary {
+        injects: inject.injects,
+        uptime_percent: ratio_percent(inject.injected_seconds, inject.possible_seconds),
+        window_minutes: INJECT_WINDOW_MINUTES,
     })
 }
 

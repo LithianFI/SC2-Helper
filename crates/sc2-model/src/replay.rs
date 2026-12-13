@@ -4,7 +4,8 @@ use crate::{Command, GameLoop, Player, StatsSnapshot, ToonHandle, UnitLife};
 pub enum BuildStepKind {
     /// Construction or a warp-in began (structures, warped units, morphs into Archons).
     Started,
-    /// A unit finished training and appeared.
+    /// A unit finished training and appeared, or a morph finished (Orbital Command, Lair,
+    /// Baneling).
     Produced,
     /// An upgrade or research finished.
     Researched,

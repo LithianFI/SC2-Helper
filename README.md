@@ -11,7 +11,8 @@ play.
 - **Games**: every multiplayer replay you play, imported automatically as soon as it is saved, with
   opening tags (proxy, one base, cannon rush, …) for you and your opponent.
 - **Game page**: timeline, economy charts, and your build compared with the planned one and with pros.
-- **Trends**: workers, supply, spending and timings over time, per matchup.
+- **Trends**: workers, supply, spending, timings, Chrono Boost (Protoss) and inject uptime (Zerg) over
+  time, per matchup.
 - **Opponents**: history, notes and labels per player. When a game starts, the Live tab shows what you
   know about your opponent.
 - **Reference**: point it at a folder of pro replays to use them as a benchmark.

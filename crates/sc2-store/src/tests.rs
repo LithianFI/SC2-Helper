@@ -1,5 +1,5 @@
 use super::*;
-use sc2_analysis::{Checkpoint, Economy, KeyTimings, OpeningTag, Period};
+use sc2_analysis::{Checkpoint, Economy, InjectUsage, KeyTimings, OpeningTag, Period};
 use sc2_model::{Player, ToonHandle};
 
 const OWNER: ToonHandle = ToonHandle {
@@ -65,6 +65,11 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
         },
         chrono: None,
         probe_production: None,
+        inject: Some(InjectUsage {
+            injects: 12,
+            injected_seconds: 300.0,
+            possible_seconds: 450.0,
+        }),
         opening: vec![opening_tag(player_id)],
     }
 }
@@ -90,8 +95,10 @@ fn tag_view(tags: &[SummaryTag]) -> Vec<(bool, &str)> {
 }
 
 /// Takes a database back to before schema version 5 (and so before later ones), to test upgrades.
-const UNDO_VERSION_5: &str =
-    "DROP TABLE opponent_notes; DROP TABLE opponent_labels; DROP TABLE player_tags;
+const UNDO_VERSION_5: &str = "ALTER TABLE player_metrics DROP COLUMN inject_count;
+    ALTER TABLE player_metrics DROP COLUMN inject_seconds;
+    ALTER TABLE player_metrics DROP COLUMN inject_possible_seconds;
+    DROP TABLE opponent_notes; DROP TABLE opponent_labels; DROP TABLE player_tags;
     DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
 
 fn stamp(path: &str, size: u64) -> FileStamp {
@@ -342,13 +349,14 @@ fn settings_round_trip_and_overwrite() {
 }
 
 #[test]
-fn economy_timings_and_checkpoints_round_trip() {
+fn economy_inject_timings_and_checkpoints_round_trip() {
     let mut store = Store::open_in_memory().unwrap();
     save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
     let games = store.games(OWNER).unwrap();
     let metrics = games[0].owner_metrics.as_ref().unwrap();
     let expected = analysis(2, 12.0);
     assert_eq!(metrics.economy, expected.economy);
+    assert_eq!(metrics.inject, expected.inject);
     assert_eq!(metrics.timings, expected.timings);
     assert_eq!(metrics.checkpoints, expected.checkpoints);
 }

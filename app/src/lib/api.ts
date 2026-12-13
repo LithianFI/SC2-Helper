@@ -16,6 +16,8 @@ export interface GameRow {
   result: "Win" | "Loss" | "Tie" | "Undecided" | null;
   supplyBlockedSeconds: number | null;
   chronoUsedPercent: number | null;
+  /** Zerg: share of Hatchery time under inject in the first minutes. */
+  injectUptimePercent: number | null;
   probeIdlePercent: number | null;
   spendingQuotient: number | null;
   averageUnspent: number | null;
@@ -117,6 +119,13 @@ export interface ChronoSummary {
   targets: [string, number][];
 }
 
+export interface InjectSummary {
+  injects: number;
+  /** Null when no Hatchery had a Queen in the window. */
+  uptimePercent: number | null;
+  windowMinutes: number;
+}
+
 export interface GameDetail {
   map: string;
   endedAtUnix: number;
@@ -135,6 +144,7 @@ export interface GameDetail {
   supplyBlocks: TimeRange[];
   probeGaps: TimeRange[];
   chrono: ChronoSummary | null;
+  inject: InjectSummary | null;
   spendingQuotient: number | null;
   averageUnspent: number | null;
   secondBaseSeconds: number | null;
@@ -260,7 +270,7 @@ export interface DraftPlayer {
   playerId: number;
   name: string;
   race: string;
-  /** Only Protoss builds can be drafted for now. */
+  /** Builds are filed by matchup, so the player's race must be known. */
   canDraft: boolean;
 }
 
@@ -274,7 +284,7 @@ export interface BuildDraft {
   steps: { atSeconds: number; text: string; isEstimated: boolean }[];
 }
 
-/** `playerId` null: the page's player, else the first Protoss. */
+/** `playerId` null: the page's player, else the first with a known race. */
 export const draftBuildFromGame = (gameId: number, playerId: number | null, cutoffSeconds: number) =>
   invoke<BuildDraft>("draft_build_from_game", { gameId, playerId, cutoffSeconds });
 /** Returns the new build's id, e.g. "PvT/hero-pvt-washout-le.toml". */
