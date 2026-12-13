@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
 /// Bump when the schema changes, and add the step to `migrate`.
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE games (
@@ -101,6 +101,16 @@ CREATE TABLE player_checkpoints (
 DROP TABLE player_workers;
 ";
 
+/// Games against the AI get their own kind; reclassifies those already stored.
+const SCHEMA_V4: &str = "
+UPDATE games SET kind = 'vs_ai'
+WHERE kind = 'played' AND EXISTS (
+    SELECT 1 FROM players opponent
+    JOIN players owner ON owner.game_id = opponent.game_id AND owner.toon = games.owner_toon
+    WHERE opponent.game_id = games.id AND opponent.team <> owner.team AND opponent.is_human = 0
+);
+";
+
 pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "foreign_keys", true)?;
     let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -112,6 +122,9 @@ pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     }
     if version < 3 {
         connection.execute_batch(SCHEMA_V3)?;
+    }
+    if version < 4 {
+        connection.execute_batch(SCHEMA_V4)?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)
 }

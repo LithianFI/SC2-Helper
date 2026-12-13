@@ -19,7 +19,7 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
 - Planned: live mode (poll Client API, TOML build orders, `tts` crate), axum server later.
-- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (6a live detection ✅, 6b TOML builds ✅, 6c spoken cues ✅; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode ✅ (6a detection, 6b TOML builds, 6c spoken cues; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → 7 planned vs actual ✅ → 8 economy metrics + Trends tab ✅ → open: pro-pack benchmarks/SQ calibration, natural voice. Team server = separate app, much later.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
@@ -53,7 +53,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   (Teammates' POV copies may differ in end time by seconds; revisit for the server.)
 - `files` table remembers every file (size, mtime, analysis version, error) to skip unchanged ones.
 - Bump `sc2_analysis::ANALYSIS_VERSION` when a metric changes → stored games get re-imported.
-- Game kinds: played / observed (owner not a player) / no_opponent (all players on owner's team).
+- Game kinds: played / observed (owner not a player) / no_opponent (all players on owner's team) /
+  vs_ai (an opponent is the AI; schema v4 reclassified old rows). Only `played` counts in Trends.
 - Games under 60 s (`sc2_store::MIN_GAME_DURATION`) are stored but left out of `Store::games` (user decision).
 - Game page: `game_detail` command re-parses via `Store::game_file` (id → path + owner) and
   `sc2_library::parse_replay`; payload built in `app/src-tauri/src/detail.rs`. Charts: uPlot (`TimeChart.svelte`).

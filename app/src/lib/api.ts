@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export type GameKind = "played" | "observed" | "noOpponent";
+export type GameKind = "played" | "observed" | "noOpponent" | "versusAi";
 
 export interface GameRow {
   id: number;

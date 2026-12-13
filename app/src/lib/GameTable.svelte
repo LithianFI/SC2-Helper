@@ -40,6 +40,7 @@
         <td>
           {#if game.kind === "observed"}<span class="tag">observed</span>
           {:else if game.kind === "noOpponent"}<span class="tag">no opponent</span>
+          {:else if game.kind === "versusAi"}<span class="tag">vs AI</span>
           {:else}{game.matchup ?? "–"}{/if}
         </td>
         <td class={game.result?.toLowerCase()}>{game.result ?? "–"}</td>

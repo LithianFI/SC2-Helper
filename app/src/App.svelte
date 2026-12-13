@@ -80,7 +80,7 @@
       </label>
       <label>
         <input type="checkbox" bind:checked={showOtherGames} />
-        Show observed games and games without an opponent
+        Show observed games, games vs AI and games without an opponent
       </label>
       <span class="count">{visibleGames.length} games</span>
     </div>

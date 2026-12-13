@@ -25,6 +25,8 @@
   const POINT_SIZE = 5;
 
   let container: HTMLDivElement;
+  /** The game under the cursor, as an index into `values`; null when the cursor is away. */
+  let hovered = $state<number | null>(null);
 
   function axis(): uPlot.Axis {
     return { stroke: CHART.axis, grid: { stroke: CHART.grid }, ticks: { stroke: CHART.grid } };
@@ -37,6 +39,16 @@
       width,
       height: HEIGHT,
       cursor: { drag: { x: false, y: false } },
+      // A fixed one-line readout below replaces the legend, which wraps and resizes the panel.
+      legend: { show: false },
+      hooks: {
+        setCursor: [
+          (plot) => {
+            const index = plot.cursor.idx;
+            hovered = index === null || index === undefined ? null : index;
+          },
+        ],
+      },
       scales: { x: { time: false } },
       axes: [
         // Game numbers mean little; the legend names the game under the cursor instead.
@@ -44,22 +56,13 @@
         { ...axis(), values: (_plot, ticks) => ticks.map(shown), size: 56 },
       ],
       series: [
-        { label: "Game", value: (_plot, index) => labels[(index ?? 1) - 1] ?? "–" },
+        {},
         {
-          label: "Game value",
           stroke: CHART.muted,
           width: 0,
           points: { show: true, size: POINT_SIZE, stroke: CHART.muted, fill: CHART.muted },
-          value: (_plot, value) => shown(value),
         },
-        {
-          label: "Average of last 5",
-          stroke: CHART.accent,
-          width: 2,
-          spanGaps: true,
-          points: { show: false },
-          value: (_plot, value) => shown(value),
-        },
+        { stroke: CHART.accent, width: 2, spanGaps: true, points: { show: false } },
       ],
     };
   }
@@ -80,12 +83,48 @@
 <section class="panel">
   <h3 class="heading">{title} <span class="hint">{hint}</span></h3>
   <div bind:this={container}></div>
+  <p class="readout">
+    {#if hovered === null}
+      <span class="muted">Hover a point for the game ·</span>
+      <span class="dot"></span> game <span class="line"></span> 5-game average
+    {:else}
+      {labels[hovered]} — <strong>{shown(values[hovered])}</strong>, 5-game avg {shown(smoothed[hovered])}
+    {/if}
+  </p>
 </section>
 
 <style>
   section {
     padding: 8px 12px;
     min-width: 0;
+  }
+  .readout {
+    margin: 4px 0 0;
+    height: 1.4em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13px;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .dot,
+  .line {
+    display: inline-block;
+    vertical-align: middle;
+    margin: 0 2px 0 6px;
+  }
+  .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .line {
+    width: 14px;
+    height: 2px;
+    background: var(--accent);
   }
   .hint {
     text-transform: none;

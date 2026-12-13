@@ -26,6 +26,8 @@ pub enum GameKind {
     Observed,
     /// Every player was on the owner's team (e.g. a game with no opponent loaded).
     NoOpponent,
+    /// The opponents include the game's AI; such games don't say much about the owner's play.
+    VersusAi,
 }
 
 impl GameKind {
@@ -34,6 +36,7 @@ impl GameKind {
             Self::Played => "played",
             Self::Observed => "observed",
             Self::NoOpponent => "no_opponent",
+            Self::VersusAi => "vs_ai",
         }
     }
 
@@ -41,6 +44,7 @@ impl GameKind {
         match text {
             "observed" => Self::Observed,
             "no_opponent" => Self::NoOpponent,
+            "vs_ai" => Self::VersusAi,
             _ => Self::Played,
         }
     }

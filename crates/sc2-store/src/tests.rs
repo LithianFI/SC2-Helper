@@ -208,3 +208,28 @@ fn economy_timings_and_checkpoints_round_trip() {
     assert_eq!(metrics.timings, expected.timings);
     assert_eq!(metrics.checkpoints, expected.checkpoints);
 }
+
+#[test]
+fn upgrade_to_version_4_marks_games_against_the_ai() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut versus_ai = replay(100);
+    versus_ai.players[0].is_human = false;
+    save(&mut store, &stamp("ai.SC2Replay", 10), &versus_ai, 1);
+    save(&mut store, &stamp("human.SC2Replay", 10), &replay(200), 1);
+    // As a version 3 database would have stored them.
+    store
+        .connection
+        .execute_batch("UPDATE games SET kind = 'played'; PRAGMA user_version = 3;")
+        .unwrap();
+    schema::migrate(&store.connection).unwrap();
+    let kinds: Vec<(i64, GameKind)> = store
+        .games(OWNER)
+        .unwrap()
+        .into_iter()
+        .map(|game| (game.ended_at_unix, game.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![(200, GameKind::Played), (100, GameKind::VersusAi)]
+    );
+}

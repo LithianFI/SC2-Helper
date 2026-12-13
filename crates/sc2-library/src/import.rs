@@ -98,8 +98,15 @@ pub fn classify(replay: &Replay, owner: ToonHandle) -> GameKind {
     let Some(me) = replay.player_by_toon(owner) else {
         return GameKind::Observed;
     };
-    if replay.players.iter().all(|player| player.team == me.team) {
+    let mut opponents = replay
+        .players
+        .iter()
+        .filter(|player| player.team != me.team)
+        .peekable();
+    if opponents.peek().is_none() {
         GameKind::NoOpponent
+    } else if opponents.any(|player| !player.is_human) {
+        GameKind::VersusAi
     } else {
         GameKind::Played
     }
@@ -116,4 +123,77 @@ fn file_stamp(path: &Path) -> std::io::Result<FileStamp> {
         size: metadata.len(),
         modified_unix,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sc2_model::{GameLoop, GameResult, Player, Race};
+
+    const ME: ToonHandle = ToonHandle {
+        region: 2,
+        realm: 1,
+        id: 1,
+    };
+
+    fn player(player_id: u8, team: u8, is_human: bool) -> Player {
+        Player {
+            player_id,
+            user_id: None,
+            name: format!("p{player_id}"),
+            clan_tag: None,
+            race: Race::Protoss,
+            result: GameResult::Undecided,
+            team,
+            toon: ToonHandle {
+                region: 2,
+                realm: 1,
+                id: u64::from(player_id),
+            },
+            is_human,
+        }
+    }
+
+    fn replay(players: Vec<Player>) -> Replay {
+        Replay {
+            map: "Test".into(),
+            ended_at_unix: 0,
+            game_build: 0,
+            duration: GameLoop(0),
+            players,
+            builds: vec![],
+            stats: vec![],
+            units: vec![],
+            commands: vec![],
+        }
+    }
+
+    #[test]
+    fn kinds_from_who_took_part() {
+        let me = || player(1, 0, true);
+        assert_eq!(
+            classify(&replay(vec![me(), player(2, 1, true)]), ME),
+            GameKind::Played
+        );
+        assert_eq!(
+            classify(&replay(vec![me(), player(2, 1, false)]), ME),
+            GameKind::VersusAi
+        );
+        assert_eq!(
+            classify(&replay(vec![me(), player(2, 0, true)]), ME),
+            GameKind::NoOpponent
+        );
+        assert_eq!(
+            classify(&replay(vec![player(2, 0, true), player(3, 1, true)]), ME),
+            GameKind::Observed
+        );
+        // An AI ally against humans is still a real game.
+        let with_ai_ally = replay(vec![
+            me(),
+            player(2, 0, false),
+            player(3, 1, true),
+            player(4, 1, true),
+        ]);
+        assert_eq!(classify(&with_ai_ally, ME), GameKind::Played);
+    }
 }

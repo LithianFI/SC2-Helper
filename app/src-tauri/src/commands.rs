@@ -13,7 +13,7 @@ use tauri::State;
 pub struct GameRow {
     pub id: i64,
     pub owner: String,
-    /// "played", "observed" or "noOpponent".
+    /// "played", "observed", "noOpponent" or "versusAi".
     pub kind: &'static str,
     pub map: String,
     pub ended_at_unix: i64,
@@ -56,6 +56,7 @@ fn to_row(owner: &str, game: GameSummary) -> GameRow {
             GameKind::Played => "played",
             GameKind::Observed => "observed",
             GameKind::NoOpponent => "noOpponent",
+            GameKind::VersusAi => "versusAi",
         },
         map: game.map,
         ended_at_unix: game.ended_at_unix,
