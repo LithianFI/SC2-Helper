@@ -1,6 +1,7 @@
 //! Polls the SC2 Client API on its own thread and tells the UI through the
 //! `live-changed` event whenever what it sees changes.
 
+use crate::cues::{Announcer, CueControl};
 use sc2_live::{ClientApi, GamePhase, LiveGame, LiveState};
 use sc2_model::ToonHandle;
 use sc2_store::Store;
@@ -48,13 +49,19 @@ pub struct LivePlayerView {
 /// Shared with commands so a newly opened page can ask for the current state.
 pub type SharedLiveView = Arc<Mutex<LiveView>>;
 
-pub fn start(app: &AppHandle, database: PathBuf, owners: Vec<ToonHandle>) -> SharedLiveView {
+pub struct LiveSetup {
+    pub database: PathBuf,
+    pub owners: Vec<ToonHandle>,
+    pub cues: Arc<CueControl>,
+    pub builds_dir: PathBuf,
+}
+
+pub fn start(app: &AppHandle, setup: LiveSetup) -> SharedLiveView {
     let shared = Arc::new(Mutex::new(LiveView::Offline));
     let poller = Poller {
         app: app.clone(),
         shared: Arc::clone(&shared),
-        database,
-        owners,
+        setup,
     };
     std::thread::spawn(move || poller.run());
     shared
@@ -63,13 +70,21 @@ pub fn start(app: &AppHandle, database: PathBuf, owners: Vec<ToonHandle>) -> Sha
 struct Poller {
     app: AppHandle,
     shared: SharedLiveView,
-    database: PathBuf,
-    owners: Vec<ToonHandle>,
+    setup: LiveSetup,
 }
 
 impl Poller {
     fn run(self) {
         let api = ClientApi::default();
+        let store = match Store::open(&self.setup.database) {
+            Ok(store) => Some(store),
+            Err(error) => {
+                eprintln!("live mode cannot read the library: {error}");
+                None
+            }
+        };
+        let mut announcer =
+            Announcer::new(Arc::clone(&self.setup.cues), self.setup.builds_dir.clone());
         let mut my_names = Vec::new();
         let mut was_in_game = false;
         loop {
@@ -77,8 +92,11 @@ impl Poller {
             let mut state = api.poll(&my_names);
             let is_in_game = matches!(state, Ok(LiveState::Game(_)));
             if is_in_game && !was_in_game {
-                my_names = self.load_my_names();
+                my_names = self.load_my_names(store.as_ref());
                 state = api.poll(&my_names);
+            }
+            if let Ok(LiveState::Game(game)) = &state {
+                announcer.on_game(game, store.as_ref());
             }
             let view = match state {
                 Ok(state) => to_view(state),
@@ -92,13 +110,16 @@ impl Poller {
         }
     }
 
-    fn load_my_names(&self) -> Vec<String> {
-        let names = Store::open(&self.database).and_then(|store| {
-            self.owners
-                .iter()
-                .map(|owner| store.player_names(*owner))
-                .collect::<Result<Vec<_>, _>>()
-        });
+    fn load_my_names(&self, store: Option<&Store>) -> Vec<String> {
+        let Some(store) = store else {
+            return Vec::new();
+        };
+        let names = self
+            .setup
+            .owners
+            .iter()
+            .map(|owner| store.player_names(*owner))
+            .collect::<Result<Vec<_>, _>>();
         match names {
             Ok(names) => names.into_iter().flatten().collect(),
             Err(error) => {

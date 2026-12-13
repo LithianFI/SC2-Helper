@@ -1,11 +1,14 @@
 //! Build-order files for live mode: `<app data>/builds/<matchup>/*.toml`, read on every
 //! request so edits show up without restarting. The chosen build per matchup is a store setting.
 
+use crate::cues::CueControl;
 use crate::library::Library;
 use sc2_live::{BuildOrder, is_matchup, load_builds};
+use sc2_store::{Store, StoreResult};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tauri::State;
 
 const BUILDS_FOLDER: &str = "builds";
@@ -25,6 +28,27 @@ pub fn prepare(data_dir: &Path) -> std::io::Result<BuildsFolder> {
         std::fs::write(example_dir.join(EXAMPLE_FILE), EXAMPLE_BUILD)?;
     }
     Ok(BuildsFolder(dir))
+}
+
+fn selected_id(store: &Store, matchup: &str) -> StoreResult<Option<String>> {
+    store.setting(&format!("{SELECTED_SETTING_PREFIX}{matchup}"))
+}
+
+/// The build picked last for the matchup, else its first; `None` if it has none.
+pub fn selected_build(dir: &Path, store: &Store, matchup: &str) -> Option<BuildOrder> {
+    let (builds, _) = load_builds(dir);
+    let mut choices: Vec<BuildOrder> = builds
+        .into_iter()
+        .filter(|build| build.matchup == matchup)
+        .collect();
+    let picked = selected_id(store, matchup).unwrap_or_else(|error| {
+        eprintln!("could not read the picked build: {error}");
+        None
+    });
+    let index = picked
+        .and_then(|id| choices.iter().position(|build| build.id == id))
+        .unwrap_or(0);
+    (index < choices.len()).then(|| choices.swap_remove(index))
 }
 
 #[derive(Debug, Serialize)]
@@ -82,16 +106,17 @@ fn build_view(build: BuildOrder) -> BuildView {
 pub fn list_builds(
     folder: State<'_, BuildsFolder>,
     library: State<'_, Library>,
+    cues: State<'_, Arc<CueControl>>,
 ) -> Result<BuildsView, String> {
     let (builds, errors) = load_builds(&folder.0);
+    cues.builds_changed();
     let store = library.store.lock().map_err(|error| error.to_string())?;
     let mut selected = HashMap::new();
     for build in &builds {
         if selected.contains_key(&build.matchup) {
             continue;
         }
-        let key = format!("{SELECTED_SETTING_PREFIX}{}", build.matchup);
-        if let Some(id) = store.setting(&key).map_err(|error| error.to_string())? {
+        if let Some(id) = selected_id(&store, &build.matchup).map_err(|error| error.to_string())? {
             selected.insert(build.matchup.clone(), id);
         }
     }
@@ -112,6 +137,7 @@ pub fn list_builds(
 #[tauri::command]
 pub fn select_build(
     library: State<'_, Library>,
+    cues: State<'_, Arc<CueControl>>,
     matchup: String,
     id: String,
 ) -> Result<(), String> {
@@ -121,7 +147,9 @@ pub fn select_build(
     let store = library.store.lock().map_err(|error| error.to_string())?;
     store
         .set_setting(&format!("{SELECTED_SETTING_PREFIX}{matchup}"), &id)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    cues.builds_changed();
+    Ok(())
 }
 
 #[cfg(test)]

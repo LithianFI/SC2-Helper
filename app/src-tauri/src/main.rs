@@ -3,10 +3,12 @@
 
 mod builds;
 mod commands;
+mod cues;
 mod detail;
 mod library;
 mod live;
 
+use std::sync::Arc;
 use tauri::Manager;
 
 fn main() {
@@ -14,11 +16,24 @@ fn main() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let library = library::start(app.handle(), &data_dir)?;
-            let owners = library.folders.iter().map(|folder| folder.toon).collect();
-            let live = live::start(app.handle(), library::database_path(&data_dir), owners);
+            let builds_folder = builds::prepare(&data_dir)?;
+            let cues = {
+                let store = library.store.lock().map_err(|error| error.to_string())?;
+                Arc::new(cues::CueControl::load(&store)?)
+            };
+            let live = live::start(
+                app.handle(),
+                live::LiveSetup {
+                    database: library::database_path(&data_dir),
+                    owners: library.folders.iter().map(|folder| folder.toon).collect(),
+                    cues: Arc::clone(&cues),
+                    builds_dir: builds_folder.0.clone(),
+                },
+            );
             app.manage(library);
             app.manage(live);
-            app.manage(builds::prepare(&data_dir)?);
+            app.manage(builds_folder);
+            app.manage(cues);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -27,7 +42,9 @@ fn main() {
             commands::library_status,
             commands::live_state,
             builds::list_builds,
-            builds::select_build
+            builds::select_build,
+            cues::cue_settings,
+            cues::set_cue_settings
         ])
         .run(tauri::generate_context!())
         .expect("failed to start SC2 Helper");

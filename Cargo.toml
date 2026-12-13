@@ -24,5 +24,7 @@ tauri-build = "2.8.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 toml = "1.2.3"
+# Speech: speech-dispatcher on Linux (daemon needed at run time), WinRT on Windows.
+tts = "0.26.3"
 # Plain HTTP to the local SC2 client only, so no TLS.
 ureq = { version = "3.6.0", default-features = false }

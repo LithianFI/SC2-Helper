@@ -1,6 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { listBuilds, selectBuild, type Build, type BuildsView } from "./api";
+  import {
+    cueSettings,
+    listBuilds,
+    selectBuild,
+    setCueSettings,
+    type Build,
+    type BuildsView,
+    type CueSettings,
+  } from "./api";
   import { gameTime } from "./format";
 
   /** `liveMatchup` and `clock` come from the running game; both null outside one. */
@@ -8,6 +16,9 @@
 
   /** Steps due within this many seconds are highlighted as coming up. */
   const SOON_SECONDS = 20;
+  const MAX_LEAD_SECONDS = 30;
+
+  let cues = $state<CueSettings | null>(null);
 
   let view = $state<BuildsView | null>(null);
   let loadError = $state<string | null>(null);
@@ -47,6 +58,15 @@
     selectBuild(matchup, id).catch((error) => (loadError = String(error)));
   }
 
+  async function saveCues(isMuted: boolean, leadSeconds: number) {
+    if (!Number.isFinite(leadSeconds) || leadSeconds < 0 || leadSeconds > MAX_LEAD_SECONDS) return;
+    try {
+      cues = await setCueSettings(isMuted, leadSeconds);
+    } catch (error) {
+      loadError = String(error);
+    }
+  }
+
   function stepClass(index: number, atSeconds: number): string {
     if (clock === null) return "";
     if (index < currentIndex) return "done";
@@ -59,7 +79,10 @@
     list.children[currentIndex]?.scrollIntoView({ block: "center", behavior: "smooth" });
   });
 
-  onMount(load);
+  onMount(() => {
+    load();
+    cueSettings().then((current) => (cues = current), (error) => (loadError = String(error)));
+  });
 </script>
 
 <section>
@@ -76,8 +99,29 @@
         {#each choices as choice (choice.id)}<option value={choice.id}>{choice.name}</option>{/each}
       </select>
     {/if}
+    {#if cues}
+      <label class="cue">
+        <input
+          type="checkbox"
+          checked={!cues.isMuted}
+          onchange={(event) => saveCues(!event.currentTarget.checked, cues!.leadSeconds)}
+        />
+        Speak steps
+      </label>
+      <label class="cue" title="How many seconds before a step's time it is spoken">
+        <input
+          type="number"
+          min="0"
+          max={MAX_LEAD_SECONDS}
+          value={cues.leadSeconds}
+          onchange={(event) => saveCues(cues!.isMuted, event.currentTarget.valueAsNumber)}
+        />
+        s ahead
+      </label>
+    {/if}
     <button onclick={load} title="Read the build files again">Reload</button>
   </div>
+  {#if cues?.speechError}<p class="error">{cues.speechError}</p>{/if}
 
   {#if loadError}<p class="error">{loadError}</p>{/if}
   {#each view?.errors ?? [] as error (error.path)}
@@ -120,6 +164,21 @@
   }
   .matchup {
     font-weight: 600;
+  }
+  .cue {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 12px;
+  }
+  .cue input[type="number"] {
+    width: 4em;
+    font: inherit;
+    color: inherit;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px;
   }
   .next {
     font-size: 18px;

@@ -137,3 +137,14 @@ export interface BuildsView {
 
 export const listBuilds = () => invoke<BuildsView>("list_builds");
 export const selectBuild = (matchup: string, id: string) => invoke<void>("select_build", { matchup, id });
+
+export interface CueSettings {
+  isMuted: boolean;
+  /** How long before a step's time it is spoken. */
+  leadSeconds: number;
+  speechError: string | null;
+}
+
+export const cueSettings = () => invoke<CueSettings>("cue_settings");
+export const setCueSettings = (isMuted: boolean, leadSeconds: number) =>
+  invoke<CueSettings>("set_cue_settings", { isMuted, leadSeconds });

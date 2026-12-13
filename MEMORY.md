@@ -19,7 +19,7 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
 - Planned: live mode (poll Client API, TOML build orders, `tts` crate), axum server later.
-- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (6a live detection ✅, 6b TOML builds ✅, 6c TTS, 6d second window) (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (6a live detection ✅, 6b TOML builds ✅, 6c spoken cues ✅; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
@@ -66,12 +66,17 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   else the only human (vs AI). Build cues can only be timed by clock. 1v1 builds only (user decision).
 - Builds: `<data dir>/builds/<PvZ|PvT|PvP|PvR>/*.toml` (name, notes, [[steps]] time "m:ss", text, say),
   re-read on every `list_builds`; example seeded only when `builds/` is missing. Chosen build per matchup
-  = store setting `build.<matchup>` (settings table, schema v2). Step progress is computed in the frontend.
+  = store setting `build.<matchup>` (settings table, schema v2). Step progress is computed in the frontend. Verified in a real PvZ vs AI game; pausing works (clock stops).
+- Cues: `sc2_live::CueTracker` (each step once, `lead` s early, default 5, skips cues >3 s stale);
+  app `cues.rs` speaks via `tts` from the poller thread. Settings `cue.muted`, `cue.lead_seconds`.
+  Linux needs the speech-dispatcher daemon (package `speech-dispatcher`; `libspeechd` alone is not enough).
 - App: `live.rs` polls every 1 s on its own thread, emits `live-changed` (LiveView) on change; Live tab.
 
 ## Known debt / open items
 - No folder picker / persisted extra folders yet (auto-discovery only).
 - Placeholder icon; Wayland window shows a generic icon in dev mode.
+- Speech sounds robotic (speech-dispatcher → espeak-ng). User wants natural speech later: e.g. a Piper
+  neural voice as the speech-dispatcher module (no app change), or pre-rendered clips per step.
 - Race names in replays may be localized on non-English clients → `Race::Unknown`.
 - Morphs (`UnitTypeChange`: WarpGate, Lair, etc.) are in `UnitLife::type_changes` but not yet in build orders.
 - Unit owner changes (Neural Parasite etc.) are ignored.

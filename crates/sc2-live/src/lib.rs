@@ -3,10 +3,12 @@
 
 mod api;
 mod builds;
+mod cues;
 
 pub use builds::{
     BuildError, BuildFileError, BuildOrder, BuildOrderStep, is_matchup, load_builds, parse_build,
 };
+pub use cues::CueTracker;
 
 use api::{ApiGame, ApiUi, LOADING_SCREEN, UNDECIDED, USER_PLAYER};
 use sc2_model::Race;
