@@ -1,7 +1,13 @@
 use rusqlite::Connection;
 
-/// Bump when the schema changes, and add the step to `migrate`.
-const SCHEMA_VERSION: i32 = 8;
+/// One step per schema version, in order: step `n` (from 0) upgrades to version `n + 1`.
+/// Add a step here when the schema changes.
+const MIGRATIONS: &[&str] = &[
+    SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
+];
+
+#[cfg(test)]
+const SCHEMA_VERSION: i32 = MIGRATIONS.len() as i32;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE games (
@@ -154,34 +160,20 @@ ALTER TABLE player_metrics ADD COLUMN inject_seconds REAL;
 ALTER TABLE player_metrics ADD COLUMN inject_possible_seconds REAL;
 ";
 
+/// Runs the steps the database has not had, in one transaction so a failing step leaves
+/// it as it was. The version is recorded per step, so it always names the last step run.
 pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
+    // Has no effect inside a transaction, so it is set first.
     connection.pragma_update(None, "foreign_keys", true)?;
-    let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if version < 1 {
-        connection.execute_batch(SCHEMA_V1)?;
+    let transaction = connection.unchecked_transaction()?;
+    let version: i32 = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    for (step_version, step) in (1..).zip(MIGRATIONS) {
+        if step_version > version {
+            transaction.execute_batch(step)?;
+            transaction.pragma_update(None, "user_version", step_version)?;
+        }
     }
-    if version < 2 {
-        connection.execute_batch(SCHEMA_V2)?;
-    }
-    if version < 3 {
-        connection.execute_batch(SCHEMA_V3)?;
-    }
-    if version < 4 {
-        connection.execute_batch(SCHEMA_V4)?;
-    }
-    if version < 5 {
-        connection.execute_batch(SCHEMA_V5)?;
-    }
-    if version < 6 {
-        connection.execute_batch(SCHEMA_V6)?;
-    }
-    if version < 7 {
-        connection.execute_batch(SCHEMA_V7)?;
-    }
-    if version < 8 {
-        connection.execute_batch(SCHEMA_V8)?;
-    }
-    connection.pragma_update(None, "user_version", SCHEMA_VERSION)
+    transaction.commit()
 }
 
 #[cfg(test)]
@@ -207,5 +199,29 @@ mod tests {
             )
             .unwrap();
         assert!(!has_old_table);
+    }
+
+    #[test]
+    fn a_failing_step_leaves_the_database_unchanged() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(SCHEMA_V1).unwrap();
+        connection.pragma_update(None, "user_version", 1).unwrap();
+        // Step 3 adds this column too, so it fails after step 2 has run.
+        connection
+            .execute_batch("ALTER TABLE player_metrics ADD COLUMN average_unspent REAL;")
+            .unwrap();
+        assert!(migrate(&connection).is_err());
+        let version: i32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 1);
+        let has_settings_table: bool = connection
+            .query_row(
+                "SELECT count(*) > 0 FROM sqlite_master WHERE name = 'settings'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!has_settings_table);
     }
 }
