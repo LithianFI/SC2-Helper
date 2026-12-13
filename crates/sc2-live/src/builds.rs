@@ -3,8 +3,9 @@
 //!
 //! Steps are timed by the game clock: the Client API reports no supply.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const BUILD_EXTENSION: &str = "toml";
@@ -40,6 +41,8 @@ pub enum BuildError {
     Io(std::io::Error),
     Toml(toml::de::Error),
     BadTime { step: usize, time: String },
+    Write(toml::ser::Error),
+    NotAMatchup(String),
 }
 
 impl fmt::Display for BuildError {
@@ -50,6 +53,8 @@ impl fmt::Display for BuildError {
             Self::BadTime { step, time } => {
                 write!(f, "step {step}: time {time:?} is not m:ss")
             }
+            Self::Write(error) => write!(f, "{error}"),
+            Self::NotAMatchup(name) => write!(f, "{name:?} is not a matchup such as PvZ"),
         }
     }
 }
@@ -111,6 +116,121 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
         notes: file.notes,
         steps,
     })
+}
+
+/// A build to save as a new file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewBuild {
+    pub name: String,
+    pub notes: Option<String>,
+    pub steps: Vec<NewBuildStep>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewBuildStep {
+    pub at_seconds: f64,
+    pub text: String,
+    pub unit: Option<String>,
+    pub count: Option<u32>,
+}
+
+#[derive(Serialize)]
+struct BuildFileOut<'a> {
+    name: &'a str,
+    notes: Option<&'a str>,
+    steps: Vec<StepFileOut<'a>>,
+}
+
+#[derive(Serialize)]
+struct StepFileOut<'a> {
+    time: String,
+    text: &'a str,
+    unit: Option<&'a str>,
+    count: Option<u32>,
+}
+
+const WRITTEN_HEADER: &str = "# Written by SC2 Helper; edit it as you like. The example build \
+                              (PvZ/dt-prism-example.toml) explains the fields.\n\n";
+const FALLBACK_FILE_STEM: &str = "build";
+/// Gives up finding a free file name after this many tries; only reachable with a full folder.
+const MAX_NAME_TRIES: u32 = 1000;
+
+/// The build as file text, in the format [`parse_build`] reads.
+pub fn build_file_text(build: &NewBuild) -> Result<String, BuildError> {
+    let file = BuildFileOut {
+        name: &build.name,
+        notes: build.notes.as_deref(),
+        steps: build
+            .steps
+            .iter()
+            .map(|step| StepFileOut {
+                time: format_clock(step.at_seconds),
+                text: &step.text,
+                unit: step.unit.as_deref(),
+                count: step.count,
+            })
+            .collect(),
+    };
+    let body = toml::to_string(&file).map_err(BuildError::Write)?;
+    Ok(format!("{WRITTEN_HEADER}{body}"))
+}
+
+/// Writes the build to `<dir>/<matchup>/<name>.toml`, never over an existing file
+/// (`-2`, `-3`… are added instead). Returns its id, e.g. `PvZ/hero-blink.toml`.
+pub fn save_new_build(dir: &Path, matchup: &str, build: &NewBuild) -> Result<String, BuildError> {
+    if !is_matchup(matchup) {
+        return Err(BuildError::NotAMatchup(matchup.to_owned()));
+    }
+    let text = build_file_text(build)?;
+    let matchup_dir = dir.join(matchup);
+    std::fs::create_dir_all(&matchup_dir).map_err(BuildError::Io)?;
+    let stem = file_stem(&build.name);
+    for attempt in 1..=MAX_NAME_TRIES {
+        let name = if attempt == 1 {
+            format!("{stem}.{BUILD_EXTENSION}")
+        } else {
+            format!("{stem}-{attempt}.{BUILD_EXTENSION}")
+        };
+        // create_new fails if the file exists, so a file made meanwhile is never overwritten.
+        match std::fs::File::create_new(matchup_dir.join(&name)) {
+            Ok(mut file) => {
+                file.write_all(text.as_bytes()).map_err(BuildError::Io)?;
+                return Ok(format!("{matchup}/{name}"));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(BuildError::Io(error)),
+        }
+    }
+    Err(BuildError::Io(std::io::Error::other(
+        "no free file name for the build",
+    )))
+}
+
+/// "herO PvT – Washout LE" → "hero-pvt-washout-le".
+fn file_stem(name: &str) -> String {
+    let lowered: String = name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_lowercase()
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let stem = lowered.split_whitespace().collect::<Vec<_>>().join("-");
+    if stem.is_empty() {
+        FALLBACK_FILE_STEM.to_owned()
+    } else {
+        stem
+    }
+}
+
+/// `m:ss` as on the game clock, rounded to the second.
+fn format_clock(seconds: f64) -> String {
+    let whole = seconds.max(0.0).round() as u32;
+    let minute = SECONDS_PER_MINUTE as u32;
+    format!("{}:{:02}", whole / minute, whole % minute)
 }
 
 /// "Gateway ×3" → ("Gateway", 3); text without such a suffix counts once.
@@ -270,5 +390,67 @@ mod tests {
         assert!(!is_matchup("RvP"));
         assert!(!is_matchup("PPvTZ"));
         assert!(!is_matchup("pvz"));
+    }
+
+    fn new_build() -> NewBuild {
+        NewBuild {
+            name: "herO PvT – Washout LE".to_owned(),
+            notes: Some("From herO vs \"Clem\"".to_owned()),
+            steps: vec![
+                NewBuildStep {
+                    at_seconds: 19.6,
+                    text: "Pylon".to_owned(),
+                    unit: Some("Pylon".to_owned()),
+                    count: Some(1),
+                },
+                NewBuildStep {
+                    at_seconds: 200.0,
+                    text: "Gateway ×2".to_owned(),
+                    unit: Some("Gateway".to_owned()),
+                    count: Some(2),
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn written_builds_read_back_the_same() {
+        let text = build_file_text(&new_build()).unwrap();
+        let build = parse_build("PvT/x.toml", "PvT", &text).unwrap();
+        assert_eq!(build.name, "herO PvT – Washout LE");
+        assert_eq!(build.notes.as_deref(), Some("From herO vs \"Clem\""));
+        let steps: Vec<(f64, &str, &str, u32)> = build
+            .steps
+            .iter()
+            .map(|step| {
+                (
+                    step.at_seconds,
+                    step.text.as_str(),
+                    step.unit.as_str(),
+                    step.count,
+                )
+            })
+            .collect();
+        assert_eq!(
+            steps,
+            vec![
+                (20.0, "Pylon", "Pylon", 1),
+                (200.0, "Gateway ×2", "Gateway", 2)
+            ]
+        );
+    }
+
+    #[test]
+    fn saving_never_overwrites() {
+        let dir = std::env::temp_dir().join(format!("sc2-live-save-{}", std::process::id()));
+        let first = save_new_build(&dir, "PvT", &new_build());
+        let second = save_new_build(&dir, "PvT", &new_build());
+        let bad = save_new_build(&dir, "Protoss", &new_build());
+        let (builds, errors) = load_builds(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(first.unwrap(), "PvT/hero-pvt-washout-le.toml");
+        assert_eq!(second.unwrap(), "PvT/hero-pvt-washout-le-2.toml");
+        assert!(matches!(bad, Err(BuildError::NotAMatchup(_))));
+        assert_eq!((builds.len(), errors.len()), (2, 0));
     }
 }

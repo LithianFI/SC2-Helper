@@ -1,0 +1,176 @@
+<script lang="ts">
+  import { draftBuildFromGame, saveBuildFromGame, type BuildDraft } from "./api";
+  import { gameTime, parseGameTime } from "./format";
+
+  /** Drafts a build order from one player's opening in the game and saves it as a build file. */
+  let { gameId, onClose }: { gameId: number; onClose: () => void } = $props();
+
+  // Past the opening it is no longer a build order (user decision); adjustable per build.
+  const DEFAULT_CUTOFF = "6:00";
+
+  let playerId = $state<number | null>(null);
+  let cutoffText = $state(DEFAULT_CUTOFF);
+  let draft = $state<BuildDraft | null>(null);
+  let name = $state("");
+  /** Once the user types a name, a new draft no longer replaces it. */
+  let isNameEdited = $state(false);
+  let error = $state<string | null>(null);
+  let savedId = $state<string | null>(null);
+  let isSaving = $state(false);
+
+  const cutoffSeconds = $derived(parseGameTime(cutoffText));
+  /** Only the latest request's answer is shown, as typing can send several. */
+  let latestRequest = 0;
+
+  $effect(() => {
+    const wanted = playerId;
+    const cutoff = cutoffSeconds;
+    if (cutoff === null) return;
+    const request = ++latestRequest;
+    draftBuildFromGame(gameId, wanted, cutoff).then(
+      (loaded) => {
+        if (request !== latestRequest) return;
+        draft = loaded;
+        playerId = loaded.playerId;
+        if (!isNameEdited) name = loaded.name;
+        error = null;
+      },
+      (failure) => {
+        if (request === latestRequest) error = String(failure);
+      },
+    );
+  });
+
+  async function save() {
+    if (draft === null || cutoffSeconds === null) return;
+    isSaving = true;
+    try {
+      savedId = await saveBuildFromGame(gameId, draft.playerId, cutoffSeconds, name);
+      error = null;
+    } catch (failure) {
+      error = String(failure);
+    } finally {
+      isSaving = false;
+    }
+  }
+</script>
+
+<section class="panel">
+  <h3 class="heading">Save as build</h3>
+  {#if savedId !== null}
+    <p>Saved as <code>{savedId}</code>. Pick it on the Live tab, or check your games against it.</p>
+    <div class="actions"><button onclick={onClose}>Close</button></div>
+  {:else}
+    <div class="form">
+      <label>
+        Player
+        <select
+          value={playerId ?? ""}
+          onchange={(event) => (playerId = Number(event.currentTarget.value))}
+        >
+          {#each draft?.players ?? [] as player (player.playerId)}
+            <option value={player.playerId} disabled={!player.canDraft}>
+              {player.name} ({player.race}){player.canDraft ? "" : " – Protoss only for now"}
+            </option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        Up to
+        <input class="cutoff" bind:value={cutoffText} class:invalid={cutoffSeconds === null} title="Game time, m:ss" />
+      </label>
+      <label class="name">
+        Name
+        <input bind:value={name} oninput={() => (isNameEdited = true)} />
+      </label>
+    </div>
+
+    {#if error}
+      <p class="error">{error}</p>
+    {/if}
+
+    {#if draft}
+      <p class="muted">
+        {draft.steps.length} steps into <code>{draft.matchup}/</code>. Times marked ≈ are estimated without Chrono Boost,
+        so may be a little early.
+      </p>
+      <ol>
+        {#each draft.steps as step, index (index)}
+          <li>
+            <span class="time">{step.isEstimated ? "≈" : ""}{gameTime(step.atSeconds)}</span>
+            {step.text}
+          </li>
+        {/each}
+      </ol>
+    {/if}
+
+    <div class="actions">
+      <button onclick={save} disabled={draft === null || cutoffSeconds === null || name.trim() === "" || isSaving}>
+        Save build
+      </button>
+      <button onclick={onClose}>Cancel</button>
+    </div>
+  {/if}
+</section>
+
+<style>
+  section {
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .name {
+    flex: 1;
+    min-width: 260px;
+  }
+  .name input {
+    flex: 1;
+  }
+  .cutoff {
+    width: 4em;
+  }
+  .invalid {
+    border-color: var(--loss);
+  }
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    columns: 3 200px;
+    column-gap: 24px;
+  }
+  li {
+    padding: 1px 0;
+    break-inside: avoid;
+  }
+  .time {
+    display: inline-block;
+    width: 52px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+  }
+  p {
+    margin: 0;
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .error {
+    color: var(--loss);
+  }
+</style>

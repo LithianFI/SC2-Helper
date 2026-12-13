@@ -123,14 +123,19 @@ pub fn known_name(name: &str) -> Option<&'static str> {
         .find(|known| normalize(known) == wanted)
 }
 
-struct ActualItem {
-    name: &'static str,
-    start_seconds: f64,
-    is_estimated: bool,
+/// Something the player started, with its start time on the game clock.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StartedItem {
+    /// The replay name, e.g. `CyberneticsCore`.
+    pub name: &'static str,
+    pub start_seconds: f64,
+    /// Worked out from a finish time (no Chrono assumed), so possibly a little early.
+    pub is_estimated: bool,
 }
 
-fn actual_items(build: &PlayerBuild) -> Vec<ActualItem> {
-    let mut items: Vec<ActualItem> = build
+/// The Protoss items of the build this module knows, by start time.
+pub fn started_items(build: &PlayerBuild) -> Vec<StartedItem> {
+    let mut items: Vec<StartedItem> = build
         .steps
         .iter()
         .filter_map(|step| {
@@ -147,7 +152,7 @@ fn actual_items(build: &PlayerBuild) -> Vec<ActualItem> {
                     .find(|(known, _)| *known == name)
                     .map(|(_, seconds)| *seconds),
             };
-            Some(ActualItem {
+            Some(StartedItem {
                 name,
                 start_seconds: (at - build_seconds.unwrap_or(0.0)).max(0.0),
                 is_estimated: build_seconds.is_some(),
@@ -161,7 +166,7 @@ fn actual_items(build: &PlayerBuild) -> Vec<ActualItem> {
 /// Each planned step is matched, in plan order, to the earliest actual items of its kind
 /// within [`MATCH_WINDOW_SECONDS`] of it that no earlier step took.
 pub fn check_build(planned: &[PlannedStep], actual: &PlayerBuild) -> Vec<StepCheck> {
-    let items = actual_items(actual);
+    let items = started_items(actual);
     let mut is_used = vec![false; items.len()];
     planned
         .iter()

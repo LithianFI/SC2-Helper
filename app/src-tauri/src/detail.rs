@@ -125,7 +125,7 @@ pub fn game_detail(replay: &Replay, owner: Option<ToonHandle>) -> Option<GameDet
     })
 }
 
-fn opponent_names(replay: &Replay, player: &Player) -> Vec<String> {
+pub fn opponent_names(replay: &Replay, player: &Player) -> Vec<String> {
     replay
         .players
         .iter()

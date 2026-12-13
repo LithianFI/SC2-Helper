@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { gameDetail, type GameDetail, type GameRow, type TimeRange } from "./api";
   import ProComparison from "./ProComparison.svelte";
+  import SaveBuildPanel from "./SaveBuildPanel.svelte";
   import { endedAt, gameTime, unitName } from "./format";
   import TimeChart from "./TimeChart.svelte";
   import Timeline from "./Timeline.svelte";
@@ -18,6 +19,7 @@
 
 
   let detail = $state<GameDetail | null>(null);
+  let isSavingBuild = $state(false);
   let loadError = $state<string | null>(null);
 
   const totalSeconds = (ranges: TimeRange[]) =>
@@ -32,7 +34,12 @@
 </script>
 
 <main>
-  <button onclick={onBack}>← Games</button>
+  <div class="top">
+    <button onclick={onBack}>← Games</button>
+    {#if detail && !isSavingBuild}
+      <button onclick={() => (isSavingBuild = true)}>Save as build…</button>
+    {/if}
+  </div>
 
   {#if loadError}
     <p class="error">Could not load the game: {loadError}</p>
@@ -75,6 +82,10 @@
         {/if}
       </p>
     </header>
+
+    {#if isSavingBuild}
+      <SaveBuildPanel {gameId} onClose={() => (isSavingBuild = false)} />
+    {/if}
 
     <div class="layout">
       <div class="charts">
@@ -138,6 +149,10 @@
 <style>
   main {
     padding: 12px 16px;
+  }
+  .top {
+    display: flex;
+    justify-content: space-between;
   }
   header h2 {
     margin: 12px 0 4px;

@@ -5,6 +5,7 @@ mod builds;
 mod commands;
 mod cues;
 mod detail;
+mod draft;
 mod library;
 mod live;
 mod reference;
@@ -54,7 +55,9 @@ fn main() {
             reference::add_reference_folder,
             reference::remove_reference_folder,
             reference::list_reference_games,
-            reference::list_reference_rows
+            reference::list_reference_rows,
+            draft::draft_build_from_game,
+            draft::save_build_from_game
         ])
         .run(tauri::generate_context!())
         .expect("failed to start SC2 Helper");

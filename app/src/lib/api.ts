@@ -214,3 +214,28 @@ export interface GameFilters {
 
 export const gameFilters = () => invoke<GameFilters>("game_filters");
 export const setGameFilters = (filters: GameFilters) => invoke<void>("set_game_filters", { filters });
+
+export interface DraftPlayer {
+  playerId: number;
+  name: string;
+  race: string;
+  /** Only Protoss builds can be drafted for now. */
+  canDraft: boolean;
+}
+
+export interface BuildDraft {
+  players: DraftPlayer[];
+  playerId: number;
+  matchup: string;
+  /** Suggested; the user may change it before saving. */
+  name: string;
+  notes: string;
+  steps: { atSeconds: number; text: string; isEstimated: boolean }[];
+}
+
+/** `playerId` null: the page's player, else the first Protoss. */
+export const draftBuildFromGame = (gameId: number, playerId: number | null, cutoffSeconds: number) =>
+  invoke<BuildDraft>("draft_build_from_game", { gameId, playerId, cutoffSeconds });
+/** Returns the new build's id, e.g. "PvT/hero-pvt-washout-le.toml". */
+export const saveBuildFromGame = (gameId: number, playerId: number, cutoffSeconds: number, name: string) =>
+  invoke<string>("save_build_from_game", { gameId, playerId, cutoffSeconds, name });

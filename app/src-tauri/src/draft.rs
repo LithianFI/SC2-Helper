@@ -1,0 +1,178 @@
+//! "Save as build": drafts a build order from one player's opening in a stored game and
+//! writes it as a new build file. Protoss only for now, like the build-time table.
+
+use crate::builds::BuildsFolder;
+use crate::commands::load_game;
+use crate::detail::{opponent_names, shown_player};
+use crate::library::Library;
+use sc2_analysis::{DraftStep, draft_build};
+use sc2_live::{NewBuild, NewBuildStep, save_new_build};
+use sc2_model::{Player, Race, Replay};
+use serde::Serialize;
+use tauri::State;
+
+/// Longer cut-offs are refused: past the opening it is no longer a build order.
+const MAX_CUTOFF_MINUTES: f64 = 20.0;
+const SECONDS_PER_MINUTE: f64 = 60.0;
+const MAX_NAME_CHARS: usize = 100;
+const ESTIMATE_NOTE: &str =
+    "Unit and research times are estimated from when they finished, without Chrono Boost.";
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftPlayerView {
+    pub player_id: u8,
+    pub name: String,
+    pub race: &'static str,
+    /// Only Protoss builds can be drafted for now.
+    pub can_draft: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildDraftView {
+    pub players: Vec<DraftPlayerView>,
+    pub player_id: u8,
+    pub matchup: String,
+    /// A suggested name; the user may change it before saving.
+    pub name: String,
+    pub notes: String,
+    pub steps: Vec<DraftStepView>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftStepView {
+    pub at_seconds: f64,
+    pub text: String,
+    pub is_estimated: bool,
+}
+
+/// The draft for `player_id`, or for the page's player (else the first Protoss) if `None`.
+#[tauri::command]
+pub fn draft_build_from_game(
+    library: State<'_, Library>,
+    game_id: i64,
+    player_id: Option<u8>,
+    cutoff_seconds: f64,
+) -> Result<BuildDraftView, String> {
+    let (replay, owner) = load_game(&library, game_id)?;
+    let player = draft_player(&replay, player_id, shown_player(&replay, owner))?;
+    let steps = draft(&replay, player, cutoff_seconds)?;
+    Ok(BuildDraftView {
+        players: replay.players.iter().map(draft_player_view).collect(),
+        player_id: player.player_id,
+        matchup: replay.matchup_for(player),
+        name: format!(
+            "{} {} – {}",
+            player.name,
+            replay.matchup_for(player),
+            replay.map
+        ),
+        notes: notes(&replay, player),
+        steps: steps.iter().map(draft_step_view).collect(),
+    })
+}
+
+/// Writes the draft as a new file; returns its id, e.g. `PvT/hero-pvt-washout-le.toml`.
+/// The steps are drafted again here rather than taken from the UI.
+#[tauri::command]
+pub fn save_build_from_game(
+    folder: State<'_, BuildsFolder>,
+    library: State<'_, Library>,
+    game_id: i64,
+    player_id: u8,
+    cutoff_seconds: f64,
+    name: String,
+) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
+        return Err(format!("the name must be 1–{MAX_NAME_CHARS} characters"));
+    }
+    let (replay, _) = load_game(&library, game_id)?;
+    let player = draft_player(&replay, Some(player_id), None)?;
+    let steps = draft(&replay, player, cutoff_seconds)?;
+    let build = NewBuild {
+        name: name.to_owned(),
+        notes: Some(notes(&replay, player)),
+        steps: steps.iter().map(new_build_step).collect(),
+    };
+    save_new_build(&folder.0, &replay.matchup_for(player), &build)
+        .map_err(|error| error.to_string())
+}
+
+fn draft_player<'a>(
+    replay: &'a Replay,
+    wanted: Option<u8>,
+    shown: Option<&'a Player>,
+) -> Result<&'a Player, String> {
+    let player = match wanted {
+        Some(id) => replay
+            .players
+            .iter()
+            .find(|player| player.player_id == id)
+            .ok_or_else(|| format!("the game has no player {id}"))?,
+        None => shown
+            .filter(|player| can_draft(player))
+            .or_else(|| replay.players.iter().find(|player| can_draft(player)))
+            .ok_or("builds can be made from Protoss players only, for now")?,
+    };
+    if !can_draft(player) {
+        return Err(format!(
+            "{} is not Protoss; only Protoss builds for now",
+            player.name
+        ));
+    }
+    Ok(player)
+}
+
+fn can_draft(player: &Player) -> bool {
+    player.race == Race::Protoss
+}
+
+fn draft(replay: &Replay, player: &Player, cutoff_seconds: f64) -> Result<Vec<DraftStep>, String> {
+    if !(cutoff_seconds > 0.0 && cutoff_seconds <= MAX_CUTOFF_MINUTES * SECONDS_PER_MINUTE) {
+        return Err(format!(
+            "the cut-off must be between 0:01 and {MAX_CUTOFF_MINUTES}:00"
+        ));
+    }
+    let build = replay
+        .build_of(player.player_id)
+        .ok_or_else(|| format!("no build recorded for {}", player.name))?;
+    Ok(draft_build(build, cutoff_seconds))
+}
+
+fn notes(replay: &Replay, player: &Player) -> String {
+    let opponents = opponent_names(replay, player).join(", ");
+    format!(
+        "From {} vs {opponents} on {}. {ESTIMATE_NOTE}",
+        player.name, replay.map
+    )
+}
+
+fn draft_player_view(player: &Player) -> DraftPlayerView {
+    DraftPlayerView {
+        player_id: player.player_id,
+        name: player.name.clone(),
+        race: player.race.name(),
+        can_draft: can_draft(player),
+    }
+}
+
+fn draft_step_view(step: &DraftStep) -> DraftStepView {
+    DraftStepView {
+        at_seconds: step.at_seconds,
+        text: step.text(),
+        is_estimated: step.is_estimated,
+    }
+}
+
+fn new_build_step(step: &DraftStep) -> NewBuildStep {
+    NewBuildStep {
+        at_seconds: step.at_seconds,
+        text: step.text(),
+        unit: Some(step.unit.to_owned()),
+        // A count of one is the default; leaving it out keeps the file short.
+        count: (step.count > 1).then_some(step.count),
+    }
+}
