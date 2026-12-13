@@ -13,8 +13,7 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Run `cd app && pnpm tauri dev`. Checks: `cargo test -q`, `cargo clippy -q --all-targets`, `pnpm check`.
 - App worker thread (own Store) imports + watches via `WorkerEvent`s, emits `library-changed`.
   DB `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
-- Pins: Tauri + plugins 2.x (3.0 is alpha), TypeScript 6 (svelte-check lacks TS 7).
-- Svelte 5 trims whitespace at tag edges: write separators as `{" vs "}`.
+- Pins: Tauri 2.x, TypeScript 6 (svelte-check lacks TS 7). Svelte 5 trims tag-edge whitespace: `{" vs "}`.
 - Window min 1024×640; header title/tabs never shrink, status items ellipsize (7 tabs: status ~icon only).
   Overflow check: headless Chromium + scratch Vite config mocking Tauri; `optimizeDeps.exclude: ["svelte"]`.
 - Done: parse, analysis, store/watch, list, game page, live (no second window: user decision), planned vs
@@ -30,7 +29,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   overflow at 1024); own tags in the Opening filter and on the game page (from the re-read replay).
 
 ## Opponent database (`sc2-store/src/opponents.rs`, Opponents tab)
-- Opponent = human on the other team in own `played` games ≥60 s, keyed by toon. Notes/labels in
+- Opponent = human on the other team in own `played` games ≥60 s, keyed by toon; team games count only
+  when the setting includes them (`GameModes`, also for the live lookup; user decision). Notes/labels in
   `opponent_notes`/`opponent_labels` (schema v7) by toon, so re-imports keep them. No per-game manual
   tags, lookup shown not spoken (user decisions). Left 4v4s are "Undecided": counted in games, not W–L.
 - Live: on game appear, `LiveGame::opponent()` (1v1) name → `opponents_named` (any name used, case-
@@ -56,10 +56,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Player id = 1-based position in details `player_list`; game-event `user_id` comes from the `PlayerSetup`
   event with that player id. Do NOT match `working_set_slot_id` to `PlayerSetup.slot_id` (wrong when observed).
 - Names are SC2 markup: `&lt;Clan&gt;<sp/>Name`. Commands carry only a numeric ability id (Chrono = 724).
-- Tracker stats: a snapshot per player every 160 loops from loop 1, plus extra ones at game end. Supply
-  already divided by 4096; supply cap is supply *provided* and can exceed 200.
-- Unit tag = (index << 18) | recycle. `UnitBorn.creator` links Probes to their Nexus. `UnitDied` also
-  covers morph-consumed units and cancels (`killed_by` = None).
+- Tracker stats every 160 loops from loop 1 (+ extras at end); supply already /4096; cap = provided, can exceed 200.
+- Unit tag = (index << 18) | recycle. `UnitBorn.creator` = producer. `UnitDied` includes morphs/cancels (no killer).
 - Warp-ins and structures appear as `UnitInit` (Started); trained units as `UnitBorn` (Produced).
 - "Me" = toon handle (`region-S2-realm-id`), the profile folder name above `Replays/`.
 

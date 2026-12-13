@@ -144,7 +144,9 @@ impl Poller {
             return Vec::new();
         };
         let regions: Vec<u8> = self.setup.owners.iter().map(|owner| owner.region).collect();
-        match store.opponents_named(&opponent.name, &regions) {
+        let found = crate::settings::game_modes(store)
+            .and_then(|modes| store.opponents_named(&opponent.name, &regions, modes));
+        match found {
             Ok(found) => found.into_iter().map(opponent_row).collect(),
             Err(error) => {
                 eprintln!("could not look up the opponent: {error}");

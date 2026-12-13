@@ -2,6 +2,7 @@
 //! these only decide what the lists and trends show, so changing them needs no re-import.
 
 use crate::library::Library;
+use sc2_store::{GameModes, Store, StoreResult};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -59,11 +60,25 @@ impl Recency {
     }
 }
 
+/// Whether team games count, for the opponent database (filtered in the backend).
+pub fn game_modes(store: &Store) -> StoreResult<GameModes> {
+    let include = store.setting(INCLUDE_TEAM_GAMES_SETTING)?;
+    Ok(if is_on(include.as_deref()) {
+        GameModes::WithTeamGames
+    } else {
+        GameModes::OneVsOneOnly
+    })
+}
+
+fn is_on(value: Option<&str>) -> bool {
+    value == Some("true")
+}
+
 #[tauri::command]
 pub fn game_filters(library: State<'_, Library>) -> Result<GameFilters, String> {
     let store = library.store.lock().map_err(|error| error.to_string())?;
     let read = |key| store.setting(key).map_err(|error| error.to_string());
-    let include_team_games = read(INCLUDE_TEAM_GAMES_SETTING)?.is_some_and(|value| value == "true");
+    let include_team_games = is_on(read(INCLUDE_TEAM_GAMES_SETTING)?.as_deref());
     let hidden_matchups = read(HIDDEN_MATCHUPS_SETTING)?
         .map(|value| {
             value

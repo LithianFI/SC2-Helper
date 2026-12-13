@@ -2,6 +2,7 @@
 
 use crate::commands::{TagRow, tag_row};
 use crate::library::Library;
+use crate::settings::game_modes;
 use sc2_model::ToonHandle;
 use sc2_store::{OpponentGame, OpponentSummary, Store};
 use serde::Serialize;
@@ -101,7 +102,7 @@ fn with_store<T>(
 /// Everyone the owners played against, most recently played first.
 #[tauri::command]
 pub fn list_opponents(library: State<'_, Library>) -> Result<Vec<OpponentRow>, String> {
-    let opponents = with_store(&library, |store| store.opponents())?;
+    let opponents = with_store(&library, |store| store.opponents(game_modes(store)?))?;
     Ok(opponents.into_iter().map(opponent_row).collect())
 }
 
@@ -111,7 +112,9 @@ pub fn opponent_games(
     toon: String,
 ) -> Result<Vec<OpponentGameRow>, String> {
     let toon = parse_toon(&toon)?;
-    let games = with_store(&library, |store| store.opponent_games(toon))?;
+    let games = with_store(&library, |store| {
+        store.opponent_games(toon, game_modes(store)?)
+    })?;
     Ok(games.into_iter().map(opponent_game_row).collect())
 }
 

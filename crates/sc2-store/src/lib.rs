@@ -10,7 +10,7 @@ use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-pub use opponents::{OpponentGame, OpponentSummary};
+pub use opponents::{GameModes, OpponentGame, OpponentSummary};
 pub use rusqlite::Error as StoreError;
 
 /// How long a write waits for another connection's write to finish.

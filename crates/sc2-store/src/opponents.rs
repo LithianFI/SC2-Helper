@@ -49,33 +49,50 @@ pub struct OpponentGame {
     pub tags: Vec<OpeningTag>,
 }
 
+/// Which games count towards opponents, following the app's game-mode setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameModes {
+    OneVsOneOnly,
+    WithTeamGames,
+}
+
 /// From the owners' played games (`o` the owner, `g` the game): every human on the other
-/// team as `p`. Shared by the queries below, which bind ?1 = own source, ?2 = minimum length.
+/// team as `p`. Shared by the queries below, which bind ?1 = own source, ?2 = minimum length,
+/// ?3 = whether team games count. A 1v1 matchup is one race letter a side, e.g. "PvZ".
 const OPPONENT_JOINS: &str = "
     FROM games g
     JOIN players o ON o.game_id = g.id AND o.toon = g.owner_toon
     JOIN players p ON p.game_id = g.id AND p.team <> o.team AND p.is_human = 1";
-const OPPONENT_FILTER: &str =
-    "WHERE g.source = ?1 AND g.kind = 'played' AND g.duration_loops >= ?2";
+const OPPONENT_FILTER: &str = "WHERE g.source = ?1 AND g.kind = 'played' AND g.duration_loops >= ?2
+       AND (?3 OR o.matchup LIKE '_v_')";
+
+impl GameModes {
+    fn includes_team_games(self) -> bool {
+        self == Self::WithTeamGames
+    }
+}
 
 impl Store {
     /// Everyone the owners played against, most recently played first.
-    pub fn opponents(&self) -> StoreResult<Vec<OpponentSummary>> {
+    pub fn opponents(&self, modes: GameModes) -> StoreResult<Vec<OpponentSummary>> {
         let mut statement = self.connection.prepare(&format!(
             "SELECT p.toon, p.name, p.clan_tag, p.race, o.result, g.ended_at_unix
              {OPPONENT_JOINS} {OPPONENT_FILTER}
              ORDER BY g.ended_at_unix DESC"
         ))?;
-        let rows = statement.query_map(params![OWN_SOURCE, MIN_GAME_DURATION.0], |row| {
-            Ok(GameRow {
-                toon: toon_from_row(row, 0)?,
-                name: row.get(1)?,
-                clan_tag: row.get(2)?,
-                race: Race::from_replay_name(&row.get::<_, String>(3)?),
-                owner_result: GameResult::from_replay_name(&row.get::<_, String>(4)?),
-                ended_at_unix: row.get(5)?,
-            })
-        })?;
+        let rows = statement.query_map(
+            params![OWN_SOURCE, MIN_GAME_DURATION.0, modes.includes_team_games()],
+            |row| {
+                Ok(GameRow {
+                    toon: toon_from_row(row, 0)?,
+                    name: row.get(1)?,
+                    clan_tag: row.get(2)?,
+                    race: Race::from_replay_name(&row.get::<_, String>(3)?),
+                    owner_result: GameResult::from_replay_name(&row.get::<_, String>(4)?),
+                    ended_at_unix: row.get(5)?,
+                })
+            },
+        )?;
         let mut opponents: Vec<OpponentSummary> = Vec::new();
         let mut index_of: HashMap<ToonHandle, usize> = HashMap::new();
         for row in rows {
@@ -88,19 +105,24 @@ impl Store {
                 }
             }
         }
-        self.add_common_tags(&mut opponents, &index_of)?;
+        self.add_common_tags(&mut opponents, &index_of, modes)?;
         self.add_notes_and_labels(&mut opponents, &index_of)?;
         Ok(opponents)
     }
 
     /// Opponents who have used `name` (any case), in the given regions. A clan tag in front,
     /// as `<Clan>Name` or `[Clan] Name`, is ignored. Several players can share a name.
-    pub fn opponents_named(&self, name: &str, regions: &[u8]) -> StoreResult<Vec<OpponentSummary>> {
+    pub fn opponents_named(
+        &self,
+        name: &str,
+        regions: &[u8],
+        modes: GameModes,
+    ) -> StoreResult<Vec<OpponentSummary>> {
         let wanted = bare_name(name).to_lowercase();
         if wanted.is_empty() {
             return Ok(Vec::new());
         }
-        let mut opponents = self.opponents()?;
+        let mut opponents = self.opponents(modes)?;
         opponents.retain(|opponent| {
             regions.contains(&opponent.toon.region)
                 && std::iter::once(&opponent.name)
@@ -111,15 +133,24 @@ impl Store {
     }
 
     /// The owners' games against one opponent, newest first.
-    pub fn opponent_games(&self, toon: ToonHandle) -> StoreResult<Vec<OpponentGame>> {
+    pub fn opponent_games(
+        &self,
+        toon: ToonHandle,
+        modes: GameModes,
+    ) -> StoreResult<Vec<OpponentGame>> {
         let mut statement = self.connection.prepare(&format!(
             "SELECT g.id, g.ended_at_unix, g.map, g.duration_loops, p.name, p.race, o.result, o.matchup,
                     p.player_id
-             {OPPONENT_JOINS} {OPPONENT_FILTER} AND p.toon = ?3
+             {OPPONENT_JOINS} {OPPONENT_FILTER} AND p.toon = ?4
              ORDER BY g.ended_at_unix DESC"
         ))?;
         let rows = statement.query_map(
-            params![OWN_SOURCE, MIN_GAME_DURATION.0, toon.to_string()],
+            params![
+                OWN_SOURCE,
+                MIN_GAME_DURATION.0,
+                modes.includes_team_games(),
+                toon.to_string()
+            ],
             |row| {
                 let game = OpponentGame {
                     game_id: row.get(0)?,
@@ -211,6 +242,7 @@ impl Store {
         &self,
         opponents: &mut [OpponentSummary],
         index_of: &HashMap<ToonHandle, usize>,
+        modes: GameModes,
     ) -> StoreResult<()> {
         let mut statement = self.connection.prepare(&format!(
             "SELECT p.toon, t.tag, count(*)
@@ -220,13 +252,16 @@ impl Store {
              GROUP BY p.toon, t.tag
              ORDER BY count(*) DESC, t.tag"
         ))?;
-        let rows = statement.query_map(params![OWN_SOURCE, MIN_GAME_DURATION.0], |row| {
-            Ok((
-                toon_from_row(row, 0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, u32>(2)?,
-            ))
-        })?;
+        let rows = statement.query_map(
+            params![OWN_SOURCE, MIN_GAME_DURATION.0, modes.includes_team_games()],
+            |row| {
+                Ok((
+                    toon_from_row(row, 0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, u32>(2)?,
+                ))
+            },
+        )?;
         for row in rows {
             let (toon, tag, count) = row?;
             let Some(&index) = index_of.get(&toon) else {

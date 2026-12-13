@@ -415,7 +415,7 @@ fn store_with_two_opponent_games() -> Store {
 #[test]
 fn opponents_sum_up_games_names_and_openings() {
     let store = store_with_two_opponent_games();
-    let opponents = store.opponents().unwrap();
+    let opponents = store.opponents(GameModes::WithTeamGames).unwrap();
     assert_eq!(opponents.len(), 1, "the owner is not their own opponent");
     let opponent = &opponents[0];
     assert_eq!(opponent.toon, OPPONENT);
@@ -439,7 +439,7 @@ fn notes_and_labels_survive_reimports() {
     // Re-importing rewrites the game rows.
     save(&mut store, &stamp("a.SC2Replay", 11), &replay(100), 2);
 
-    let opponent = &store.opponents().unwrap()[0];
+    let opponent = &store.opponents(GameModes::WithTeamGames).unwrap()[0];
     assert_eq!(opponent.note, "Cannon rushes on small maps");
     assert_eq!(opponent.labels, ["cheeser", "proxy"]);
     assert_eq!(
@@ -449,14 +449,19 @@ fn notes_and_labels_survive_reimports() {
 
     store.set_opponent_note(OPPONENT, "", 600).unwrap();
     store.set_opponent_labels(OPPONENT, &[]).unwrap();
-    let opponent = &store.opponents().unwrap()[0];
+    let opponent = &store.opponents(GameModes::WithTeamGames).unwrap()[0];
     assert!(opponent.note.is_empty() && opponent.labels.is_empty());
 }
 
 #[test]
 fn opponents_are_found_by_any_name_they_used() {
     let store = store_with_two_opponent_games();
-    let found = |name: &str, regions: &[u8]| store.opponents_named(name, regions).unwrap().len();
+    let found = |name: &str, regions: &[u8]| {
+        store
+            .opponents_named(name, regions, GameModes::WithTeamGames)
+            .unwrap()
+            .len()
+    };
     assert_eq!(found("renamed", &[2]), 1, "case is ignored");
     assert_eq!(found("p1", &[2]), 1, "an earlier name");
     assert_eq!(found("<CLAN>Renamed", &[2]), 1);
@@ -469,7 +474,9 @@ fn opponents_are_found_by_any_name_they_used() {
 #[test]
 fn opponent_games_carry_their_openings() {
     let store = store_with_two_opponent_games();
-    let games = store.opponent_games(OPPONENT).unwrap();
+    let games = store
+        .opponent_games(OPPONENT, GameModes::WithTeamGames)
+        .unwrap();
     assert_eq!(
         games
             .iter()
@@ -482,5 +489,68 @@ fn opponent_games_carry_their_openings() {
     );
     assert_eq!(games[0].matchup, "PvZ");
     assert_eq!(games[0].tags[0].name, "Early pool");
-    assert!(store.opponent_games(OWNER).unwrap().is_empty());
+    assert!(
+        store
+            .opponent_games(OWNER, GameModes::WithTeamGames)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+const TEAMMATE: ToonHandle = ToonHandle {
+    region: 2,
+    realm: 1,
+    id: 3,
+};
+const TEAM_ONLY_OPPONENT: ToonHandle = ToonHandle {
+    region: 2,
+    realm: 1,
+    id: 4,
+};
+
+/// A 2v2: the owner and a teammate (team 1) against OPPONENT and TEAM_ONLY_OPPONENT (team 0).
+fn team_game(ended_at_unix: i64) -> Replay {
+    let mut game = replay(ended_at_unix);
+    let mut teammate = player(3, TEAMMATE, Race::Terran, GameResult::Win);
+    teammate.team = 1;
+    let mut other = player(4, TEAM_ONLY_OPPONENT, Race::Zerg, GameResult::Loss);
+    other.team = 0;
+    game.players.extend([teammate, other]);
+    game
+}
+
+#[test]
+fn without_team_games_opponents_count_only_1v1s() {
+    let mut store = store_with_two_opponent_games();
+    save(&mut store, &stamp("team.SC2Replay", 10), &team_game(300), 1);
+
+    let with_team = store.opponents(GameModes::WithTeamGames).unwrap();
+    let toons: Vec<ToonHandle> = with_team.iter().map(|opponent| opponent.toon).collect();
+    assert_eq!(
+        toons,
+        [OPPONENT, TEAM_ONLY_OPPONENT],
+        "teammates are not opponents"
+    );
+    assert_eq!(with_team[0].games, 3);
+
+    let one_vs_one = store.opponents(GameModes::OneVsOneOnly).unwrap();
+    assert_eq!(one_vs_one.len(), 1, "met only in a team game");
+    assert_eq!(
+        (one_vs_one[0].games, one_vs_one[0].last_played_unix),
+        (2, 200)
+    );
+    assert_eq!(
+        store
+            .opponent_games(OPPONENT, GameModes::OneVsOneOnly)
+            .unwrap()
+            .len(),
+        2
+    );
+    let found = |name: &str| {
+        store
+            .opponents_named(name, &[2], GameModes::OneVsOneOnly)
+            .unwrap()
+            .len()
+    };
+    assert_eq!((found("Renamed"), found("p4")), (1, 0));
 }
