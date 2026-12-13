@@ -18,6 +18,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   DB `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x and plugins 2.x (3.0 is alpha). TypeScript 6 (svelte-check lacks TS 7).
 - Svelte 5 trims whitespace at tag edges: write separators as `{" vs "}`.
+- Window min 1024×640 (all tabs + status fit); header title/tabs never shrink, status items ellipsize.
+  Overflow check: headless Chromium + scratch Vite config mocking Tauri; `optimizeDeps.exclude: ["svelte"]`.
 - Done: parse, analysis, store/watch, replay list, game page, live mode (no second window: user decision),
   planned vs actual, economy + Trends, settings, pro library (import, benchmarks, save as build),
   Builds tab. Next step not yet chosen.

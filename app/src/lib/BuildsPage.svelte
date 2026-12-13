@@ -70,8 +70,8 @@
     isConfirmingDelete = false;
   }
 
-  /** Runs `change` now, or after the user agrees to drop unsaved edits. */
-  function leaveDraft(change: () => void) {
+  /** Runs `change` now, or after the user agrees to drop unsaved edits. Also used by App for tab switches. */
+  export function leaveDraft(change: () => void) {
     if (isDirty) pendingSwitch = change;
     else change();
   }
@@ -219,6 +219,14 @@
 
       <div class="panel">
         <table>
+          <colgroup>
+            <col class="time-column" />
+            <col />
+            <col class="say-column" />
+            <col class="unit-column" />
+            <col class="count-column" />
+            <col class="actions-column" />
+          </colgroup>
           <thead>
             <tr>
               <th>Time</th>
@@ -233,16 +241,22 @@
             {#each draft.steps as step, index (index)}
               {@const isChecked = knownNames.has(normalizeName(effectiveUnit(step)))}
               <tr class:invalid={stepProblem(step) !== null}>
-                <td><input class="time" bind:value={step.time} placeholder="m:ss" /></td>
+                <td><input bind:value={step.time} placeholder="m:ss" /></td>
                 <td><input bind:value={step.text} /></td>
                 <td><input bind:value={step.say} /></td>
                 <td>
-                  <input list="known-units" bind:value={step.unit} placeholder={splitCount(step.text)[0]} />
-                  {#if step.text.trim() !== "" && !isChecked}
-                    <span class="hint" title="Not a unit, structure or upgrade the checker knows">not checked</span>
-                  {/if}
+                  <!-- Marked rather than labelled, so rows keep one height. -->
+                  <input
+                    list="known-units"
+                    bind:value={step.unit}
+                    placeholder={splitCount(step.text)[0]}
+                    class:unchecked={step.text.trim() !== "" && !isChecked}
+                    title={step.text.trim() !== "" && !isChecked
+                      ? "Not checked against replays: not a unit, structure or upgrade the checker knows"
+                      : ""}
+                  />
                 </td>
-                <td><input class="count" bind:value={step.count} placeholder={String(splitCount(step.text)[1])} /></td>
+                <td><input bind:value={step.count} placeholder={String(splitCount(step.text)[1])} /></td>
                 <td class="row-actions">
                   <button title="Duplicate" onclick={() => duplicateStep(index)}>⧉</button>
                   <button title="Remove" onclick={() => removeStep(index)}>✕</button>
@@ -254,7 +268,7 @@
         <button class="add" onclick={addStep}>Add step</button>
       </div>
 
-      <div class="actions">
+      <div class="actions panel">
         <button onclick={save} disabled={problem !== null || (editing.id !== null && !isDirty)}>
           {editing.id === null ? "Create build" : "Save"}
         </button>
@@ -350,24 +364,42 @@
     width: 100%;
     box-sizing: border-box;
   }
-  .time {
-    width: 4.5em;
-  }
-  .count {
-    width: 4em;
-  }
   tr.invalid input {
     border-color: var(--loss);
   }
   .row-actions {
     white-space: nowrap;
   }
-  .hint {
-    font-size: 11px;
-    color: var(--warn);
+  input.unchecked {
+    border-color: var(--warn);
+  }
+  table {
+    table-layout: fixed;
+  }
+  .time-column {
+    width: 5.5em;
+  }
+  .say-column {
+    width: 22%;
+  }
+  .unit-column {
+    width: 22%;
+  }
+  .count-column {
+    width: 4.5em;
+  }
+  .actions-column {
+    width: 5.5em;
   }
   .add {
     margin-top: 6px;
+  }
+  /* Stays in view at the bottom while scrolling a long build. */
+  .actions {
+    position: sticky;
+    bottom: 8px;
+    padding: 8px 12px;
+    background: var(--panel-solid);
   }
   .actions,
   .confirm {
@@ -377,7 +409,12 @@
     flex-wrap: wrap;
   }
   .confirm {
+    /* Sticky so a tab switch from a scrolled-down editor still shows the question. */
+    position: sticky;
+    top: 8px;
+    z-index: 1;
     padding: 8px 12px;
+    background: var(--panel-solid);
   }
   .tag {
     font-size: 12px;
@@ -388,6 +425,7 @@
     margin-left: 6px;
   }
   .file-error {
+    overflow-wrap: anywhere;
     font-size: 12px;
     color: var(--loss);
     margin: 2px 0;

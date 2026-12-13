@@ -31,7 +31,9 @@
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
   let selectedGameId = $state<number | null>(null);
-  let tab = $state<"games" | "trends" | "pro" | "builds" | "live" | "settings">("games");
+  type Tab = "games" | "trends" | "pro" | "builds" | "live" | "settings";
+  let tab = $state<Tab>("games");
+  let buildsPage = $state<BuildsPage | undefined>();
   let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [] });
 
   // What the settings include; the Settings page itself sees every game.
@@ -58,6 +60,12 @@
     }
   }
 
+  /** Leaving the Builds tab asks first if it has unsaved edits. */
+  function selectTab(next: Tab) {
+    if (tab === "builds" && next !== "builds" && buildsPage) buildsPage.leaveDraft(() => (tab = next));
+    else tab = next;
+  }
+
   function changeFilters(next: GameFilters) {
     filters = next;
     setGameFilters(next).catch((error) => (loadError = String(error)));
@@ -78,12 +86,12 @@
 </script>
 
 <StatusBar {status}>
-  <button class:active={tab === "games"} onclick={() => (tab = "games")}>Games</button>
-  <button class:active={tab === "trends"} onclick={() => (tab = "trends")}>Trends</button>
-  <button class:active={tab === "pro"} onclick={() => (tab = "pro")}>Pro</button>
-  <button class:active={tab === "builds"} onclick={() => (tab = "builds")}>Builds</button>
-  <button class:active={tab === "live"} onclick={() => (tab = "live")}>Live</button>
-  <button class:active={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
+  <button class:active={tab === "games"} onclick={() => selectTab("games")}>Games</button>
+  <button class:active={tab === "trends"} onclick={() => selectTab("trends")}>Trends</button>
+  <button class:active={tab === "pro"} onclick={() => selectTab("pro")}>Pro</button>
+  <button class:active={tab === "builds"} onclick={() => selectTab("builds")}>Builds</button>
+  <button class:active={tab === "live"} onclick={() => selectTab("live")}>Live</button>
+  <button class:active={tab === "settings"} onclick={() => selectTab("settings")}>Settings</button>
 </StatusBar>
 
 {#if tab === "live"}
@@ -91,7 +99,7 @@
 {:else if tab === "trends"}
   <TrendsPage games={includedGames} {proRows} />
 {:else if tab === "builds"}
-  <BuildsPage />
+  <BuildsPage bind:this={buildsPage} />
 {:else if tab === "pro"}
   <ProPage {status} />
 {:else if tab === "settings"}

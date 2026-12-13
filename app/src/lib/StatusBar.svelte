@@ -17,8 +17,8 @@
   <div class="title">SC2 Helper</div>
   <nav>{@render children()}</nav>
   {#if status}
-    <div class="state" class:active={status.isImporting || status.isWatching}>{state}</div>
-    <div class="folders">
+    <div class="item state" class:active={status.isImporting || status.isWatching} title={state}>{state}</div>
+    <div class="item folders">
       {#if status.folders.length === 0}
         No replay folders found
       {:else}
@@ -28,13 +28,13 @@
       {/if}
     </div>
     {#if status.failed > 0}
-      <div class="warn">{status.failed} replay(s) could not be read</div>
+      <div class="item warn" title="{status.failed} replay(s) could not be read">{status.failed} unreadable</div>
     {/if}
     {#if status.lastError}
-      <div class="error" title={status.lastError}>Error: {status.lastError}</div>
+      <div class="item error" title={status.lastError}>Error: {status.lastError}</div>
     {/if}
   {:else}
-    <div class="state">{state}</div>
+    <div class="item state">{state}</div>
   {/if}
 </header>
 
@@ -48,20 +48,30 @@
     border-bottom: 1px solid var(--border-strong);
     box-shadow: 0 1px 12px rgba(40, 110, 200, 0.18);
   }
-  header > div {
+  .title {
+    flex: none;
     display: flex;
     align-items: center;
-  }
-  .title {
     font-weight: 700;
     font-size: 15px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     padding-right: 16px;
     border-right: 1px solid var(--border);
+    white-space: nowrap;
   }
   nav {
     display: flex;
+    flex: none;
+  }
+  /* The title and tabs keep their size; these shrink with an ellipsis instead of
+     pushing anything out of the window. */
+  .item {
+    align-self: center;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   nav :global(button) {
     border: none;
@@ -87,8 +97,6 @@
   }
   .state {
     color: var(--muted);
-  }
-  .state {
     margin-left: auto;
   }
   .state.active::before {
@@ -98,18 +106,19 @@
     text-shadow: var(--accent-glow);
   }
   .folders {
-    display: flex;
-    gap: 8px;
     color: var(--muted);
+    /* The account id matters least, so it gives way first. */
+    flex-shrink: 4;
+  }
+  .folders span + span {
+    margin-left: 8px;
   }
   .warn {
     color: var(--warn);
+    flex-shrink: 0;
   }
   .error {
     color: var(--loss);
     max-width: 30ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>
