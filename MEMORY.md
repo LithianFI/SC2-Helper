@@ -18,8 +18,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Window min 1024×640; header title/tabs never shrink, status items ellipsize (7 tabs: status ~icon only).
   Overflow check: headless Chromium + scratch Vite config mocking Tauri; `optimizeDeps.exclude: ["svelte"]`.
 - Done: parse, analysis, store/watch, list, game page, live (no second window: user decision), planned vs
-  actual, economy + Trends, settings, pro library, Builds tab, opening tags, opponent DB. Roadmap next:
-  last N days/games filter → win-rate breakdowns + rating trend (`scaled_rating`, unverified) → army/trades.
+  actual, economy + Trends, settings, pro library, Builds tab, opening tags, opponent DB, time range. Roadmap
+  next: win-rate breakdowns + rating trend (`scaled_rating`, unverified) → army/trades.
 
 ## Opening tags (`sc2_analysis::opening_tags`, `openings.rs`)
 - Both players tagged (user choice); `UnitLife.position` (map cells). Main = first town hall. Rules and
@@ -73,8 +73,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 ## Store
 - `game_key` = end time + duration + sorted toons (copies stored once; revisit for the server).
 - Bump `ANALYSIS_VERSION` when a metric changes → re-import. Kinds played/observed/no_opponent/vs_ai; only played in Trends.
-- Settings keys `filter.include_team_games`, `filter.hidden_matchups` (filtering is frontend-only,
-  `filters.ts`). Games under 60 s (`MIN_GAME_DURATION`) are stored but not listed (user decision).
+- Settings keys `filter.include_team_games`, `filter.hidden_matchups`, `filter.recency` ("all"/"days:N";
+  days only: Trends' Last 20/50 picks within it). Filtering is frontend-only (`filters.ts`). Games under 60 s (`MIN_GAME_DURATION`) are stored but not listed (user decision).
 - Game page re-parses (`Store::game_file`, `parse_replay`); payload in `detail.rs`. Charts: uPlot.
 
 ## Client API / live (`sc2-live`, ureq without TLS)

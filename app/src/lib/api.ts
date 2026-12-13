@@ -245,7 +245,11 @@ export interface GameFilters {
   includeTeamGames: boolean;
   /** 1v1 matchups to leave out, e.g. "PvT". */
   hiddenMatchups: string[];
+  recency: Recency;
 }
+
+/** How far back the lists and trends look; Trends' "last N games" applies within it. */
+export type Recency = { kind: "all" } | { kind: "days"; count: number };
 
 export const gameFilters = () => invoke<GameFilters>("game_filters");
 export const setGameFilters = (filters: GameFilters) => invoke<void>("set_game_filters", { filters });

@@ -14,7 +14,12 @@
   } from "./trends";
 
   /** All games, newest first, as the Games tab has them; `proRows` are pro games, one per player. */
-  let { games, proRows }: { games: GameRow[]; proRows: GameRow[] } = $props();
+  /** `rangeLabel` names the settings' time range, e.g. "last 30 days"; `null` for all time. */
+  let {
+    games,
+    proRows,
+    rangeLabel = null,
+  }: { games: GameRow[]; proRows: GameRow[]; rangeLabel?: string | null } = $props();
 
   const ALL = "all";
   const RANGES = [
@@ -73,6 +78,7 @@
         {#each RANGES as range (range.label)}<option value={range.count}>{range.label}</option>{/each}
       </select>
     </label>
+    {#if rangeLabel}<span class="muted" title="Set in Settings">Within the {rangeLabel}</span>{/if}
   </div>
 
   {#if selected.length === 0}

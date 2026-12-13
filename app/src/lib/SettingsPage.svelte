@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { GameFilters, GameRow } from "./api";
+
+  const DEFAULT_DAYS = 30;
+  const MAX_DAYS = 3650;
   import { isOneVsOne } from "./filters";
 
   /** `games`: every game, unfiltered, so all played matchups can be listed. */
@@ -20,6 +24,23 @@
   const teamGameCount = $derived(
     games.filter((game) => game.kind === "played" && game.matchup && !isOneVsOne(game.matchup)).length,
   );
+
+  // Typed days are kept here until valid, so clearing the field does not reset the setting.
+  // Read once: the page opens after the saved settings have loaded.
+  let typedDays = $state<number | null>(
+    untrack(() => (filters.recency.kind === "days" ? filters.recency.count : DEFAULT_DAYS)),
+  );
+  const isDaysValid = $derived(
+    typedDays !== null && Number.isInteger(typedDays) && typedDays >= 1 && typedDays <= MAX_DAYS,
+  );
+
+  function setAllTime() {
+    onChange({ ...filters, recency: { kind: "all" } });
+  }
+
+  function setDays() {
+    if (isDaysValid && typedDays !== null) onChange({ ...filters, recency: { kind: "days", count: typedDays } });
+  }
 
   function toggleMatchup(matchup: string, isShown: boolean) {
     const hidden = filters.hiddenMatchups.filter((item) => item !== matchup);
@@ -57,6 +78,29 @@
     {/each}
   </section>
 
+  <section class="panel">
+    <h3 class="heading">Time range</h3>
+    <label>
+      <input type="radio" name="recency" checked={filters.recency.kind === "all"} onchange={setAllTime} />
+      All games
+    </label>
+    <label>
+      <input type="radio" name="recency" checked={filters.recency.kind === "days"} onchange={setDays} />
+      Only the last
+      <input
+        class="days"
+        type="number"
+        min="1"
+        max={MAX_DAYS}
+        bind:value={typedDays}
+        oninput={() => filters.recency.kind === "days" && setDays()}
+      />
+      days
+      {#if !isDaysValid}<span class="error">1 to {MAX_DAYS}</span>{/if}
+    </label>
+    <p class="muted hint">Trends' "Last 20 / 50" choice picks from the games in this range.</p>
+  </section>
+
   <p class="muted">
     These choose what the Games and Trends tabs show. Every replay is still imported, so changes apply
     straight away.
@@ -82,7 +126,17 @@
     align-items: center;
     gap: 8px;
   }
+  .days {
+    width: 5em;
+  }
+  .hint {
+    margin: 0;
+    font-size: 12px;
+  }
   .muted {
     color: var(--muted);
+  }
+  .error {
+    color: var(--loss);
   }
 </style>

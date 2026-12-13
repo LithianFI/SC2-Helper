@@ -11,7 +11,7 @@
     type GameRow,
     type LibraryStatus,
   } from "./lib/api";
-  import { isIncluded } from "./lib/filters";
+  import { includedGames as filterGames, recencyLabel } from "./lib/filters";
   import SettingsPage from "./lib/SettingsPage.svelte";
   import StatusBar from "./lib/StatusBar.svelte";
   import GameTable from "./lib/GameTable.svelte";
@@ -42,10 +42,12 @@
   let buildsPage = $state<BuildsPage | undefined>();
   /** The player open on the Opponents tab. */
   let opponentToon = $state<string | null>(null);
-  let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [] });
+  let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [], recency: { kind: "all" } });
 
   // What the settings include; the Settings page itself sees every game.
-  const includedGames = $derived(games.filter((game) => isIncluded(game, filters)));
+  // "Now" is read when games or settings change, which is often enough for a range in days.
+  const includedGames = $derived(filterGames(games, filters, Date.now() / 1000));
+  const rangeLabel = $derived(recencyLabel(filters.recency));
   const matchups = $derived(
     [...new Set(includedGames.filter((game) => game.kind === "played").map((game) => game.matchup ?? ""))]
       .filter(Boolean)
@@ -119,7 +121,7 @@
 {#if tab === "live"}
   <LivePanel />
 {:else if tab === "trends"}
-  <TrendsPage games={includedGames} {proRows} />
+  <TrendsPage games={includedGames} {proRows} {rangeLabel} />
 {:else if tab === "opponents"}
   <OpponentsPage
     bind:selectedToon={opponentToon}
@@ -176,7 +178,7 @@
         <input type="checkbox" bind:checked={showOtherGames} />
         Show observed games, games vs AI and games without an opponent
       </label>
-      <span class="count">{visibleGames.length} games</span>
+      <span class="count">{visibleGames.length} games{#if rangeLabel}{" "}· {rangeLabel}{/if}</span>
     </div>
 
     {#if loadError}
