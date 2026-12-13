@@ -1,0 +1,17 @@
+[package]
+name = "sc2-helper-app"
+description = "SC2 Helper desktop app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+sc2-model.workspace = true
+sc2-analysis.workspace = true
+sc2-store.workspace = true
+sc2-library.workspace = true
+tauri.workspace = true
+serde.workspace = true

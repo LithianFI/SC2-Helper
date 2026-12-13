@@ -1,0 +1,9 @@
+[package]
+name = "sc2-analysis"
+description = "Derives coaching metrics from parsed replays"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+sc2-model.workspace = true

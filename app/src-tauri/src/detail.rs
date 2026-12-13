@@ -1,0 +1,207 @@
+//! The single-game page's data, built from a re-read replay and its analysis.
+
+use sc2_analysis::{AnalysisSettings, Period, PlayerAnalysis, analyse_player};
+use sc2_model::{BuildStepKind, Player, Replay, StatsSnapshot, ToonHandle};
+use serde::Serialize;
+
+/// The usable supply cap; providers beyond it add nothing.
+const MAX_SUPPLY: i32 = 200;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDetail {
+    pub map: String,
+    pub ended_at_unix: i64,
+    pub duration_seconds: f64,
+    /// Whose view the page shows: the owner, or the first player in games they observed.
+    pub player_name: String,
+    pub is_owner: bool,
+    pub race: &'static str,
+    pub result: &'static str,
+    pub matchup: String,
+    pub opponents: Vec<String>,
+    pub build: Vec<BuildStepRow>,
+    pub workers_built: u32,
+    pub series: StatsSeries,
+    pub supply_blocks: Vec<TimeRange>,
+    pub probe_gaps: Vec<TimeRange>,
+    pub chrono: Option<ChronoSummary>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildStepRow {
+    pub seconds: f64,
+    /// "started", "produced" or "researched".
+    pub kind: &'static str,
+    pub name: String,
+}
+
+/// Columns of equal length, one entry per stats snapshot, as charts take them.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsSeries {
+    pub seconds: Vec<f64>,
+    pub workers: Vec<i32>,
+    pub supply_used: Vec<i32>,
+    pub supply_cap: Vec<i32>,
+    pub minerals: Vec<i32>,
+    pub vespene: Vec<i32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimeRange {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChronoSummary {
+    pub casts: u32,
+    pub casts_available: f64,
+    pub casts_wasted: f64,
+    pub targets: Vec<(String, u32)>,
+}
+
+/// `None` if the replay has no players.
+pub fn game_detail(replay: &Replay, owner: ToonHandle) -> Option<GameDetail> {
+    let owner_player = replay.player_by_toon(owner);
+    let player = owner_player.or_else(|| replay.players.first())?;
+    let analysis = analyse_player(replay, player.player_id, &AnalysisSettings::default());
+    let build = replay.build_of(player.player_id);
+    Some(GameDetail {
+        map: replay.map.clone(),
+        ended_at_unix: replay.ended_at_unix,
+        duration_seconds: replay.duration.as_seconds(),
+        player_name: player.name.clone(),
+        is_owner: owner_player.is_some(),
+        race: player.race.name(),
+        result: player.result.name(),
+        matchup: replay.matchup_for(player),
+        opponents: opponent_names(replay, player),
+        build: build.map_or_else(Vec::new, |build| {
+            build.steps.iter().map(build_step_row).collect()
+        }),
+        workers_built: build.map_or(0, |build| build.workers_built),
+        series: stats_series(&replay.stats, player.player_id),
+        supply_blocks: ranges(
+            analysis
+                .as_ref()
+                .map(|analysis| &analysis.supply_blocks[..]),
+        ),
+        probe_gaps: ranges(
+            analysis
+                .as_ref()
+                .and_then(|analysis| analysis.probe_production.as_ref())
+                .map(|production| &production.idle[..]),
+        ),
+        chrono: analysis.as_ref().and_then(chrono_summary),
+    })
+}
+
+fn opponent_names(replay: &Replay, player: &Player) -> Vec<String> {
+    replay
+        .players
+        .iter()
+        .filter(|other| other.team != player.team)
+        .map(|other| other.name.clone())
+        .collect()
+}
+
+fn build_step_row(step: &sc2_model::BuildStep) -> BuildStepRow {
+    BuildStepRow {
+        seconds: step.at.as_seconds(),
+        kind: match step.kind {
+            BuildStepKind::Started => "started",
+            BuildStepKind::Produced => "produced",
+            BuildStepKind::Researched => "researched",
+        },
+        name: step.name.clone(),
+    }
+}
+
+/// The game appends extra, possibly duplicate snapshots at its end; charts need strictly
+/// increasing times, so a later snapshot at the same loop replaces the earlier one.
+fn stats_series(stats: &[StatsSnapshot], player_id: u8) -> StatsSeries {
+    let mut snapshots: Vec<&StatsSnapshot> = Vec::new();
+    for snapshot in stats.iter().filter(|stats| stats.player_id == player_id) {
+        match snapshots.last_mut() {
+            Some(last) if last.at == snapshot.at => *last = snapshot,
+            Some(last) if last.at > snapshot.at => {}
+            _ => snapshots.push(snapshot),
+        }
+    }
+    let mut series = StatsSeries::default();
+    for snapshot in snapshots {
+        series.seconds.push(snapshot.at.as_seconds());
+        series.workers.push(snapshot.workers_active);
+        series.supply_used.push(snapshot.supply_used);
+        series.supply_cap.push(snapshot.supply_cap.min(MAX_SUPPLY));
+        series.minerals.push(snapshot.minerals);
+        series.vespene.push(snapshot.vespene);
+    }
+    series
+}
+
+fn ranges(periods: Option<&[Period]>) -> Vec<TimeRange> {
+    periods
+        .unwrap_or_default()
+        .iter()
+        .map(|period| TimeRange {
+            start_seconds: period.start.as_seconds(),
+            end_seconds: period.end.as_seconds(),
+        })
+        .collect()
+}
+
+fn chrono_summary(analysis: &PlayerAnalysis) -> Option<ChronoSummary> {
+    let chrono = analysis.chrono.as_ref()?;
+    Some(ChronoSummary {
+        casts: chrono.casts,
+        casts_available: chrono.casts_available,
+        casts_wasted: chrono.casts_wasted,
+        targets: chrono.targets.clone(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sc2_model::GameLoop;
+
+    fn snapshot(at: u32, workers: i32) -> StatsSnapshot {
+        StatsSnapshot {
+            at: GameLoop(at),
+            player_id: 1,
+            minerals: 0,
+            vespene: 0,
+            minerals_per_minute: 0,
+            vespene_per_minute: 0,
+            workers_active: workers,
+            supply_used: workers,
+            supply_cap: 215,
+            army_value: 0,
+            resources_lost: 0,
+            resources_killed: 0,
+        }
+    }
+
+    #[test]
+    fn series_drops_duplicate_end_snapshots_and_caps_supply() {
+        let mut other_player = snapshot(161, 99);
+        other_player.player_id = 2;
+        let stats = [
+            snapshot(1, 12),
+            other_player,
+            snapshot(161, 13),
+            snapshot(200, 14),
+            snapshot(200, 15),
+            snapshot(190, 16),
+        ];
+        let series = stats_series(&stats, 1);
+        assert_eq!(series.workers, vec![12, 13, 15]);
+        assert_eq!(series.supply_cap, vec![MAX_SUPPLY; 3]);
+    }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "sc2-library"
+description = "Finds, imports and watches replay folders"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+sc2-model.workspace = true
+sc2-parse.workspace = true
+sc2-analysis.workspace = true
+sc2-store.workspace = true
+notify.workspace = true

@@ -1,0 +1,119 @@
+//! Coaching metrics derived from a parsed [`Replay`], for one player at a time.
+
+mod abilities;
+mod chrono;
+mod period;
+mod probes;
+mod supply;
+mod workers;
+
+pub use chrono::ChronoUsage;
+pub use period::Period;
+pub use probes::ProbeProduction;
+pub use workers::WORKER_CHECKPOINT_MINUTES;
+
+use sc2_model::{Command, GameLoop, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
+use std::collections::HashMap;
+
+/// Bump whenever a metric's calculation changes, so stored games get re-analysed.
+pub const ANALYSIS_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnalysisSettings {
+    /// Worker count at which the player is expected to stop making workers; production
+    /// gaps after reaching it are not counted.
+    pub worker_target: i32,
+}
+
+/// Typical Protoss saturation on three to four bases.
+const DEFAULT_WORKER_TARGET: i32 = 70;
+
+impl Default for AnalysisSettings {
+    fn default() -> Self {
+        Self {
+            worker_target: DEFAULT_WORKER_TARGET,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlayerAnalysis {
+    pub player_id: u8,
+    pub supply_blocks: Vec<Period>,
+    pub supply_blocked_seconds: f64,
+    pub workers_at: Vec<(GameLoop, i32)>,
+    /// Protoss only; also `None` when the game build's ability ids are unknown.
+    pub chrono: Option<ChronoUsage>,
+    /// Protoss only.
+    pub probe_production: Option<ProbeProduction>,
+}
+
+/// Returns `None` if `player_id` is not a player in the replay.
+pub fn analyse_player(
+    replay: &Replay,
+    player_id: u8,
+    settings: &AnalysisSettings,
+) -> Option<PlayerAnalysis> {
+    let player = replay
+        .players
+        .iter()
+        .find(|player| player.player_id == player_id)?;
+    let snapshots: Vec<&StatsSnapshot> = replay
+        .stats
+        .iter()
+        .filter(|stats| stats.player_id == player_id)
+        .collect();
+    let cap_steps = supply::cap_steps(&replay.units, player_id);
+    let supply_blocks = supply::supply_blocks(&snapshots, &cap_steps, replay.duration);
+
+    let (chrono, probe_production) = if player.race == Race::Protoss {
+        protoss_metrics(replay, player_id, &snapshots, settings)
+    } else {
+        (None, None)
+    };
+
+    Some(PlayerAnalysis {
+        player_id,
+        supply_blocked_seconds: period::total_seconds(&supply_blocks),
+        supply_blocks,
+        workers_at: workers::workers_at_checkpoints(&snapshots, replay.duration),
+        chrono,
+        probe_production,
+    })
+}
+
+fn protoss_metrics(
+    replay: &Replay,
+    player_id: u8,
+    snapshots: &[&StatsSnapshot],
+    settings: &AnalysisSettings,
+) -> (Option<ChronoUsage>, Option<ProbeProduction>) {
+    let nexuses: Vec<&UnitLife> = replay
+        .units
+        .iter()
+        .filter(|unit| unit.owner == player_id && unit.unit_type == chrono::NEXUS)
+        .collect();
+    let chrono_casts: Vec<&Command> = match abilities::chrono_boost(replay.game_build) {
+        Some(ability_id) => replay
+            .commands
+            .iter()
+            .filter(|command| command.player_id == player_id && command.ability_id == ability_id)
+            .collect(),
+        // Without the id, probe gaps are still useful; they just ignore Chrono speed-ups.
+        None => Vec::new(),
+    };
+    let units_by_tag: HashMap<UnitTag, &UnitLife> =
+        replay.units.iter().map(|unit| (unit.tag, unit)).collect();
+
+    let chrono = abilities::chrono_boost(replay.game_build)
+        .map(|_| chrono::chrono_usage(&nexuses, &chrono_casts, &units_by_tag, replay.duration));
+    let probes = probes::probe_production(&probes::ProbeInputs {
+        nexuses: &nexuses,
+        units: &replay.units,
+        chrono_casts: &chrono_casts,
+        snapshots,
+        worker_target: settings.worker_target,
+        game_end: replay.duration,
+    });
+    (chrono, Some(probes))
+}

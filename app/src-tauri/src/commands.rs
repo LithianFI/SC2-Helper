@@ -1,0 +1,95 @@
+//! Commands the frontend calls, and the shapes it receives.
+
+use crate::detail::GameDetail;
+use crate::library::{Library, LibraryStatus};
+use sc2_store::{GameKind, GameSummary};
+use serde::Serialize;
+use tauri::State;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameRow {
+    pub id: i64,
+    pub owner: String,
+    /// "played", "observed" or "noOpponent".
+    pub kind: &'static str,
+    pub map: String,
+    pub ended_at_unix: i64,
+    pub duration_seconds: f64,
+    pub matchup: Option<String>,
+    pub race: Option<&'static str>,
+    pub result: Option<&'static str>,
+    pub supply_blocked_seconds: Option<f64>,
+    pub chrono_used_percent: Option<f64>,
+    pub probe_idle_percent: Option<f64>,
+}
+
+const PERCENT: f64 = 100.0;
+
+fn to_row(owner: &str, game: GameSummary) -> GameRow {
+    let metrics = game.owner_metrics.as_ref();
+    GameRow {
+        id: game.id,
+        owner: owner.to_owned(),
+        kind: match game.kind {
+            GameKind::Played => "played",
+            GameKind::Observed => "observed",
+            GameKind::NoOpponent => "noOpponent",
+        },
+        map: game.map,
+        ended_at_unix: game.ended_at_unix,
+        duration_seconds: game.duration.as_seconds(),
+        matchup: game.matchup,
+        race: game.owner_race.map(|race| race.name()),
+        result: game.owner_result.map(|result| result.name()),
+        supply_blocked_seconds: metrics.map(|metrics| metrics.supply_blocked_seconds),
+        chrono_used_percent: metrics.and_then(|metrics| {
+            ratio_percent(f64::from(metrics.chrono_casts?), metrics.chrono_available?)
+        }),
+        probe_idle_percent: metrics.and_then(|metrics| {
+            ratio_percent(metrics.probe_idle_seconds?, metrics.probe_nexus_seconds?)
+        }),
+    }
+}
+
+fn ratio_percent(part: f64, whole: f64) -> Option<f64> {
+    (whole > 0.0).then(|| part / whole * PERCENT)
+}
+
+/// All games of every found profile, newest first.
+#[tauri::command]
+pub fn list_games(library: State<'_, Library>) -> Result<Vec<GameRow>, String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let mut rows = Vec::new();
+    for folder in &library.folders {
+        let owner = folder.toon.to_string();
+        let games = store
+            .games(folder.toon)
+            .map_err(|error| error.to_string())?;
+        rows.extend(games.into_iter().map(|game| to_row(&owner, game)));
+    }
+    rows.sort_by_key(|row| std::cmp::Reverse(row.ended_at_unix));
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn library_status(library: State<'_, Library>) -> Result<LibraryStatus, String> {
+    library
+        .status
+        .lock()
+        .map(|status| status.clone())
+        .map_err(|error| error.to_string())
+}
+
+/// Re-reads the game's replay for the single-game page.
+#[tauri::command]
+pub fn game_detail(library: State<'_, Library>, id: i64) -> Result<GameDetail, String> {
+    let file = {
+        let store = library.store.lock().map_err(|error| error.to_string())?;
+        store.game_file(id).map_err(|error| error.to_string())?
+    }
+    .ok_or_else(|| format!("game {id} is not in the library"))?;
+    let replay = sc2_library::parse_replay(&file.path).map_err(|error| error.to_string())?;
+    crate::detail::game_detail(&replay, file.owner)
+        .ok_or_else(|| format!("{}: the replay has no players", file.path.display()))
+}

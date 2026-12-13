@@ -1,0 +1,71 @@
+# sc2-helper project memory
+
+## Goal
+Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2:
+1. Build-order display with spoken cues, picked by matchup (auto via Client API).
+2. Automatic local replay analysis and stats.
+3. Later: upload to a self-hosted server and compare stats across the team.
+
+## Architecture (agreed)
+- Rust Cargo workspace, crates under `crates/`. Tauri 2 + Svelte/TS frontend (web-like UI wanted).
+- `sc2-model`: domain types, no replay-format deps. `sc2-parse`: the only crate that touches `s2protocol`.
+- `sc2-analysis`: metrics. `sc2-store`: SQLite (rusqlite bundled), summaries only; timelines re-read from file.
+- `sc2-library`: discovery (incl. Wine/Proton prefixes), import (parse→analyse→store), watcher (notify,
+  emits a file once its size is stable 1 s). The app should only need `sc2-library` + `sc2-store`.
+- `app/`: Svelte 5 + Vite + TS frontend (pnpm); `app/src-tauri`: Tauri 2 crate `sc2-helper-app` (workspace member).
+  Run: `cd app && pnpm tauri dev`. Checks: `pnpm check`, `cargo clippy --all-targets`.
+  Backend: background worker thread with its own Store connection imports + watches, emits
+  `library-changed` (LibraryStatus); UI reads via commands `list_games`, `library_status`.
+  DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
+- Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
+- Planned: live mode (poll Client API, TOML build orders, `tts` crate), axum server later.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
+
+## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
+- `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
+- Time: 22.4 game loops per second. `GameLoop::from_seconds` rounds up (first loop where the clock shows that second).
+- `details.time_utc` is a Windows FILETIME of the replay *save* time (game end), not the start. `ext_datetime` is unset.
+- Player id = 1-based position in details `player_list`; game-event `user_id` comes from the `PlayerSetup`
+  event with that player id. Do NOT match `working_set_slot_id` to `PlayerSetup.slot_id`: wrong in observed games.
+- Names are SC2 markup: `&lt;Clan&gt;<sp/>Name`.
+- Game-event commands carry only a numeric ability id (names empty). Chrono Boost = 724 (same in 98310 and 98745); needs a per-build table.
+- Tracker stats: one snapshot per player every 160 loops from loop 1, plus extra (possibly duplicate)
+  ones at game end. Supply is already divided by 4096 (integer, Zerg halves rounded down);
+  supply cap is supply *provided* and can exceed 200.
+- Unit tag = (index << 18) | recycle, shared by tracker and game events. `UnitBorn.creator` links
+  Probes to their Nexus. `UnitDied` also covers morph-consumed units and cancels (`killed_by` = None).
+- Warp-ins appear as `UnitInit` (Started); Gateway production as `UnitBorn` (Produced).
+- The user's own replays folder also holds games they observed (they're not in the player list) and
+  games with no opponent (matchup "Pv"). Both must be excluded from personal stats.
+- Identify "me" by toon handle (`region-S2-realm-id`), which is the profile folder name above `Replays/`.
+
+## Analysis models (`sc2-analysis`, verified on 98 Protoss games)
+- Supply block: starts at first snapshot with used >= cap (< 200), ends at the next exact cap raise
+  (supply structure finished) or the next unblocked snapshot. Starts can be up to ~7 s late.
+- Chrono: each cast charged to the Nexus with most energy; Nexus starts with 50, 0.7875/s, max 200.
+  0 unexplained casts out of 1375, so the model is consistent. Ability ids per build in `abilities.rs`.
+- Probe gaps: training reconstructed backwards from each birth (12 s, ×1.5 under Chrono, 20 s windows),
+  counted per finished Nexus while workers < `worker_target` (default 70). Gaps < 0.5 s dropped.
+- No worker benchmark curve yet: we need a source (pro replays or teammates' games).
+
+## Store
+- Game identity `game_key` = end time + duration + sorted player toons, so copies are stored once.
+  (Teammates' POV copies may differ in end time by seconds; revisit for the server.)
+- `files` table remembers every file (size, mtime, analysis version, error) to skip unchanged ones.
+- Bump `sc2_analysis::ANALYSIS_VERSION` when a metric changes → stored games get re-imported.
+- Game kinds: played / observed (owner not a player) / no_opponent (all players on owner's team).
+- Games under 60 s (`sc2_store::MIN_GAME_DURATION`) are stored but left out of `Store::games` (user decision).
+- Game page: `game_detail` command re-parses via `Store::game_file` (id → path + owner) and
+  `sc2_library::parse_replay`; payload built in `app/src-tauri/src/detail.rs`. Charts: uPlot (`TimeChart.svelte`).
+
+## Client API
+- `http://localhost:6119/game` works under Proton-GE; it must be polled. Race is "Prot"/"Terr"/"Zerg"/"random".
+
+## Known debt / open items
+- No folder picker / persisted extra folders yet (auto-discovery only).
+- Placeholder icon; Wayland window shows a generic icon in dev mode.
+- Race names in replays may be localized on non-English clients → `Race::Unknown`.
+- Morphs (`UnitTypeChange`: WarpGate, Lair, etc.) are in `UnitLife::type_changes` but not yet in build orders.
+- Unit owner changes (Neural Parasite etc.) are ignored.
+- Game page: no in-app navigation history (state in `App.svelte`); list scroll position is lost on return.
+- "Nexus idle" sums per-Nexus gaps (overlapping when several Nexuses idle at once), as the list's metric does.

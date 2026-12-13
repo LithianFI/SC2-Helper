@@ -1,0 +1,11 @@
+[package]
+name = "sc2-store"
+description = "SQLite storage for imported replays and their metrics"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+sc2-model.workspace = true
+sc2-analysis.workspace = true
+rusqlite.workspace = true

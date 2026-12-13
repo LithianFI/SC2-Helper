@@ -1,0 +1,363 @@
+//! SQLite storage for imported games and their metrics. Holds summaries only;
+//! timelines are re-read from the replay file when needed (~10 ms).
+
+mod schema;
+
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use sc2_analysis::PlayerAnalysis;
+use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
+use std::path::{Path, PathBuf};
+
+pub use rusqlite::Error as StoreError;
+
+/// How long a write waits for another connection's write to finish.
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+pub type StoreResult<T> = Result<T, StoreError>;
+
+/// Shorter games are left out of lists: someone left or restarted, and the metrics mean nothing.
+pub const MIN_GAME_DURATION: GameLoop = GameLoop(1344); // 60 s
+
+/// How the replay owner took part in the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameKind {
+    Played,
+    /// The owner spectated; they are not among the players.
+    Observed,
+    /// Every player was on the owner's team (e.g. a game with no opponent loaded).
+    NoOpponent,
+}
+
+impl GameKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Played => "played",
+            Self::Observed => "observed",
+            Self::NoOpponent => "no_opponent",
+        }
+    }
+
+    fn parse(text: &str) -> Self {
+        match text {
+            "observed" => Self::Observed,
+            "no_opponent" => Self::NoOpponent,
+            _ => Self::Played,
+        }
+    }
+}
+
+/// Identifies a version of a file on disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileStamp {
+    pub path: PathBuf,
+    pub size: u64,
+    pub modified_unix: i64,
+}
+
+pub struct NewGame<'a> {
+    pub file: &'a FileStamp,
+    pub owner: ToonHandle,
+    pub kind: GameKind,
+    pub replay: &'a Replay,
+    pub analyses: &'a [PlayerAnalysis],
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlayerMetrics {
+    pub supply_blocked_seconds: f64,
+    pub supply_block_count: u32,
+    pub chrono_casts: Option<u32>,
+    pub chrono_available: Option<f64>,
+    pub chrono_wasted: Option<f64>,
+    pub probe_idle_seconds: Option<f64>,
+    pub probe_nexus_seconds: Option<f64>,
+}
+
+/// One game in the owner's list, with the owner's own result and metrics when they played.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameSummary {
+    pub id: i64,
+    pub kind: GameKind,
+    pub map: String,
+    pub ended_at_unix: i64,
+    pub duration: GameLoop,
+    pub game_build: u32,
+    pub owner_race: Option<Race>,
+    pub owner_result: Option<GameResult>,
+    pub matchup: Option<String>,
+    pub owner_metrics: Option<PlayerMetrics>,
+}
+
+/// Where a stored game came from, for re-reading its timeline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameFile {
+    pub path: PathBuf,
+    pub owner: ToonHandle,
+}
+
+pub struct Store {
+    connection: Connection,
+}
+
+impl Store {
+    pub fn open(path: &Path) -> StoreResult<Self> {
+        Self::with_connection(Connection::open(path)?)
+    }
+
+    pub fn open_in_memory() -> StoreResult<Self> {
+        Self::with_connection(Connection::open_in_memory()?)
+    }
+
+    fn with_connection(connection: Connection) -> StoreResult<Self> {
+        // WAL lets the app read while a background import writes through another connection.
+        connection.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
+        connection.busy_timeout(BUSY_TIMEOUT)?;
+        schema::migrate(&connection)?;
+        Ok(Self { connection })
+    }
+
+    /// True if the file is new, changed, or was imported by an older analysis version.
+    pub fn needs_import(&self, file: &FileStamp, analysis_version: u32) -> StoreResult<bool> {
+        let known: Option<(i64, i64, u32)> = self
+            .connection
+            .query_row(
+                "SELECT size, modified_unix, analysis_version FROM files WHERE path = ?1",
+                [path_text(&file.path)],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        Ok(known.is_none_or(|(size, modified, version)| {
+            size != file.size as i64 || modified != file.modified_unix || version < analysis_version
+        }))
+    }
+
+    /// Stores the game (replacing an earlier import of the same game) and records the file.
+    pub fn save_game(&mut self, game: &NewGame<'_>, analysis_version: u32) -> StoreResult<i64> {
+        let transaction = self.connection.transaction()?;
+        let key = game_key(game.replay);
+        transaction.execute("DELETE FROM games WHERE game_key = ?1", [&key])?;
+        let game_id = insert_game(&transaction, &key, game, analysis_version)?;
+        for player in &game.replay.players {
+            transaction.execute(
+                "INSERT INTO players (game_id, player_id, name, clan_tag, race, result, team, toon, is_human, matchup)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    game_id,
+                    player.player_id,
+                    player.name,
+                    player.clan_tag,
+                    player.race.name(),
+                    player.result.name(),
+                    player.team,
+                    player.toon.to_string(),
+                    player.is_human,
+                    game.replay.matchup_for(player),
+                ],
+            )?;
+        }
+        for analysis in game.analyses {
+            insert_analysis(&transaction, game_id, analysis)?;
+        }
+        upsert_file(
+            &transaction,
+            game.file,
+            Some(game_id),
+            None,
+            analysis_version,
+        )?;
+        transaction.commit()?;
+        Ok(game_id)
+    }
+
+    /// Remembers a file that could not be imported, so it is not retried until it changes.
+    pub fn save_failure(
+        &mut self,
+        file: &FileStamp,
+        error: &str,
+        analysis_version: u32,
+    ) -> StoreResult<()> {
+        let transaction = self.connection.transaction()?;
+        upsert_file(&transaction, file, None, Some(error), analysis_version)?;
+        transaction.commit()
+    }
+
+    /// The owner's games of at least [`MIN_GAME_DURATION`], newest first.
+    pub fn games(&self, owner: ToonHandle) -> StoreResult<Vec<GameSummary>> {
+        let mut statement = self.connection.prepare(
+            "SELECT g.id, g.kind, g.map, g.ended_at_unix, g.duration_loops, g.game_build,
+                    p.race, p.result, p.matchup,
+                    m.supply_blocked_seconds, m.supply_block_count, m.chrono_casts, m.chrono_available,
+                    m.chrono_wasted, m.probe_idle_seconds, m.probe_nexus_seconds
+             FROM games g
+             LEFT JOIN players p ON p.game_id = g.id AND p.toon = g.owner_toon
+             LEFT JOIN player_metrics m ON m.game_id = p.game_id AND m.player_id = p.player_id
+             WHERE g.owner_toon = ?1 AND g.duration_loops >= ?2
+             ORDER BY g.ended_at_unix DESC",
+        )?;
+        let rows = statement.query_map(
+            params![owner.to_string(), MIN_GAME_DURATION.0],
+            game_summary_from_row,
+        )?;
+        rows.collect()
+    }
+
+    /// The replay file of a stored game (any one, if copies exist); `None` if the id is unknown.
+    pub fn game_file(&self, game_id: i64) -> StoreResult<Option<GameFile>> {
+        self.connection
+            .query_row(
+                "SELECT f.path, g.owner_toon FROM games g JOIN files f ON f.game_id = g.id
+                 WHERE g.id = ?1 ORDER BY f.path LIMIT 1",
+                [game_id],
+                |row| {
+                    let owner: String = row.get(1)?;
+                    let owner = owner.parse::<ToonHandle>().map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            1,
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })?;
+                    Ok(GameFile {
+                        path: PathBuf::from(row.get::<_, String>(0)?),
+                        owner,
+                    })
+                },
+            )
+            .optional()
+    }
+
+    pub fn failed_files(&self) -> StoreResult<Vec<(PathBuf, String)>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT path, error FROM files WHERE error IS NOT NULL ORDER BY path")?;
+        let rows = statement.query_map([], |row| {
+            Ok((PathBuf::from(row.get::<_, String>(0)?), row.get(1)?))
+        })?;
+        rows.collect()
+    }
+}
+
+/// Stable across file names and copies: end time, length and the players' accounts.
+fn game_key(replay: &Replay) -> String {
+    let mut toons: Vec<String> = replay
+        .players
+        .iter()
+        .map(|player| player.toon.to_string())
+        .collect();
+    toons.sort();
+    format!(
+        "{}:{}:{}",
+        replay.ended_at_unix,
+        replay.duration.0,
+        toons.join(",")
+    )
+}
+
+fn insert_game(
+    transaction: &Transaction<'_>,
+    key: &str,
+    game: &NewGame<'_>,
+    analysis_version: u32,
+) -> StoreResult<i64> {
+    transaction.execute(
+        "INSERT INTO games (game_key, owner_toon, kind, map, ended_at_unix, duration_loops, game_build, analysis_version)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            key,
+            game.owner.to_string(),
+            game.kind.as_str(),
+            game.replay.map,
+            game.replay.ended_at_unix,
+            game.replay.duration.0,
+            game.replay.game_build,
+            analysis_version,
+        ],
+    )?;
+    Ok(transaction.last_insert_rowid())
+}
+
+fn insert_analysis(
+    transaction: &Transaction<'_>,
+    game_id: i64,
+    analysis: &PlayerAnalysis,
+) -> StoreResult<()> {
+    let chrono = analysis.chrono.as_ref();
+    let probes = analysis.probe_production.as_ref();
+    transaction.execute(
+        "INSERT INTO player_metrics (game_id, player_id, supply_blocked_seconds, supply_block_count, chrono_casts,
+                                     chrono_available, chrono_wasted, probe_idle_seconds, probe_nexus_seconds)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            game_id,
+            analysis.player_id,
+            analysis.supply_blocked_seconds,
+            analysis.supply_blocks.len() as u32,
+            chrono.map(|usage| usage.casts),
+            chrono.map(|usage| usage.casts_available),
+            chrono.map(|usage| usage.casts_wasted),
+            probes.map(|production| production.idle_seconds),
+            probes.map(|production| production.nexus_seconds),
+        ],
+    )?;
+    for (at, workers) in &analysis.workers_at {
+        transaction.execute(
+            "INSERT INTO player_workers (game_id, player_id, at_loop, workers) VALUES (?1, ?2, ?3, ?4)",
+            params![game_id, analysis.player_id, at.0, workers],
+        )?;
+    }
+    Ok(())
+}
+
+fn upsert_file(
+    transaction: &Transaction<'_>,
+    file: &FileStamp,
+    game_id: Option<i64>,
+    error: Option<&str>,
+    analysis_version: u32,
+) -> StoreResult<()> {
+    transaction.execute(
+        "INSERT INTO files (path, size, modified_unix, game_id, error, analysis_version)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (path) DO UPDATE SET size = excluded.size, modified_unix = excluded.modified_unix,
+             game_id = excluded.game_id, error = excluded.error, analysis_version = excluded.analysis_version",
+        params![path_text(&file.path), file.size as i64, file.modified_unix, game_id, error, analysis_version],
+    )?;
+    Ok(())
+}
+
+fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummary> {
+    let race: Option<String> = row.get(6)?;
+    let result: Option<String> = row.get(7)?;
+    let supply_blocked: Option<f64> = row.get(9)?;
+    let owner_metrics = match supply_blocked {
+        Some(supply_blocked_seconds) => Some(PlayerMetrics {
+            supply_blocked_seconds,
+            supply_block_count: row.get(10)?,
+            chrono_casts: row.get(11)?,
+            chrono_available: row.get(12)?,
+            chrono_wasted: row.get(13)?,
+            probe_idle_seconds: row.get(14)?,
+            probe_nexus_seconds: row.get(15)?,
+        }),
+        None => None,
+    };
+    Ok(GameSummary {
+        id: row.get(0)?,
+        kind: GameKind::parse(&row.get::<_, String>(1)?),
+        map: row.get(2)?,
+        ended_at_unix: row.get(3)?,
+        duration: GameLoop(row.get(4)?),
+        game_build: row.get(5)?,
+        owner_race: race.as_deref().map(Race::from_replay_name),
+        owner_result: result.as_deref().map(GameResult::from_replay_name),
+        matchup: row.get(8)?,
+        owner_metrics,
+    })
+}
+
+/// Paths are stored as text; non-UTF-8 parts are replaced, which only matters for display.
+fn path_text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests;

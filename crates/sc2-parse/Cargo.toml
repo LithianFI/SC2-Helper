@@ -1,0 +1,10 @@
+[package]
+name = "sc2-parse"
+description = "Reads .SC2Replay files into sc2-model types"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+sc2-model.workspace = true
+s2protocol.workspace = true

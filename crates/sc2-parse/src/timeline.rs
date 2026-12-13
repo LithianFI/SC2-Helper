@@ -1,0 +1,272 @@
+//! Converts tracker and game events into the model's timeline types.
+
+use s2protocol::game_events::{GameEvent, GameSCmdData, ReplayGameEvent};
+use s2protocol::tracker_events::{PlayerStats, ReplayTrackerEvent, TrackerEvent};
+use sc2_model::{Command, GameLoop, Player, StatsSnapshot, UnitLife, UnitTag};
+use std::collections::HashMap;
+
+pub fn stats(tracker: &[TrackerEvent]) -> Vec<StatsSnapshot> {
+    with_game_loops(tracker)
+        .filter_map(|(at, event)| match event {
+            ReplayTrackerEvent::PlayerStats(snapshot) => {
+                Some(to_snapshot(at, snapshot.player_id, &snapshot.stats))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn to_snapshot(at: GameLoop, player_id: u8, stats: &PlayerStats) -> StatsSnapshot {
+    StatsSnapshot {
+        at,
+        player_id,
+        minerals: stats.minerals_current,
+        vespene: stats.vespene_current,
+        minerals_per_minute: stats.minerals_collection_rate,
+        vespene_per_minute: stats.vespene_collection_rate,
+        workers_active: stats.workers_active_count,
+        supply_used: stats.food_used,
+        supply_cap: stats.food_made,
+        army_value: stats.minerals_used_current_army
+            + stats.vespene_used_current_army
+            + stats.minerals_used_in_progress_army
+            + stats.vespene_used_in_progress_army,
+        resources_lost: stats.minerals_lost_army
+            + stats.minerals_lost_economy
+            + stats.minerals_lost_technology
+            + stats.vespene_lost_army
+            + stats.vespene_lost_economy
+            + stats.vespene_lost_technology,
+        resources_killed: stats.minerals_killed_army
+            + stats.minerals_killed_economy
+            + stats.minerals_killed_technology
+            + stats.vespene_killed_army
+            + stats.vespene_killed_economy
+            + stats.vespene_killed_technology,
+    }
+}
+
+pub fn units(tracker: &[TrackerEvent]) -> Vec<UnitLife> {
+    let mut units: Vec<UnitLife> = Vec::new();
+    // A tag's index is reused after death, but (index, recycle) is unique, so the
+    // latest unit with a tag is always the one later events refer to.
+    let mut by_tag: HashMap<UnitTag, usize> = HashMap::new();
+    for (at, event) in with_game_loops(tracker) {
+        if let Some(unit) = new_unit(at, event) {
+            by_tag.insert(unit.tag, units.len());
+            units.push(unit);
+            continue;
+        }
+        let Some((tag, change)) = unit_change(event) else {
+            continue;
+        };
+        if let Some(&index) = by_tag.get(&tag) {
+            apply_change(&mut units[index], at, change);
+        }
+    }
+    units
+}
+
+fn new_unit(at: GameLoop, event: &ReplayTrackerEvent) -> Option<UnitLife> {
+    let life = |tag, owner, unit_type: &str, completed_at, creator| UnitLife {
+        tag,
+        owner,
+        unit_type: unit_type.to_owned(),
+        created_at: at,
+        completed_at,
+        died_at: None,
+        killed_by: None,
+        creator,
+        type_changes: Vec::new(),
+    };
+    match event {
+        ReplayTrackerEvent::UnitInit(unit) => Some(life(
+            UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
+            unit.control_player_id,
+            &unit.unit_type_name,
+            None,
+            None,
+        )),
+        ReplayTrackerEvent::UnitBorn(unit) => {
+            let creator = unit
+                .creator_unit_tag_index
+                .zip(unit.creator_unit_tag_recycle)
+                .map(|(index, recycle)| UnitTag::from_parts(index, recycle));
+            Some(life(
+                UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
+                unit.control_player_id,
+                &unit.unit_type_name,
+                Some(at),
+                creator,
+            ))
+        }
+        _ => None,
+    }
+}
+
+enum UnitChange<'a> {
+    Completed,
+    Died { killed_by: Option<u8> },
+    Morphed(&'a str),
+}
+
+fn unit_change(event: &ReplayTrackerEvent) -> Option<(UnitTag, UnitChange<'_>)> {
+    match event {
+        ReplayTrackerEvent::UnitDone(unit) => Some((
+            UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
+            UnitChange::Completed,
+        )),
+        ReplayTrackerEvent::UnitDied(unit) => Some((
+            UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
+            UnitChange::Died {
+                killed_by: unit.killer_player_id,
+            },
+        )),
+        ReplayTrackerEvent::UnitTypeChange(unit) => Some((
+            UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
+            UnitChange::Morphed(&unit.unit_type_name),
+        )),
+        _ => None,
+    }
+}
+
+fn apply_change(unit: &mut UnitLife, at: GameLoop, change: UnitChange<'_>) {
+    match change {
+        UnitChange::Completed => unit.completed_at = Some(at),
+        UnitChange::Died { killed_by } => {
+            unit.died_at = Some(at);
+            unit.killed_by = killed_by;
+        }
+        UnitChange::Morphed(unit_type) => unit.type_changes.push((at, unit_type.to_owned())),
+    }
+}
+
+/// Commands by the given players; observers' and system commands are dropped.
+pub fn commands(game: &[GameEvent], players: &[Player]) -> Vec<Command> {
+    let player_by_user: HashMap<i64, u8> = players
+        .iter()
+        .filter_map(|player| Some((i64::from(player.user_id?), player.player_id)))
+        .collect();
+    let mut now: i64 = 0;
+    let mut commands = Vec::new();
+    for event in game {
+        now += event.delta;
+        let ReplayGameEvent::Cmd(cmd) = &event.event else {
+            continue;
+        };
+        let (Some(ability), Some(&player_id)) = (&cmd.m_abil, player_by_user.get(&event.user_id))
+        else {
+            continue;
+        };
+        let target_unit = match &cmd.m_data {
+            GameSCmdData::TargetUnit(target) => Some(UnitTag(target.m_tag)),
+            _ => None,
+        };
+        commands.push(Command {
+            at: GameLoop(now as u32),
+            player_id,
+            ability_id: ability.m_abil_link,
+            ability_command: ability.m_abil_cmd_index,
+            target_unit,
+        });
+    }
+    commands
+}
+
+/// Tracker event deltas are relative to the previous event; this yields absolute times.
+fn with_game_loops(
+    tracker: &[TrackerEvent],
+) -> impl Iterator<Item = (GameLoop, &ReplayTrackerEvent)> {
+    tracker.iter().scan(0u32, |now, event| {
+        *now += event.delta;
+        Some((GameLoop(*now), &event.event))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use s2protocol::tracker_events::{UnitBornEvent, UnitDiedEvent, UnitDoneEvent, UnitInitEvent};
+
+    fn event(delta: u32, event: ReplayTrackerEvent) -> TrackerEvent {
+        TrackerEvent { delta, event }
+    }
+
+    fn init(index: u32, unit: &str) -> ReplayTrackerEvent {
+        ReplayTrackerEvent::UnitInit(UnitInitEvent {
+            unit_tag_index: index,
+            unit_tag_recycle: 1,
+            unit_type_name: unit.into(),
+            control_player_id: 1,
+            upkeep_player_id: 1,
+            x: 0,
+            y: 0,
+        })
+    }
+
+    fn born(index: u32, unit: &str, creator: Option<u32>) -> ReplayTrackerEvent {
+        ReplayTrackerEvent::UnitBorn(UnitBornEvent {
+            unit_tag_index: index,
+            unit_tag_recycle: 1,
+            unit_type_name: unit.into(),
+            control_player_id: 1,
+            upkeep_player_id: 1,
+            x: 0,
+            y: 0,
+            creator_unit_tag_index: creator,
+            creator_unit_tag_recycle: creator.map(|_| 1),
+            creator_ability_name: None,
+        })
+    }
+
+    fn died(index: u32) -> ReplayTrackerEvent {
+        ReplayTrackerEvent::UnitDied(UnitDiedEvent {
+            unit_tag_index: index,
+            unit_tag_recycle: 1,
+            killer_player_id: Some(2),
+            x: 0,
+            y: 0,
+            killer_unit_tag_index: None,
+            killer_unit_tag_recycle: None,
+            cause: Default::default(),
+        })
+    }
+
+    #[test]
+    fn tracks_unit_lifetimes() {
+        let tracker = vec![
+            event(0, born(1, "Nexus", None)),
+            event(100, init(2, "Pylon")),
+            event(50, born(3, "Probe", Some(1))),
+            event(
+                250,
+                ReplayTrackerEvent::UnitDone(UnitDoneEvent {
+                    unit_tag_index: 2,
+                    unit_tag_recycle: 1,
+                }),
+            ),
+            event(100, died(3)),
+        ];
+        let units = units(&tracker);
+        assert_eq!(units.len(), 3);
+
+        let pylon = &units[1];
+        assert_eq!(
+            (pylon.created_at, pylon.completed_at),
+            (GameLoop(100), Some(GameLoop(400)))
+        );
+
+        let probe = &units[2];
+        assert_eq!(
+            probe.completed_at,
+            Some(GameLoop(150)),
+            "trained units are complete on birth"
+        );
+        assert_eq!(probe.creator, Some(UnitTag::from_parts(1, 1)));
+        assert_eq!(
+            (probe.died_at, probe.killed_by),
+            (Some(GameLoop(500)), Some(2))
+        );
+        assert!(probe.is_alive_at(GameLoop(499)) && !probe.is_alive_at(GameLoop(500)));
+    }
+}

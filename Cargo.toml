@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app/src-tauri"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "MIT"
+
+[workspace.dependencies]
+sc2-model = { path = "crates/sc2-model" }
+sc2-parse = { path = "crates/sc2-parse" }
+sc2-analysis = { path = "crates/sc2-analysis" }
+sc2-store = { path = "crates/sc2-store" }
+sc2-library = { path = "crates/sc2-library" }
+s2protocol = "6.1.0"
+# Bundled so Windows users need no system SQLite.
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+notify = "9.0.0"
+# Stable 2.x; 3.0 is still alpha.
+tauri = "2.13.1"
+tauri-build = "2.8.1"
+serde = { version = "1.0.230", features = ["derive"] }
