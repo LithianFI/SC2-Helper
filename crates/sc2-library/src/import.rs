@@ -3,8 +3,8 @@
 use crate::discovery::ReplayFolder;
 use sc2_analysis::{ANALYSIS_VERSION, AnalysisSettings, PlayerAnalysis, analyse_player};
 use sc2_model::{Replay, ToonHandle};
-use sc2_store::{FileStamp, GameKind, NewGame, Store, StoreResult};
-use std::path::Path;
+use sc2_store::{FileStamp, GameKind, GameSource, NewGame, Store, StoreResult};
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 const REPLAY_EXTENSION: &str = "SC2Replay";
@@ -25,6 +25,36 @@ pub struct ImportSummary {
     pub failed: u32,
 }
 
+/// A folder the library imports from. Reference folders (e.g. pro replay packs) are read
+/// with their subfolders, since packs are usually sorted by event and round.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryFolder {
+    pub path: PathBuf,
+    pub source: GameSource,
+}
+
+impl LibraryFolder {
+    pub fn reference(path: PathBuf) -> Self {
+        Self {
+            path,
+            source: GameSource::Reference,
+        }
+    }
+
+    pub fn includes_subfolders(&self) -> bool {
+        self.source == GameSource::Reference
+    }
+}
+
+impl From<&ReplayFolder> for LibraryFolder {
+    fn from(folder: &ReplayFolder) -> Self {
+        Self {
+            path: folder.path.clone(),
+            source: GameSource::Own(folder.toon),
+        }
+    }
+}
+
 pub fn is_replay_file(path: &Path) -> bool {
     path.extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case(REPLAY_EXTENSION))
@@ -33,18 +63,12 @@ pub fn is_replay_file(path: &Path) -> bool {
 /// Imports every replay in the folder. Store errors abort; bad replays are recorded and skipped.
 pub fn import_folder(
     store: &mut Store,
-    folder: &ReplayFolder,
+    folder: &LibraryFolder,
     settings: &AnalysisSettings,
 ) -> StoreResult<ImportSummary> {
     let mut summary = ImportSummary::default();
-    let Ok(entries) = std::fs::read_dir(&folder.path) else {
-        return Ok(summary);
-    };
-    for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
-        if !is_replay_file(&path) {
-            continue;
-        }
-        match import_file(store, &path, folder.toon, settings)? {
+    for path in replay_files(&folder.path, folder.includes_subfolders()) {
+        match import_file(store, &path, folder.source, settings)? {
             ImportOutcome::Imported(_) => summary.imported += 1,
             ImportOutcome::Unchanged => summary.unchanged += 1,
             ImportOutcome::Failed(_) => summary.failed += 1,
@@ -53,10 +77,32 @@ pub fn import_folder(
     Ok(summary)
 }
 
+/// Replay files in the folder, and in its subfolders if asked. Unreadable folders are skipped;
+/// symlinked folders are not followed, so links cannot loop.
+fn replay_files(folder: &Path, include_subfolders: bool) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut pending = vec![folder.to_owned()];
+    while let Some(current) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&current) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            if is_folder && include_subfolders {
+                pending.push(path);
+            } else if is_replay_file(&path) {
+                files.push(path);
+            }
+        }
+    }
+    files
+}
+
 pub fn import_file(
     store: &mut Store,
     path: &Path,
-    owner: ToonHandle,
+    source: GameSource,
     settings: &AnalysisSettings,
 ) -> StoreResult<ImportOutcome> {
     let stamp = match file_stamp(path) {
@@ -75,7 +121,10 @@ pub fn import_file(
             return Ok(ImportOutcome::Failed(message));
         }
     };
-    let kind = classify(&replay, owner);
+    let kind = match source {
+        GameSource::Own(owner) => classify(&replay, owner),
+        GameSource::Reference => GameKind::Observed,
+    };
     let analyses: Vec<PlayerAnalysis> = replay
         .players
         .iter()
@@ -84,7 +133,7 @@ pub fn import_file(
     store.save_game(
         &NewGame {
             file: &stamp,
-            owner,
+            source,
             kind,
             replay: &replay,
             analyses: &analyses,
@@ -195,5 +244,32 @@ mod tests {
             player(4, 1, true),
         ]);
         assert_eq!(classify(&with_ai_ally, ME), GameKind::Played);
+    }
+
+    #[test]
+    fn subfolders_are_read_only_when_asked() {
+        let root = std::env::temp_dir().join(format!("sc2-library-walk-{}", std::process::id()));
+        let nested = root.join("Event").join("Round 1");
+        std::fs::create_dir_all(&nested).unwrap();
+        for path in [
+            root.join("top.SC2Replay"),
+            nested.join("deep.sc2replay"),
+            nested.join("notes.txt"),
+        ] {
+            std::fs::write(path, b"").unwrap();
+        }
+        let names = |include_subfolders| {
+            let mut names: Vec<String> = replay_files(&root, include_subfolders)
+                .iter()
+                .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        let flat = names(false);
+        let deep = names(true);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(flat, vec!["top.SC2Replay"]);
+        assert_eq!(deep, vec!["deep.sc2replay", "top.SC2Replay"]);
     }
 }

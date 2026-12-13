@@ -15,5 +15,6 @@ sc2-store.workspace = true
 sc2-library.workspace = true
 sc2-live.workspace = true
 tauri.workspace = true
+tauri-plugin-dialog.workspace = true
 serde.workspace = true
 tts.workspace = true

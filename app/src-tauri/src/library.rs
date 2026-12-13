@@ -1,15 +1,17 @@
-//! Keeps the replay library current: imports all found folders at startup, then
-//! imports new replays as the watcher reports them. Runs on its own thread with its
-//! own database connection, and tells the UI through the `library-changed` event.
+//! Keeps the replay library current: imports all folders at startup, then imports new
+//! replays as the watcher reports them, and follows changes to the reference folders.
+//! Runs on its own thread with its own database connection, and tells the UI through
+//! the `library-changed` event.
 
 use sc2_analysis::AnalysisSettings;
 use sc2_library::{
-    ImportOutcome, ReplayFolder, ReplayWatcher, default_starcraft_dirs, import_file, import_folder,
-    replay_folders,
+    ImportOutcome, LibraryFolder, NewReplay, ReplayFolder, ReplayWatcher, default_starcraft_dirs,
+    import_file, import_folder, replay_folders,
 };
 use sc2_store::Store;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 
@@ -27,6 +29,8 @@ pub struct FolderInfo {
 #[serde(rename_all = "camelCase")]
 pub struct LibraryStatus {
     pub folders: Vec<FolderInfo>,
+    /// Folders of reference games, such as pro replay packs.
+    pub reference_folders: Vec<String>,
     pub is_importing: bool,
     pub is_watching: bool,
     pub imported: u32,
@@ -34,11 +38,20 @@ pub struct LibraryStatus {
     pub last_error: Option<String>,
 }
 
+/// What the worker acts on, in arrival order.
+pub enum WorkerEvent {
+    Replay(NewReplay),
+    /// The full new list; the worker imports added folders and forgets removed ones.
+    ReferenceFoldersChanged(Vec<PathBuf>),
+}
+
 /// Shared with commands; the store here is the UI's read connection.
 pub struct Library {
     pub store: Mutex<Store>,
     pub status: Arc<Mutex<LibraryStatus>>,
+    /// The profiles' own replay folders, found at startup.
     pub folders: Vec<ReplayFolder>,
+    pub worker: Sender<WorkerEvent>,
 }
 
 pub fn start(app: &AppHandle, data_dir: &Path) -> Result<Library, Box<dyn std::error::Error>> {
@@ -49,23 +62,29 @@ pub fn start(app: &AppHandle, data_dir: &Path) -> Result<Library, Box<dyn std::e
         .iter()
         .flat_map(|dir| replay_folders(dir))
         .collect();
+    let reference_folders = crate::reference::saved_folders(&store)?;
     let status = Arc::new(Mutex::new(LibraryStatus {
         folders: folders.iter().map(folder_info).collect(),
+        reference_folders: path_texts(&reference_folders),
         is_importing: true,
         ..LibraryStatus::default()
     }));
 
+    let (sender, events) = mpsc::channel();
     let worker = Worker {
         app: app.clone(),
         status: Arc::clone(&status),
         database,
-        folders: folders.clone(),
+        own_folders: folders.iter().map(LibraryFolder::from).collect(),
+        reference_folders,
+        events: sender.clone(),
     };
-    std::thread::spawn(move || worker.run());
+    std::thread::spawn(move || worker.run(&events));
     Ok(Library {
         store: Mutex::new(store),
         status,
         folders,
+        worker: sender,
     })
 }
 
@@ -80,26 +99,61 @@ fn folder_info(folder: &ReplayFolder) -> FolderInfo {
     }
 }
 
+fn path_texts(paths: &[PathBuf]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
+}
+
 struct Worker {
     app: AppHandle,
     status: Arc<Mutex<LibraryStatus>>,
     database: PathBuf,
-    folders: Vec<ReplayFolder>,
+    own_folders: Vec<LibraryFolder>,
+    reference_folders: Vec<PathBuf>,
+    /// Handed to the watcher, so new replays queue up with the other events.
+    events: Sender<WorkerEvent>,
 }
 
 impl Worker {
-    fn run(self) {
+    fn run(mut self, events: &Receiver<WorkerEvent>) {
         let mut store = match Store::open(&self.database) {
             Ok(store) => store,
             Err(error) => return self.finish_with_error(format!("opening the library: {error}")),
         };
         let settings = AnalysisSettings::default();
-        self.import_all(&mut store, &settings);
-        self.watch(&mut store, &settings);
+        self.import_folders(&mut store, &self.all_folders(), &settings);
+        let mut watcher = self.watch();
+        for event in events {
+            match event {
+                WorkerEvent::Replay(replay) => self.import_replay(&mut store, &replay, &settings),
+                WorkerEvent::ReferenceFoldersChanged(folders) => {
+                    // Stop watching first, so removed folders report nothing more.
+                    drop(watcher.take());
+                    self.change_reference_folders(&mut store, folders, &settings);
+                    watcher = self.watch();
+                }
+            }
+        }
     }
 
-    fn import_all(&self, store: &mut Store, settings: &AnalysisSettings) {
-        for folder in &self.folders {
+    fn all_folders(&self) -> Vec<LibraryFolder> {
+        let reference = self
+            .reference_folders
+            .iter()
+            .map(|path| LibraryFolder::reference(path.clone()));
+        self.own_folders.iter().cloned().chain(reference).collect()
+    }
+
+    fn import_folders(
+        &self,
+        store: &mut Store,
+        folders: &[LibraryFolder],
+        settings: &AnalysisSettings,
+    ) {
+        self.update(|status| status.is_importing = true);
+        for folder in folders {
             match import_folder(store, folder, settings) {
                 Ok(summary) => self.update(|status| {
                     status.imported += summary.imported;
@@ -111,23 +165,63 @@ impl Worker {
         self.update(|status| status.is_importing = false);
     }
 
-    fn watch(&self, store: &mut Store, settings: &AnalysisSettings) {
-        let (_watcher, new_replays) = match ReplayWatcher::start(&self.folders) {
-            Ok(started) => started,
-            Err(error) => {
-                return self.finish_with_error(format!("watching replay folders: {error}"));
-            }
-        };
-        self.update(|status| status.is_watching = true);
-        for replay in new_replays {
-            match import_file(store, &replay.path, replay.owner, settings) {
-                Ok(ImportOutcome::Imported(_)) => self.update(|status| status.imported += 1),
-                Ok(ImportOutcome::Failed(_)) => self.update(|status| status.failed += 1),
-                Ok(ImportOutcome::Unchanged) => {}
-                Err(error) => self.update(|status| status.last_error = Some(error.to_string())),
+    fn import_replay(&self, store: &mut Store, replay: &NewReplay, settings: &AnalysisSettings) {
+        match import_file(store, &replay.path, replay.source, settings) {
+            Ok(ImportOutcome::Imported(_)) => self.update(|status| status.imported += 1),
+            Ok(ImportOutcome::Failed(_)) => self.update(|status| status.failed += 1),
+            Ok(ImportOutcome::Unchanged) => {}
+            Err(error) => self.update(|status| status.last_error = Some(error.to_string())),
+        }
+    }
+
+    fn change_reference_folders(
+        &mut self,
+        store: &mut Store,
+        folders: Vec<PathBuf>,
+        settings: &AnalysisSettings,
+    ) {
+        for removed in self
+            .reference_folders
+            .iter()
+            .filter(|old| !folders.contains(old))
+        {
+            if let Err(error) = store.remove_reference_folder(removed) {
+                self.update(|status| status.last_error = Some(error.to_string()));
             }
         }
-        self.update(|status| status.is_watching = false);
+        let added: Vec<LibraryFolder> = folders
+            .iter()
+            .filter(|new| !self.reference_folders.contains(new))
+            .map(|path| LibraryFolder::reference(path.clone()))
+            .collect();
+        self.reference_folders = folders;
+        let texts = path_texts(&self.reference_folders);
+        self.update(|status| status.reference_folders = texts);
+        self.import_folders(store, &added, settings);
+    }
+
+    fn watch(&self) -> Option<ReplayWatcher> {
+        let events = self.events.clone();
+        let on_replay = move |replay| {
+            // Fails only once the worker is gone, when nothing is left to import into.
+            let _ = events.send(WorkerEvent::Replay(replay));
+        };
+        // A missing folder (e.g. an unplugged drive) would fail the whole watcher.
+        let mut folders = self.all_folders();
+        folders.retain(|folder| folder.path.is_dir());
+        match ReplayWatcher::start(&folders, on_replay) {
+            Ok(watcher) => {
+                self.update(|status| status.is_watching = true);
+                Some(watcher)
+            }
+            Err(error) => {
+                self.update(|status| {
+                    status.is_watching = false;
+                    status.last_error = Some(format!("watching replay folders: {error}"));
+                });
+                None
+            }
+        }
     }
 
     fn finish_with_error(&self, message: String) {

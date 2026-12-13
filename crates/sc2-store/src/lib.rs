@@ -50,6 +50,34 @@ impl GameKind {
     }
 }
 
+/// Where a game comes from: a profile's own replay folder, or a reference folder such as
+/// a pro replay pack. Reference games have no owner and stay out of the owners' lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameSource {
+    Own(ToonHandle),
+    Reference,
+}
+
+const OWN_SOURCE: &str = "own";
+const REFERENCE_SOURCE: &str = "reference";
+
+impl GameSource {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Own(_) => OWN_SOURCE,
+            Self::Reference => REFERENCE_SOURCE,
+        }
+    }
+
+    /// Stored in `games.owner_toon`; empty for reference games.
+    fn owner_text(self) -> String {
+        match self {
+            Self::Own(owner) => owner.to_string(),
+            Self::Reference => String::new(),
+        }
+    }
+}
+
 /// Identifies a version of a file on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileStamp {
@@ -60,7 +88,7 @@ pub struct FileStamp {
 
 pub struct NewGame<'a> {
     pub file: &'a FileStamp,
-    pub owner: ToonHandle,
+    pub source: GameSource,
     pub kind: GameKind,
     pub replay: &'a Replay,
     pub analyses: &'a [PlayerAnalysis],
@@ -100,7 +128,31 @@ pub struct GameSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameFile {
     pub path: PathBuf,
-    pub owner: ToonHandle,
+    pub source: GameSource,
+}
+
+/// A game from a reference folder, with every player since none of them is the owner.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReferenceGame {
+    pub id: i64,
+    pub map: String,
+    pub ended_at_unix: i64,
+    pub duration: GameLoop,
+    pub game_build: u32,
+    /// In player id order.
+    pub players: Vec<ReferencePlayer>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReferencePlayer {
+    pub player_id: u8,
+    pub name: String,
+    pub clan_tag: Option<String>,
+    pub race: Race,
+    pub result: GameResult,
+    pub team: u8,
+    /// From this player's point of view, e.g. PvZ.
+    pub matchup: String,
 }
 
 pub struct Store {
@@ -142,7 +194,7 @@ impl Store {
     /// Stores the game (replacing an earlier import of the same game) and records the file.
     pub fn save_game(&mut self, game: &NewGame<'_>, analysis_version: u32) -> StoreResult<i64> {
         let transaction = self.connection.transaction()?;
-        let key = game_key(game.replay);
+        let key = game_key(game.replay, game.source);
         transaction.execute("DELETE FROM games WHERE game_key = ?1", [&key])?;
         let game_id = insert_game(&transaction, &key, game, analysis_version)?;
         for player in &game.replay.players {
@@ -249,25 +301,99 @@ impl Store {
     pub fn game_file(&self, game_id: i64) -> StoreResult<Option<GameFile>> {
         self.connection
             .query_row(
-                "SELECT f.path, g.owner_toon FROM games g JOIN files f ON f.game_id = g.id
+                "SELECT f.path, g.owner_toon, g.source FROM games g JOIN files f ON f.game_id = g.id
                  WHERE g.id = ?1 ORDER BY f.path LIMIT 1",
                 [game_id],
                 |row| {
-                    let owner: String = row.get(1)?;
-                    let owner = owner.parse::<ToonHandle>().map_err(|error| {
-                        rusqlite::Error::FromSqlConversionFailure(
-                            1,
-                            rusqlite::types::Type::Text,
-                            Box::new(error),
-                        )
-                    })?;
+                    let source = if row.get::<_, String>(2)? == REFERENCE_SOURCE {
+                        GameSource::Reference
+                    } else {
+                        GameSource::Own(toon_from_row(row, 1)?)
+                    };
                     Ok(GameFile {
                         path: PathBuf::from(row.get::<_, String>(0)?),
-                        owner,
+                        source,
                     })
                 },
             )
             .optional()
+    }
+
+    /// Reference games of at least [`MIN_GAME_DURATION`], newest first.
+    pub fn reference_games(&self) -> StoreResult<Vec<ReferenceGame>> {
+        let mut statement = self.connection.prepare(
+            "SELECT id, map, ended_at_unix, duration_loops, game_build FROM games
+             WHERE source = ?1 AND duration_loops >= ?2
+             ORDER BY ended_at_unix DESC",
+        )?;
+        let rows = statement.query_map(params![REFERENCE_SOURCE, MIN_GAME_DURATION.0], |row| {
+            Ok(ReferenceGame {
+                id: row.get(0)?,
+                map: row.get(1)?,
+                ended_at_unix: row.get(2)?,
+                duration: GameLoop(row.get(3)?),
+                game_build: row.get(4)?,
+                players: Vec::new(),
+            })
+        })?;
+        let mut games: Vec<ReferenceGame> = rows.collect::<StoreResult<_>>()?;
+        let mut players = self.reference_players()?;
+        for game in &mut games {
+            game.players = players.remove(&game.id).unwrap_or_default();
+        }
+        Ok(games)
+    }
+
+    /// Players of every reference game, by game id.
+    fn reference_players(&self) -> StoreResult<HashMap<i64, Vec<ReferencePlayer>>> {
+        let mut statement = self.connection.prepare(
+            "SELECT p.game_id, p.player_id, p.name, p.clan_tag, p.race, p.result, p.team, p.matchup
+             FROM players p JOIN games g ON g.id = p.game_id
+             WHERE g.source = ?1
+             ORDER BY p.game_id, p.player_id",
+        )?;
+        let rows = statement.query_map([REFERENCE_SOURCE], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                ReferencePlayer {
+                    player_id: row.get(1)?,
+                    name: row.get(2)?,
+                    clan_tag: row.get(3)?,
+                    race: Race::from_replay_name(&row.get::<_, String>(4)?),
+                    result: GameResult::from_replay_name(&row.get::<_, String>(5)?),
+                    team: row.get(6)?,
+                    matchup: row.get(7)?,
+                },
+            ))
+        })?;
+        let mut by_game: HashMap<i64, Vec<ReferencePlayer>> = HashMap::new();
+        for row in rows {
+            let (game_id, player) = row?;
+            by_game.entry(game_id).or_default().push(player);
+        }
+        Ok(by_game)
+    }
+
+    /// Forgets the files under `folder`, and the reference games no other file holds.
+    /// Returns how many games were removed.
+    pub fn remove_reference_folder(&mut self, folder: &Path) -> StoreResult<usize> {
+        let mut prefix = path_text(folder);
+        if !prefix.ends_with(std::path::MAIN_SEPARATOR) {
+            prefix.push(std::path::MAIN_SEPARATOR);
+        }
+        let transaction = self.connection.transaction()?;
+        // substr instead of LIKE, so `%` and `_` in folder names need no escaping.
+        transaction.execute(
+            "DELETE FROM files WHERE substr(path, 1, length(?1)) = ?1",
+            [&prefix],
+        )?;
+        let removed = transaction.execute(
+            "DELETE FROM games WHERE source = ?1
+             AND NOT EXISTS (SELECT 1 FROM files f WHERE f.game_id = games.id)",
+            [REFERENCE_SOURCE],
+        )?;
+        transaction.commit()?;
+        Ok(removed)
     }
 
     /// Every in-game name the account has played under, so a live game can tell which player it is.
@@ -308,19 +434,36 @@ impl Store {
 }
 
 /// Stable across file names and copies: end time, length and the players' accounts.
-fn game_key(replay: &Replay) -> String {
+/// Reference games get their own keys, so a game that is both one of the owner's and in
+/// a reference pack is kept as both.
+fn game_key(replay: &Replay, source: GameSource) -> String {
     let mut toons: Vec<String> = replay
         .players
         .iter()
         .map(|player| player.toon.to_string())
         .collect();
     toons.sort();
-    format!(
+    let key = format!(
         "{}:{}:{}",
         replay.ended_at_unix,
         replay.duration.0,
         toons.join(",")
-    )
+    );
+    match source {
+        GameSource::Own(_) => key,
+        GameSource::Reference => format!("{REFERENCE_SOURCE}:{key}"),
+    }
+}
+
+fn toon_from_row(row: &rusqlite::Row<'_>, column: usize) -> rusqlite::Result<ToonHandle> {
+    let text: String = row.get(column)?;
+    text.parse::<ToonHandle>().map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            column,
+            rusqlite::types::Type::Text,
+            Box::new(error),
+        )
+    })
 }
 
 fn insert_game(
@@ -330,17 +473,19 @@ fn insert_game(
     analysis_version: u32,
 ) -> StoreResult<i64> {
     transaction.execute(
-        "INSERT INTO games (game_key, owner_toon, kind, map, ended_at_unix, duration_loops, game_build, analysis_version)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO games (game_key, owner_toon, kind, map, ended_at_unix, duration_loops, game_build,
+                            analysis_version, source)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             key,
-            game.owner.to_string(),
+            game.source.owner_text(),
             game.kind.as_str(),
             game.replay.map,
             game.replay.ended_at_unix,
             game.replay.duration.0,
             game.replay.game_build,
             analysis_version,
+            game.source.as_str(),
         ],
     )?;
     Ok(transaction.last_insert_rowid())

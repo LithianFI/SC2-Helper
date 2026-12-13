@@ -68,6 +68,9 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
     }
 }
 
+/// Takes a database back to before schema version 5, to test upgrades.
+const UNDO_VERSION_5: &str = "DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
+
 fn stamp(path: &str, size: u64) -> FileStamp {
     FileStamp {
         path: path.into(),
@@ -77,10 +80,24 @@ fn stamp(path: &str, size: u64) -> FileStamp {
 }
 
 fn save(store: &mut Store, file: &FileStamp, replay: &Replay, version: u32) -> i64 {
+    save_from(store, GameSource::Own(OWNER), file, replay, version)
+}
+
+fn save_reference(store: &mut Store, path: &str, replay: &Replay) -> i64 {
+    save_from(store, GameSource::Reference, &stamp(path, 10), replay, 1)
+}
+
+fn save_from(
+    store: &mut Store,
+    source: GameSource,
+    file: &FileStamp,
+    replay: &Replay,
+    version: u32,
+) -> i64 {
     let analyses = [analysis(1, 5.0), analysis(2, 12.0)];
     let game = NewGame {
         file,
-        owner: OWNER,
+        source,
         kind: GameKind::Played,
         replay,
         analyses: &analyses,
@@ -171,10 +188,87 @@ fn game_file_finds_the_replay_and_owner() {
         store.game_file(id).unwrap(),
         Some(GameFile {
             path: PathBuf::from("a.SC2Replay"),
-            owner: OWNER,
+            source: GameSource::Own(OWNER),
         })
     );
     assert_eq!(store.game_file(id + 1).unwrap(), None);
+    let reference = save_reference(&mut store, "pro/a.SC2Replay", &replay(100));
+    assert_eq!(
+        store.game_file(reference).unwrap().unwrap().source,
+        GameSource::Reference
+    );
+}
+
+#[test]
+fn reference_games_are_listed_apart_with_all_players() {
+    let mut store = Store::open_in_memory().unwrap();
+    save_reference(&mut store, "pro/a.SC2Replay", &replay(100));
+    assert!(store.games(OWNER).unwrap().is_empty());
+    let games = store.reference_games().unwrap();
+    assert_eq!(games.len(), 1);
+    let matchups: Vec<&str> = games[0]
+        .players
+        .iter()
+        .map(|player| player.matchup.as_str())
+        .collect();
+    assert_eq!(matchups, vec!["ZvP", "PvZ"]);
+}
+
+#[test]
+fn a_game_both_own_and_reference_is_kept_as_both() {
+    let mut store = Store::open_in_memory().unwrap();
+    save(&mut store, &stamp("mine/a.SC2Replay", 10), &replay(100), 1);
+    save_reference(&mut store, "pro/a.SC2Replay", &replay(100));
+    assert_eq!(store.games(OWNER).unwrap().len(), 1);
+    assert_eq!(store.reference_games().unwrap().len(), 1);
+}
+
+#[test]
+fn removing_a_reference_folder_keeps_games_other_folders_hold() {
+    let mut store = Store::open_in_memory().unwrap();
+    let separator = std::path::MAIN_SEPARATOR;
+    let path = |folder: &str, file: &str| format!("{folder}{separator}{file}");
+    save_reference(&mut store, &path("pro", "a.SC2Replay"), &replay(100));
+    save_reference(&mut store, &path("pro", "b.SC2Replay"), &replay(200));
+    save_reference(&mut store, &path("other", "b.SC2Replay"), &replay(200));
+    // Shares the name's start, but is another folder.
+    save_reference(&mut store, &path("pro2", "c.SC2Replay"), &replay(300));
+    save(
+        &mut store,
+        &stamp(&path("pro", "mine.SC2Replay"), 10),
+        &replay(400),
+        1,
+    );
+
+    assert_eq!(store.remove_reference_folder(Path::new("pro")).unwrap(), 1);
+    let left: Vec<i64> = store
+        .reference_games()
+        .unwrap()
+        .iter()
+        .map(|game| game.ended_at_unix)
+        .collect();
+    assert_eq!(left, vec![300, 200]);
+    assert_eq!(store.games(OWNER).unwrap().len(), 1, "own games stay");
+    assert!(
+        store
+            .needs_import(&stamp(&path("pro", "a.SC2Replay"), 10), 1)
+            .unwrap()
+    );
+}
+
+#[test]
+fn upgrade_to_version_5_keeps_games_as_own() {
+    let mut store = Store::open_in_memory().unwrap();
+    let id = save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
+    store
+        .connection
+        .execute_batch(&format!("{UNDO_VERSION_5} PRAGMA user_version = 4;"))
+        .unwrap();
+    schema::migrate(&store.connection).unwrap();
+    assert_eq!(
+        store.game_file(id).unwrap().unwrap().source,
+        GameSource::Own(OWNER)
+    );
 }
 
 #[test]
@@ -219,7 +313,9 @@ fn upgrade_to_version_4_marks_games_against_the_ai() {
     // As a version 3 database would have stored them.
     store
         .connection
-        .execute_batch("UPDATE games SET kind = 'played'; PRAGMA user_version = 3;")
+        .execute_batch(&format!(
+            "UPDATE games SET kind = 'played'; {UNDO_VERSION_5} PRAGMA user_version = 3;"
+        ))
         .unwrap();
     schema::migrate(&store.connection).unwrap();
     let kinds: Vec<(i64, GameKind)> = store

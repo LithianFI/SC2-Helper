@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
 /// Bump when the schema changes, and add the step to `migrate`.
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 5;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE games (
@@ -111,6 +111,13 @@ WHERE kind = 'played' AND EXISTS (
 );
 ";
 
+/// Reference games (e.g. pro replay packs) are kept apart from the owners' own games;
+/// they have no owner, so their `owner_toon` is empty.
+const SCHEMA_V5: &str = "
+ALTER TABLE games ADD COLUMN source TEXT NOT NULL DEFAULT 'own';
+CREATE INDEX games_by_source ON games (source, ended_at_unix);
+";
+
 pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "foreign_keys", true)?;
     let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -125,6 +132,9 @@ pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     }
     if version < 4 {
         connection.execute_batch(SCHEMA_V4)?;
+    }
+    if version < 5 {
+        connection.execute_batch(SCHEMA_V5)?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)
 }

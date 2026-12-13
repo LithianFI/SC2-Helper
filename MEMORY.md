@@ -16,10 +16,22 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   Run: `cd app && pnpm tauri dev`. Checks: `pnpm check`, `cargo clippy --all-targets`.
   Backend: background worker thread with its own Store connection imports + watches, emits
   `library-changed` (LibraryStatus); UI reads via commands `list_games`, `library_status`.
+  Worker takes `WorkerEvent`s (new replay, reference folders changed) on one channel.
+- Svelte 5 trims whitespace at tag edges: write separators as `{" vs "}`.
   DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
-- Planned: live mode (poll Client API, TOML build orders, `tts` crate), axum server later.
-- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode ✅ (6a detection, 6b TOML builds, 6c spoken cues; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → 7 planned vs actual ✅ → 8 economy metrics + Trends tab ✅ → open: pro-pack benchmarks/SQ calibration. Team server = separate app, much later.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode ✅ (6a detection, 6b TOML builds, 6c spoken cues; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → 7 planned vs actual ✅ → 8 economy metrics + Trends tab ✅ → 9 settings ✅ → 10 pro replay library (10a import + Pro tab ✅, rest below). Team server = separate app, much later.
+
+## Pro replay library (agreed plan; import + Pro tab done)
+- Folders picked via `tauri-plugin-dialog`, kept in setting `library.reference_folders` (newline-separated);
+  scanned recursively, watched; may not overlap own folders. Removing one deletes its games, not files.
+- `games.source` = own/reference (schema v5); reference games have empty `owner_toon` and a
+  `reference:`-prefixed game_key, so a game in both places is kept twice. Game page shows player 1.
+- Uses: per-matchup pro averages on Trends (dashed line) and game page; SQ shown relative to pros
+  (calibration); "build from pro game": pick player + cut-off (default 6:00, adjustable) → writes
+  `builds/<matchup>/*.toml` with estimated starts, ×N grouping, unit/count, readable text.
+- Order: import + Pro tab ✅ → benchmarks + SQ → build from pro game → Builds tab (list all
+  builds, edit them in the app; agreed 2026-12-13); commit each.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
@@ -80,7 +92,6 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - App: `live.rs` polls every 1 s on its own thread, emits `live-changed` (LiveView) on change; Live tab.
 
 ## Known debt / open items
-- No folder picker / persisted extra folders yet (auto-discovery only).
 - Placeholder icon; Wayland window shows a generic icon in dev mode.
 - Natural voice (Linux, option A, no app code): `piper-tts-bin` (AUR) + voice en_GB-alba-medium in
   `~/.local/share/piper/voices/`, user config `~/.config/speech-dispatcher/` (copied speechd.conf +

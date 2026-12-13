@@ -21,6 +21,8 @@ notify = "9.0.0"
 # Stable 2.x; 3.0 is still alpha.
 tauri = "2.13.1"
 tauri-build = "2.8.1"
+# Native folder picker for reference replay folders; 2.x to match Tauri.
+tauri-plugin-dialog = "2.9.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 toml = "1.2.3"

@@ -4,7 +4,7 @@ use crate::detail::GameDetail;
 use crate::library::{Library, LibraryStatus};
 use crate::live::{LiveView, SharedLiveView};
 use sc2_model::{GameLoop, Replay, ToonHandle};
-use sc2_store::{GameKind, GameSummary};
+use sc2_store::{GameKind, GameSource, GameSummary};
 use serde::Serialize;
 use tauri::State;
 
@@ -127,15 +127,19 @@ pub fn library_status(library: State<'_, Library>) -> Result<LibraryStatus, Stri
         .map_err(|error| error.to_string())
 }
 
-/// Re-reads a stored game's replay (~10 ms); also returns whose games these are.
-pub fn load_game(library: &Library, id: i64) -> Result<(Replay, ToonHandle), String> {
+/// Re-reads a stored game's replay (~10 ms); also returns whose game it is, if anyone's.
+pub fn load_game(library: &Library, id: i64) -> Result<(Replay, Option<ToonHandle>), String> {
     let file = {
         let store = library.store.lock().map_err(|error| error.to_string())?;
         store.game_file(id).map_err(|error| error.to_string())?
     }
     .ok_or_else(|| format!("game {id} is not in the library"))?;
     let replay = sc2_library::parse_replay(&file.path).map_err(|error| error.to_string())?;
-    Ok((replay, file.owner))
+    let owner = match file.source {
+        GameSource::Own(owner) => Some(owner),
+        GameSource::Reference => None,
+    };
+    Ok((replay, owner))
 }
 
 /// Re-reads the game's replay for the single-game page.

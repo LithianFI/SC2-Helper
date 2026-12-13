@@ -7,6 +7,7 @@ mod cues;
 mod detail;
 mod library;
 mod live;
+mod reference;
 mod settings;
 
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let library = library::start(app.handle(), &data_dir)?;
@@ -48,7 +50,10 @@ fn main() {
             cues::cue_settings,
             cues::set_cue_settings,
             settings::game_filters,
-            settings::set_game_filters
+            settings::set_game_filters,
+            reference::add_reference_folder,
+            reference::remove_reference_folder,
+            reference::list_reference_games
         ])
         .run(tauri::generate_context!())
         .expect("failed to start SC2 Helper");

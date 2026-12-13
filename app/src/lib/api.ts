@@ -36,6 +36,8 @@ export interface FolderInfo {
 
 export interface LibraryStatus {
   folders: FolderInfo[];
+  /** Folders of reference games, such as pro replay packs. */
+  referenceFolders: string[];
   isImporting: boolean;
   isWatching: boolean;
   imported: number;
@@ -45,6 +47,29 @@ export interface LibraryStatus {
 
 export const listGames = () => invoke<GameRow[]>("list_games");
 export const libraryStatus = () => invoke<LibraryStatus>("library_status");
+
+export interface ReferencePlayer {
+  name: string;
+  clanTag: string | null;
+  race: string;
+  result: "Win" | "Loss" | "Tie" | "Undecided";
+  team: number;
+  /** From this player's point of view, e.g. PvZ. */
+  matchup: string;
+}
+
+export interface ReferenceGame {
+  id: number;
+  map: string;
+  endedAtUnix: number;
+  durationSeconds: number;
+  players: ReferencePlayer[];
+}
+
+export const listReferenceGames = () => invoke<ReferenceGame[]>("list_reference_games");
+export const addReferenceFolder = (path: string) => invoke<void>("add_reference_folder", { path });
+/** Also removes the folder's games from the library; the files stay. */
+export const removeReferenceFolder = (path: string) => invoke<void>("remove_reference_folder", { path });
 
 export const onLibraryChanged = (handler: (status: LibraryStatus) => void): Promise<UnlistenFn> =>
   listen<LibraryStatus>("library-changed", (event) => handler(event.payload));
