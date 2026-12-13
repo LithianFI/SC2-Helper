@@ -13,5 +13,6 @@ sc2-model.workspace = true
 sc2-analysis.workspace = true
 sc2-store.workspace = true
 sc2-library.workspace = true
+sc2-live.workspace = true
 tauri.workspace = true
 serde.workspace = true

@@ -225,6 +225,15 @@ impl Store {
             .optional()
     }
 
+    /// Every in-game name the account has played under, so a live game can tell which player it is.
+    pub fn player_names(&self, toon: ToonHandle) -> StoreResult<Vec<String>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT DISTINCT name FROM players WHERE toon = ?1 ORDER BY name")?;
+        let rows = statement.query_map([toon.to_string()], |row| row.get(0))?;
+        rows.collect()
+    }
+
     pub fn failed_files(&self) -> StoreResult<Vec<(PathBuf, String)>> {
         let mut statement = self
             .connection

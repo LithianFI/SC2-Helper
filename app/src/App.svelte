@@ -4,6 +4,7 @@
   import StatusBar from "./lib/StatusBar.svelte";
   import GameTable from "./lib/GameTable.svelte";
   import GamePage from "./lib/GamePage.svelte";
+  import LivePanel from "./lib/LivePanel.svelte";
 
   const ALL_MATCHUPS = "all";
 
@@ -13,6 +14,7 @@
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
   let selectedGameId = $state<number | null>(null);
+  let tab = $state<"games" | "live">("games");
 
   const matchups = $derived(
     [...new Set(games.filter((game) => game.kind === "played").map((game) => game.matchup ?? ""))]
@@ -51,7 +53,14 @@
 
 <StatusBar {status} />
 
-{#if selectedGameId !== null}
+<nav>
+  <button class:active={tab === "games"} onclick={() => (tab = "games")}>Games</button>
+  <button class:active={tab === "live"} onclick={() => (tab = "live")}>Live</button>
+</nav>
+
+{#if tab === "live"}
+  <LivePanel />
+{:else if selectedGameId !== null}
   {#key selectedGameId}
     <GamePage gameId={selectedGameId} onBack={() => (selectedGameId = null)} />
   {/key}
@@ -83,6 +92,24 @@
 {/if}
 
 <style>
+  nav {
+    display: flex;
+    gap: 4px;
+    padding: 8px 16px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  nav button {
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    padding: 6px 12px;
+  }
+  nav button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
   main {
     padding: 12px 16px;
   }

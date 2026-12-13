@@ -163,3 +163,11 @@ fn game_file_finds_the_replay_and_owner() {
     );
     assert_eq!(store.game_file(id + 1).unwrap(), None);
 }
+
+#[test]
+fn player_names_are_the_accounts_names() {
+    let mut store = Store::open_in_memory().unwrap();
+    save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
+    save(&mut store, &stamp("b.SC2Replay", 10), &replay(200), 1);
+    assert_eq!(store.player_names(OWNER).unwrap(), vec!["p2".to_owned()]);
+}

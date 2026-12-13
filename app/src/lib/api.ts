@@ -86,3 +86,29 @@ export interface GameDetail {
 }
 
 export const gameDetail = (id: number) => invoke<GameDetail>("game_detail", { id });
+
+export interface LivePlayer {
+  name: string;
+  race: string;
+  isHuman: boolean;
+}
+
+export type LiveView =
+  | { state: "offline" }
+  | { state: "menus" }
+  | {
+      state: "game";
+      phase: "loading" | "playing" | "ended";
+      isReplay: boolean;
+      displayTime: number;
+      players: LivePlayer[];
+      /** Index into `players` of the user, when recognised. */
+      me: number | null;
+      matchup: string | null;
+    }
+  | { state: "error"; message: string };
+
+export const liveState = () => invoke<LiveView>("live_state");
+
+export const onLiveChanged = (handler: (view: LiveView) => void): Promise<UnlistenFn> =>
+  listen<LiveView>("live-changed", (event) => handler(event.payload));

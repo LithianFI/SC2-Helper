@@ -13,6 +13,7 @@ sc2-parse = { path = "crates/sc2-parse" }
 sc2-analysis = { path = "crates/sc2-analysis" }
 sc2-store = { path = "crates/sc2-store" }
 sc2-library = { path = "crates/sc2-library" }
+sc2-live = { path = "crates/sc2-live" }
 s2protocol = "6.1.0"
 # Bundled so Windows users need no system SQLite.
 rusqlite = { version = "0.44.0", features = ["bundled"] }
@@ -21,3 +22,6 @@ notify = "9.0.0"
 tauri = "2.13.1"
 tauri-build = "2.8.1"
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# Plain HTTP to the local SC2 client only, so no TLS.
+ureq = { version = "3.6.0", default-features = false }

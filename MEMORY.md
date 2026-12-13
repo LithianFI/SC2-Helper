@@ -19,7 +19,7 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
 - Planned: live mode (poll Client API, TOML build orders, `tts` crate), axum server later.
-- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (6a live detection ✅, 6b TOML builds in `<data dir>/builds/<matchup>/`, 6c TTS, 6d second window) (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
@@ -58,8 +58,13 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Game page: `game_detail` command re-parses via `Store::game_file` (id → path + owner) and
   `sc2_library::parse_replay`; payload built in `app/src-tauri/src/detail.rs`. Charts: uPlot (`TimeChart.svelte`).
 
-## Client API
+## Client API / live (`sc2-live`, ureq without TLS)
 - `http://localhost:6119/game` works under Proton-GE; it must be polled. Race is "Prot"/"Terr"/"Zerg"/"random".
+- `/game` keeps the previous game's players while in menus; `/ui` `activeScreens` is empty in game,
+  contains `ScreenLoading/ScreenLoading` while loading. Menus: `players` is `[]`.
+- Only names and race are given, no toon or supply: "me" = name matching `Store::player_names(owner)`,
+  else the only human (vs AI). Build cues can only be timed by clock. 1v1 builds only (user decision).
+- App: `live.rs` polls every 1 s on its own thread, emits `live-changed` (LiveView) on change; Live tab.
 
 ## Known debt / open items
 - No folder picker / persisted extra folders yet (auto-discovery only).

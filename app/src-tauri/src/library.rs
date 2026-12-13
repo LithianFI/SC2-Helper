@@ -43,7 +43,7 @@ pub struct Library {
 
 pub fn start(app: &AppHandle, data_dir: &Path) -> Result<Library, Box<dyn std::error::Error>> {
     std::fs::create_dir_all(data_dir)?;
-    let database = data_dir.join(DATABASE_FILE);
+    let database = database_path(data_dir);
     let store = Store::open(&database)?;
     let folders: Vec<ReplayFolder> = default_starcraft_dirs()
         .iter()
@@ -67,6 +67,10 @@ pub fn start(app: &AppHandle, data_dir: &Path) -> Result<Library, Box<dyn std::e
         status,
         folders,
     })
+}
+
+pub fn database_path(data_dir: &Path) -> PathBuf {
+    data_dir.join(DATABASE_FILE)
 }
 
 fn folder_info(folder: &ReplayFolder) -> FolderInfo {

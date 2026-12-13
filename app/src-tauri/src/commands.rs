@@ -2,6 +2,7 @@
 
 use crate::detail::GameDetail;
 use crate::library::{Library, LibraryStatus};
+use crate::live::{LiveView, SharedLiveView};
 use sc2_store::{GameKind, GameSummary};
 use serde::Serialize;
 use tauri::State;
@@ -92,4 +93,11 @@ pub fn game_detail(library: State<'_, Library>, id: i64) -> Result<GameDetail, S
     let replay = sc2_library::parse_replay(&file.path).map_err(|error| error.to_string())?;
     crate::detail::game_detail(&replay, file.owner)
         .ok_or_else(|| format!("{}: the replay has no players", file.path.display()))
+}
+
+#[tauri::command]
+pub fn live_state(live: State<'_, SharedLiveView>) -> Result<LiveView, String> {
+    live.lock()
+        .map(|view| view.clone())
+        .map_err(|error| error.to_string())
 }
