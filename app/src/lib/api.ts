@@ -177,3 +177,13 @@ export interface StepCheck {
 
 export const compareBuild = (gameId: number, buildId: string) =>
   invoke<StepCheck[]>("compare_build", { gameId, buildId });
+
+export interface GameFilters {
+  /** 2v2 and larger. */
+  includeTeamGames: boolean;
+  /** 1v1 matchups to leave out, e.g. "PvT". */
+  hiddenMatchups: string[];
+}
+
+export const gameFilters = () => invoke<GameFilters>("game_filters");
+export const setGameFilters = (filters: GameFilters) => invoke<void>("set_game_filters", { filters });

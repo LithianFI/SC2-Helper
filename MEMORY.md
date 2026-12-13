@@ -55,6 +55,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Bump `sc2_analysis::ANALYSIS_VERSION` when a metric changes → stored games get re-imported.
 - Game kinds: played / observed (owner not a player) / no_opponent (all players on owner's team) /
   vs_ai (an opponent is the AI; schema v4 reclassified old rows). Only `played` counts in Trends.
+- Settings tab: game filters (team games off by default; hidden 1v1 matchups stored, so new ones show).
+  Store keys `filter.include_team_games`, `filter.hidden_matchups`. Filtering is frontend-only (`filters.ts`).
 - Games under 60 s (`sc2_store::MIN_GAME_DURATION`) are stored but left out of `Store::games` (user decision).
 - Game page: `game_detail` command re-parses via `Store::game_file` (id → path + owner) and
   `sc2_library::parse_replay`; payload built in `app/src-tauri/src/detail.rs`. Charts: uPlot (`TimeChart.svelte`).

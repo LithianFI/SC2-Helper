@@ -1,6 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { libraryStatus, listGames, onLibraryChanged, type GameRow, type LibraryStatus } from "./lib/api";
+  import {
+    gameFilters,
+    libraryStatus,
+    listGames,
+    onLibraryChanged,
+    setGameFilters,
+    type GameFilters,
+    type GameRow,
+    type LibraryStatus,
+  } from "./lib/api";
+  import { isIncluded } from "./lib/filters";
+  import SettingsPage from "./lib/SettingsPage.svelte";
   import StatusBar from "./lib/StatusBar.svelte";
   import GameTable from "./lib/GameTable.svelte";
   import GamePage from "./lib/GamePage.svelte";
@@ -15,15 +26,18 @@
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
   let selectedGameId = $state<number | null>(null);
-  let tab = $state<"games" | "trends" | "live">("games");
+  let tab = $state<"games" | "trends" | "live" | "settings">("games");
+  let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [] });
 
+  // What the settings include; the Settings page itself sees every game.
+  const includedGames = $derived(games.filter((game) => isIncluded(game, filters)));
   const matchups = $derived(
-    [...new Set(games.filter((game) => game.kind === "played").map((game) => game.matchup ?? ""))]
+    [...new Set(includedGames.filter((game) => game.kind === "played").map((game) => game.matchup ?? ""))]
       .filter(Boolean)
       .sort(),
   );
   const visibleGames = $derived(
-    games.filter(
+    includedGames.filter(
       (game) =>
         (showOtherGames || game.kind === "played") &&
         (matchup === ALL_MATCHUPS || game.matchup === matchup),
@@ -39,7 +53,13 @@
     }
   }
 
+  function changeFilters(next: GameFilters) {
+    filters = next;
+    setGameFilters(next).catch((error) => (loadError = String(error)));
+  }
+
   onMount(() => {
+    gameFilters().then((saved) => (filters = saved), (error) => (loadError = String(error)));
     const unlisten = onLibraryChanged((next) => {
       status = next;
       refresh();
@@ -56,12 +76,15 @@
   <button class:active={tab === "games"} onclick={() => (tab = "games")}>Games</button>
   <button class:active={tab === "trends"} onclick={() => (tab = "trends")}>Trends</button>
   <button class:active={tab === "live"} onclick={() => (tab = "live")}>Live</button>
+  <button class:active={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
 </StatusBar>
 
 {#if tab === "live"}
   <LivePanel />
 {:else if tab === "trends"}
-  <TrendsPage {games} />
+  <TrendsPage games={includedGames} />
+{:else if tab === "settings"}
+  <SettingsPage {games} {filters} onChange={changeFilters} />
 {:else if selectedGameId !== null}
   {#key selectedGameId}
     <GamePage gameId={selectedGameId} onBack={() => (selectedGameId = null)} />

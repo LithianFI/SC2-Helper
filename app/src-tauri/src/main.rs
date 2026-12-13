@@ -7,6 +7,7 @@ mod cues;
 mod detail;
 mod library;
 mod live;
+mod settings;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -45,7 +46,9 @@ fn main() {
             builds::select_build,
             builds::compare_build,
             cues::cue_settings,
-            cues::set_cue_settings
+            cues::set_cue_settings,
+            settings::game_filters,
+            settings::set_game_filters
         ])
         .run(tauri::generate_context!())
         .expect("failed to start SC2 Helper");
