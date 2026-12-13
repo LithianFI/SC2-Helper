@@ -84,15 +84,17 @@ impl LiveGame {
     /// E.g. "PvZ" from the user's side; `None` unless it is a 1v1 with the user in it.
     pub fn matchup(&self) -> Option<String> {
         let me = &self.players[self.me?];
-        let [first, second] = self.players.as_slice() else {
-            return None;
-        };
-        let opponent = if std::ptr::eq(first, me) {
-            second
-        } else {
-            first
-        };
+        let opponent = self.opponent()?;
         Some(format!("{}v{}", me.race.letter(), opponent.race.letter()))
+    }
+
+    /// The other player of a 1v1 with the user in it.
+    pub fn opponent(&self) -> Option<&LivePlayer> {
+        let me = self.me?;
+        if self.players.len() != 2 {
+            return None;
+        }
+        self.players.get(1 - me)
     }
 }
 

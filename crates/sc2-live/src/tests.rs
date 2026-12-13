@@ -47,6 +47,10 @@ fn playing_game_has_matchup_from_my_side() {
     assert_eq!(game.phase, GamePhase::Playing);
     assert_eq!(game.me, Some(1));
     assert_eq!(game.matchup().as_deref(), Some("PvZ"));
+    assert_eq!(
+        game.opponent().map(|player| player.name.as_str()),
+        Some("Temper")
+    );
 }
 
 #[test]
@@ -103,6 +107,7 @@ fn unknown_me_has_no_matchup() {
     let game = game_of(interpret(&ui(&[]), &one_v_one(UNDECIDED), &[]));
     assert_eq!(game.me, None);
     assert_eq!(game.matchup(), None);
+    assert_eq!(game.opponent(), None);
 }
 
 #[test]

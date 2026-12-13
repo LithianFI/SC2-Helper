@@ -160,6 +160,8 @@ export type LiveView =
       /** Index into `players` of the user, when recognised. */
       me: number | null;
       matchup: string | null;
+      /** The 1v1 opponent's matches in the opponent database; several players can share a name. */
+      knownOpponents: OpponentRow[];
     }
   | { state: "error"; message: string };
 

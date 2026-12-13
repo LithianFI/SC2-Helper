@@ -2,6 +2,7 @@
 //! `live-changed` event whenever what it sees changes.
 
 use crate::cues::{Announcer, CueControl};
+use crate::opponents::{OpponentRow, opponent_row};
 use sc2_live::{ClientApi, GamePhase, LiveGame, LiveState};
 use sc2_model::ToonHandle;
 use sc2_store::Store;
@@ -32,6 +33,9 @@ pub enum LiveView {
         players: Vec<LivePlayerView>,
         me: Option<usize>,
         matchup: Option<String>,
+        /// Who the 1v1 opponent's name matched in the opponent database, looked up when the
+        /// game appeared. Several players can share a name; empty if never played.
+        known_opponents: Vec<OpponentRow>,
     },
     Error {
         message: String,
@@ -86,6 +90,7 @@ impl Poller {
         let mut announcer =
             Announcer::new(Arc::clone(&self.setup.cues), self.setup.builds_dir.clone());
         let mut my_names = Vec::new();
+        let mut known_opponents = Vec::new();
         let mut was_in_game = false;
         loop {
             // Names only matter when a game appears; reloading then picks up newly imported games.
@@ -94,12 +99,16 @@ impl Poller {
             if is_in_game && !was_in_game {
                 my_names = self.load_my_names(store.as_ref());
                 state = api.poll(&my_names);
+                known_opponents = match &state {
+                    Ok(LiveState::Game(game)) => self.look_up_opponent(store.as_ref(), game),
+                    _ => Vec::new(),
+                };
             }
             if let Ok(LiveState::Game(game)) = &state {
                 announcer.on_game(game, store.as_ref());
             }
             let view = match state {
-                Ok(state) => to_view(state),
+                Ok(state) => to_view(state, &known_opponents),
                 Err(error) => LiveView::Error {
                     message: error.to_string(),
                 },
@@ -129,6 +138,21 @@ impl Poller {
         }
     }
 
+    /// The 1v1 opponent's entries in the opponent database, by name, in the owners' regions.
+    fn look_up_opponent(&self, store: Option<&Store>, game: &LiveGame) -> Vec<OpponentRow> {
+        let (Some(store), Some(opponent)) = (store, game.opponent()) else {
+            return Vec::new();
+        };
+        let regions: Vec<u8> = self.setup.owners.iter().map(|owner| owner.region).collect();
+        match store.opponents_named(&opponent.name, &regions) {
+            Ok(found) => found.into_iter().map(opponent_row).collect(),
+            Err(error) => {
+                eprintln!("could not look up the opponent: {error}");
+                Vec::new()
+            }
+        }
+    }
+
     fn publish(&self, view: LiveView) {
         {
             let mut shared = self
@@ -146,15 +170,15 @@ impl Poller {
     }
 }
 
-fn to_view(state: LiveState) -> LiveView {
+fn to_view(state: LiveState, known_opponents: &[OpponentRow]) -> LiveView {
     match state {
         LiveState::Offline => LiveView::Offline,
         LiveState::Menus => LiveView::Menus,
-        LiveState::Game(game) => game_view(game),
+        LiveState::Game(game) => game_view(game, known_opponents),
     }
 }
 
-fn game_view(game: LiveGame) -> LiveView {
+fn game_view(game: LiveGame, known_opponents: &[OpponentRow]) -> LiveView {
     LiveView::Game {
         phase: match game.phase {
             GamePhase::Loading => "loading",
@@ -164,6 +188,7 @@ fn game_view(game: LiveGame) -> LiveView {
         is_replay: game.is_replay,
         display_time: game.display_time,
         matchup: game.matchup(),
+        known_opponents: known_opponents.to_vec(),
         me: game.me,
         players: game
             .players

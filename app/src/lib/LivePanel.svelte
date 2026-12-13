@@ -1,13 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { liveState, onLiveChanged, type LiveView } from "./api";
-  import { gameTime } from "./format";
+  import { endedAt, gameTime } from "./format";
   import BuildGuide from "./BuildGuide.svelte";
 
   let view = $state<LiveView | null>(null);
 
   const game = $derived(view?.state === "game" ? view : null);
   const clock = $derived(game && game.phase !== "loading" ? game.displayTime : null);
+  /** The other player of a 1v1 the user is in. */
+  const opponentName = $derived(
+    game && game.me !== null && game.players.length === 2 ? game.players[1 - game.me].name : null,
+  );
 
   const PHASE_LABELS = { loading: "Loading", playing: "In game", ended: "Game over" } as const;
 
@@ -52,6 +56,34 @@
     {#if view.me === null}
       <p class="muted">Could not tell which player you are; your name isn't in your imported replays yet.</p>
     {/if}
+    {#if opponentName !== null}
+      {#if view.knownOpponents.length === 0}
+        <p class="muted">First game against {opponentName}.</p>
+      {:else}
+        {#if view.knownOpponents.length > 1}
+          <p class="warn">{view.knownOpponents.length} players named {opponentName} played before:</p>
+        {/if}
+        {#each view.knownOpponents as known (known.toon)}
+          <section class="panel known">
+            <div>
+              <strong>{known.name}</strong>
+              <span class="muted">
+                {known.games} {known.games === 1 ? "game" : "games"}, {known.wins}–{known.losses} · {known.races.join(", ")}
+                · last {endedAt(known.lastPlayedUnix)}
+              </span>
+            </div>
+            {#if known.labels.length > 0}<div class="labels">{known.labels.join(", ")}</div>{/if}
+            {#if known.commonTags.length > 0}
+              <div>
+                <span class="muted">Usual openings:</span>
+                {known.commonTags.map((tag) => `${tag.name} ${tag.games}×`).join(", ")}
+              </div>
+            {/if}
+            {#if known.note}<p class="note">{known.note}</p>{/if}
+          </section>
+        {/each}
+      {/if}
+    {/if}
   {/if}
 
   <BuildGuide liveMatchup={game?.matchup ?? null} {clock} />
@@ -86,6 +118,21 @@
   }
   .me {
     color: var(--accent);
+  }
+  .known {
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .labels,
+  .warn {
+    color: var(--warn);
+  }
+  .note {
+    margin: 0;
+    white-space: pre-wrap;
   }
   .muted {
     color: var(--muted);
