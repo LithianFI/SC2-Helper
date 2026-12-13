@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { GameRow } from "./api";
   import { endedAt, gameTime, percent, seconds } from "./format";
+  import TagChips from "./TagChips.svelte";
 
   let { games, onSelect }: { games: GameRow[]; onSelect: (id: number) => void } = $props();
 
@@ -21,6 +22,7 @@
       <th>Map</th>
       <th>Matchup</th>
       <th>Result</th>
+      <th title="Hover a tag for the evidence">Opponent opening</th>
       <th class="num">Length</th>
       <th class="num" title="Time at supply cap (below 200)">Supply blocked</th>
       <th class="num" title="Chrono Boosts used out of those available">Chrono used</th>
@@ -44,6 +46,7 @@
           {:else}{game.matchup ?? "–"}{/if}
         </td>
         <td class={game.result?.toLowerCase()}>{game.result ?? "–"}</td>
+        <td class="tags"><TagChips tags={game.tags.filter((tag) => !tag.isOwn)} /></td>
         <td class="num">{gameTime(game.durationSeconds)}</td>
         <td class="num" class:warn={(game.supplyBlockedSeconds ?? 0) > SUPPLY_BLOCKED_WARN_SECONDS}>
           {seconds(game.supplyBlockedSeconds)}
@@ -56,7 +59,7 @@
         </td>
       </tr>
     {:else}
-      <tr><td colspan="8" class="empty">No games yet</td></tr>
+      <tr><td colspan="9" class="empty">No games yet</td></tr>
     {/each}
   </tbody>
 </table>
@@ -93,6 +96,12 @@
     box-shadow: inset 2px 0 0 var(--accent);
     cursor: pointer;
     outline: none;
+  }
+  /* Long tag lists cut off; each tag's full evidence is in its tooltip. */
+  .tags {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .num {
     text-align: right;

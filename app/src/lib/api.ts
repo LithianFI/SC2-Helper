@@ -27,6 +27,17 @@ export interface GameRow {
   cyberneticsCoreSeconds: number | null;
   /** Workers and income at fixed minutes the game lasted to. */
   checkpoints: { minute: number; workers: number; income: number }[];
+  /** Opening tags of this row's player and their opponents, by time. */
+  tags: OpeningTag[];
+}
+
+export interface OpeningTag {
+  name: string;
+  seconds: number;
+  /** Readable evidence, e.g. "Gateway at 0:50, 105 cells from their main…". */
+  detail: string;
+  /** The shown player's own tag, rather than an opponent's. */
+  isOwn: boolean;
 }
 
 export interface FolderInfo {
@@ -124,6 +135,7 @@ export interface GameDetail {
   averageUnspent: number | null;
   secondBaseSeconds: number | null;
   thirdBaseSeconds: number | null;
+  tags: OpeningTag[];
 }
 
 export const gameDetail = (id: number) => invoke<GameDetail>("game_detail", { id });

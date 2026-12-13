@@ -135,6 +135,7 @@ mod tests {
             tag: UnitTag(completed),
             owner: 1,
             unit_type: unit_type.into(),
+            position: Default::default(),
             created_at: GameLoop(0),
             completed_at: Some(GameLoop(completed)),
             died_at: died.map(GameLoop),

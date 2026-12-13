@@ -2,7 +2,7 @@
 
 use s2protocol::game_events::{GameEvent, GameSCmdData, ReplayGameEvent};
 use s2protocol::tracker_events::{PlayerStats, ReplayTrackerEvent, TrackerEvent};
-use sc2_model::{Command, GameLoop, Player, StatsSnapshot, UnitLife, UnitTag};
+use sc2_model::{Command, GameLoop, MapPoint, Player, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 pub fn stats(tracker: &[TrackerEvent]) -> Vec<StatsSnapshot> {
@@ -68,10 +68,11 @@ pub fn units(tracker: &[TrackerEvent]) -> Vec<UnitLife> {
 }
 
 fn new_unit(at: GameLoop, event: &ReplayTrackerEvent) -> Option<UnitLife> {
-    let life = |tag, owner, unit_type: &str, completed_at, creator| UnitLife {
+    let life = |tag, owner, unit_type: &str, (x, y), completed_at, creator| UnitLife {
         tag,
         owner,
         unit_type: unit_type.to_owned(),
+        position: MapPoint { x, y },
         created_at: at,
         completed_at,
         died_at: None,
@@ -84,6 +85,7 @@ fn new_unit(at: GameLoop, event: &ReplayTrackerEvent) -> Option<UnitLife> {
             UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
             unit.control_player_id,
             &unit.unit_type_name,
+            (unit.x, unit.y),
             None,
             None,
         )),
@@ -96,6 +98,7 @@ fn new_unit(at: GameLoop, event: &ReplayTrackerEvent) -> Option<UnitLife> {
                 UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
                 unit.control_player_id,
                 &unit.unit_type_name,
+                (unit.x, unit.y),
                 Some(at),
                 creator,
             ))

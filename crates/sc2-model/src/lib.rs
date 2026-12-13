@@ -9,4 +9,4 @@ mod timeline;
 pub use player::{GameResult, Player, Race, ToonHandle, ToonHandleParseError};
 pub use replay::{BuildStep, BuildStepKind, PlayerBuild, Replay};
 pub use time::{GAME_LOOPS_PER_SECOND, GameLoop};
-pub use timeline::{Command, StatsSnapshot, UnitLife, UnitTag};
+pub use timeline::{Command, MapPoint, StatsSnapshot, UnitLife, UnitTag};

@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
 /// Bump when the schema changes, and add the step to `migrate`.
-const SCHEMA_VERSION: i32 = 5;
+const SCHEMA_VERSION: i32 = 6;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE games (
@@ -118,6 +118,20 @@ ALTER TABLE games ADD COLUMN source TEXT NOT NULL DEFAULT 'own';
 CREATE INDEX games_by_source ON games (source, ended_at_unix);
 ";
 
+/// Opening tags found by analysis, one per tag name and player. Filled by re-importing,
+/// which the analysis version bump that came with this triggers.
+const SCHEMA_V6: &str = "
+CREATE TABLE player_tags (
+    game_id   INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    tag       TEXT NOT NULL,
+    at_loop   INTEGER NOT NULL,
+    detail    TEXT NOT NULL,
+    PRIMARY KEY (game_id, player_id, tag),
+    FOREIGN KEY (game_id, player_id) REFERENCES players (game_id, player_id) ON DELETE CASCADE
+);
+";
+
 pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "foreign_keys", true)?;
     let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -135,6 +149,9 @@ pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     }
     if version < 5 {
         connection.execute_batch(SCHEMA_V5)?;
+    }
+    if version < 6 {
+        connection.execute_batch(SCHEMA_V6)?;
     }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)
 }

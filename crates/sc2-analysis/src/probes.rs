@@ -150,6 +150,7 @@ mod tests {
             tag: UnitTag(tag),
             owner: 1,
             unit_type: unit_type.into(),
+            position: Default::default(),
             created_at: GameLoop(created),
             completed_at: Some(GameLoop(created)),
             died_at: None,

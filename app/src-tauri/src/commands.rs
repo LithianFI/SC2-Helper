@@ -4,7 +4,7 @@ use crate::detail::GameDetail;
 use crate::library::{Library, LibraryStatus};
 use crate::live::{LiveView, SharedLiveView};
 use sc2_model::{GameLoop, Replay, ToonHandle};
-use sc2_store::{GameKind, GameSource, GameSummary};
+use sc2_store::{GameKind, GameSource, GameSummary, SummaryTag};
 use serde::Serialize;
 use tauri::State;
 
@@ -33,6 +33,27 @@ pub struct GameRow {
     pub cybernetics_core_seconds: Option<f64>,
     /// Workers and income at fixed game times (only those the game lasted to).
     pub checkpoints: Vec<CheckpointRow>,
+    /// Opening tags of the row's player and their opponents, by time.
+    pub tags: Vec<TagRow>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagRow {
+    pub name: String,
+    pub seconds: f64,
+    pub detail: String,
+    /// The row's (or page's) own player's tag, rather than an opponent's.
+    pub is_own: bool,
+}
+
+pub fn tag_row(tag: &sc2_analysis::OpeningTag, is_own: bool) -> TagRow {
+    TagRow {
+        name: tag.name.clone(),
+        seconds: tag.at.as_seconds(),
+        detail: tag.detail.clone(),
+        is_own,
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -81,6 +102,11 @@ pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
         checkpoints: metrics.map_or_else(Vec::new, |metrics| {
             metrics.checkpoints.iter().map(checkpoint_row).collect()
         }),
+        tags: game
+            .tags
+            .iter()
+            .map(|SummaryTag { is_own, tag }| tag_row(tag, *is_own))
+            .collect(),
     }
 }
 

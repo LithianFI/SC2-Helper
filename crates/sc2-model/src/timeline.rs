@@ -16,6 +16,21 @@ impl UnitTag {
     }
 }
 
+/// A map position in whole cells, as tracker events record it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MapPoint {
+    pub x: u8,
+    pub y: u8,
+}
+
+impl MapPoint {
+    pub fn distance_to(self, other: MapPoint) -> f64 {
+        let dx = f64::from(self.x) - f64::from(other.x);
+        let dy = f64::from(self.y) - f64::from(other.y);
+        dx.hypot(dy)
+    }
+}
+
 /// A player's economy and army totals. The game records one every 160 loops (~7 s)
 /// per player, starting at loop 1, plus extra ones at the end of the game (possibly duplicated).
 #[derive(Debug, Clone, PartialEq)]
@@ -47,6 +62,8 @@ pub struct UnitLife {
     pub owner: u8,
     /// The type it was created as. Later morphs are in `type_changes`.
     pub unit_type: String,
+    /// Where it was created. Units move, so this is only meaningful for structures.
+    pub position: MapPoint,
     /// When construction or warp-in began, or when it appeared if it was trained.
     pub created_at: GameLoop,
     /// When it became usable; `None` if it died unfinished or the game ended first.

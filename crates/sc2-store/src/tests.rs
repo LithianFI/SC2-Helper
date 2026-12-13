@@ -1,5 +1,5 @@
 use super::*;
-use sc2_analysis::{Checkpoint, Economy, KeyTimings, Period};
+use sc2_analysis::{Checkpoint, Economy, KeyTimings, OpeningTag, Period};
 use sc2_model::{Player, ToonHandle};
 
 const OWNER: ToonHandle = ToonHandle {
@@ -65,11 +65,33 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
         },
         chrono: None,
         probe_production: None,
+        opening: vec![opening_tag(player_id)],
     }
 }
 
-/// Takes a database back to before schema version 5, to test upgrades.
-const UNDO_VERSION_5: &str = "DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
+/// Player 1 (the opponent in own games) opens earlier than player 2.
+fn opening_tag(player_id: u8) -> OpeningTag {
+    let (name, at) = if player_id == 1 {
+        ("Early pool", 400)
+    } else {
+        ("Stargate", 3000)
+    };
+    OpeningTag {
+        name: name.into(),
+        at: GameLoop(at),
+        detail: format!("p{player_id}"),
+    }
+}
+
+fn tag_view(tags: &[SummaryTag]) -> Vec<(bool, &str)> {
+    tags.iter()
+        .map(|tag| (tag.is_own, tag.tag.name.as_str()))
+        .collect()
+}
+
+/// Takes a database back to before schema version 5 (and so before 6), to test upgrades.
+const UNDO_VERSION_5: &str =
+    "DROP TABLE player_tags; DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
 
 fn stamp(path: &str, size: u64) -> FileStamp {
     FileStamp {
@@ -348,5 +370,31 @@ fn upgrade_to_version_4_marks_games_against_the_ai() {
     assert_eq!(
         kinds,
         vec![(200, GameKind::Played), (100, GameKind::VersusAi)]
+    );
+}
+
+#[test]
+fn tags_are_listed_from_the_summary_players_view() {
+    let mut store = Store::open_in_memory().unwrap();
+    save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
+    let games = store.games(OWNER).unwrap();
+    assert_eq!(
+        tag_view(&games[0].tags),
+        [(false, "Early pool"), (true, "Stargate")]
+    );
+    assert_eq!(games[0].tags[1].tag.at, GameLoop(3000));
+    assert_eq!(games[0].tags[1].tag.detail, "p2");
+
+    save_reference(&mut store, "pro.SC2Replay", &replay(200));
+    let rows = store.reference_player_games().unwrap();
+    assert_eq!(
+        tag_view(&rows[0].tags),
+        [(true, "Early pool"), (false, "Stargate")],
+        "player 1's view"
+    );
+    assert_eq!(
+        tag_view(&rows[1].tags),
+        [(false, "Early pool"), (true, "Stargate")],
+        "player 2's view"
     );
 }

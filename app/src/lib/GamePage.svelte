@@ -3,6 +3,7 @@
   import { gameDetail, type GameDetail, type GameRow, type TimeRange } from "./api";
   import ProComparison from "./ProComparison.svelte";
   import SaveBuildPanel from "./SaveBuildPanel.svelte";
+  import TagChips from "./TagChips.svelte";
   import { endedAt, gameTime, unitName } from "./format";
   import TimeChart from "./TimeChart.svelte";
   import Timeline from "./Timeline.svelte";
@@ -56,6 +57,14 @@
         {detail.playerName} vs {detail.opponents.join(", ") || "nobody"}
         {#if !detail.isOwner}<span class="tag">observed: showing {detail.playerName}</span>{/if}
       </p>
+      {#if detail.tags.length > 0}
+        <p class="openings">
+          {#each [{ label: detail.playerName, isOwn: true }, { label: "Opponent", isOwn: false }] as side (side.isOwn)}
+            {@const tags = detail.tags.filter((tag) => tag.isOwn === side.isOwn)}
+            {#if tags.length > 0}<span><span class="muted">{side.label}:</span> <TagChips {tags} showTimes /></span>{/if}
+          {/each}
+        </p>
+      {/if}
       <p class="facts">
         <span>Supply blocked {totalSeconds(detail.supplyBlocks)}s ({detail.supplyBlocks.length}×)</span>
         {#if detail.race === "Protoss"}<span title="Summed over Nexuses, while below 70 workers">Nexus idle {totalSeconds(detail.probeGaps)}s</span>{/if}
@@ -161,6 +170,11 @@
   }
   header p {
     margin: 0 0 6px;
+  }
+  .openings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
   }
   .facts {
     display: flex;

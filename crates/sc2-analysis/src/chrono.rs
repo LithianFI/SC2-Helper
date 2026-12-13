@@ -172,6 +172,7 @@ mod tests {
             tag: UnitTag(tag),
             owner: 1,
             unit_type: NEXUS.into(),
+            position: Default::default(),
             created_at: GameLoop(0),
             completed_at: Some(GameLoop(completed)),
             died_at: None,

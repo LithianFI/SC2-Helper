@@ -1,6 +1,7 @@
 //! The single-game page's data, built from a re-read replay and its analysis.
 
-use sc2_analysis::{AnalysisSettings, Period, PlayerAnalysis, analyse_player};
+use crate::commands::{TagRow, tag_row};
+use sc2_analysis::{AnalysisSettings, Period, PlayerAnalysis, analyse_player, opening_tags};
 use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
 use serde::Serialize;
 
@@ -30,6 +31,8 @@ pub struct GameDetail {
     pub average_unspent: Option<f64>,
     pub second_base_seconds: Option<f64>,
     pub third_base_seconds: Option<f64>,
+    /// Opening tags of the shown player and their opponents, by time.
+    pub tags: Vec<TagRow>,
 }
 
 #[derive(Debug, Serialize)]
@@ -122,7 +125,29 @@ pub fn game_detail(replay: &Replay, owner: Option<ToonHandle>) -> Option<GameDet
         third_base_seconds: timings
             .and_then(|timings| timings.third_base)
             .map(GameLoop::as_seconds),
+        tags: tags_seen_by(replay, player, analysis.as_ref()),
     })
+}
+
+/// The player's own tags (already in their analysis) and their opponents', by time.
+fn tags_seen_by(
+    replay: &Replay,
+    player: &Player,
+    analysis: Option<&PlayerAnalysis>,
+) -> Vec<TagRow> {
+    let own = analysis
+        .into_iter()
+        .flat_map(|analysis| &analysis.opening)
+        .map(|tag| tag_row(tag, true));
+    let opponents = replay
+        .players
+        .iter()
+        .filter(|other| other.team != player.team)
+        .flat_map(|other| opening_tags(replay, other.player_id))
+        .map(|tag| tag_row(&tag, false));
+    let mut tags: Vec<TagRow> = own.chain(opponents).collect();
+    tags.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
+    tags
 }
 
 pub fn opponent_names(replay: &Replay, player: &Player) -> Vec<String> {

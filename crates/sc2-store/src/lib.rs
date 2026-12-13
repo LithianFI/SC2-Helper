@@ -4,7 +4,7 @@
 mod schema;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use sc2_analysis::{Checkpoint, Economy, KeyTimings, PlayerAnalysis};
+use sc2_analysis::{Checkpoint, Economy, KeyTimings, OpeningTag, PlayerAnalysis};
 use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -123,6 +123,15 @@ pub struct GameSummary {
     pub owner_result: Option<GameResult>,
     pub matchup: Option<String>,
     pub owner_metrics: Option<PlayerMetrics>,
+    /// Opening tags of the player the summary is for and of their opponents, by time.
+    pub tags: Vec<SummaryTag>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SummaryTag {
+    /// The summary's own player's tag, rather than an opponent's.
+    pub is_own: bool,
+    pub tag: OpeningTag,
 }
 
 /// Where a stored game came from, for re-reading its timeline.
@@ -258,10 +267,12 @@ impl Store {
         )?;
         let mut games: Vec<GameSummary> = rows.collect::<StoreResult<_>>()?;
         let mut checkpoints = self.owner_checkpoints(owner)?;
+        let mut tags = self.owner_tags(owner)?;
         for game in &mut games {
             if let Some(metrics) = &mut game.owner_metrics {
                 metrics.checkpoints = checkpoints.remove(&game.id).unwrap_or_default();
             }
+            game.tags = tags.remove(&game.id).unwrap_or_default();
         }
         Ok(games)
     }
@@ -270,7 +281,7 @@ impl Store {
     /// pro games compare directly with the owner's. Newest first.
     pub fn reference_player_games(&self) -> StoreResult<Vec<GameSummary>> {
         let mut statement = self.connection.prepare(&format!(
-            "SELECT {GAME_SUMMARY_COLUMNS}, p.player_id
+            "SELECT {GAME_SUMMARY_COLUMNS}, p.player_id, p.team
              FROM games g
              JOIN players p ON p.game_id = g.id
              LEFT JOIN player_metrics m ON m.game_id = p.game_id AND m.player_id = p.player_id
@@ -279,19 +290,25 @@ impl Store {
         ))?;
         let rows = statement.query_map(params![REFERENCE_SOURCE, MIN_GAME_DURATION.0], |row| {
             let player_id: u8 = row.get(GAME_SUMMARY_COLUMN_COUNT)?;
+            let team: u8 = row.get(GAME_SUMMARY_COLUMN_COUNT + 1)?;
             let mut summary = game_summary_from_row(row)?;
             // Each player played the game they are shown in.
             summary.kind = GameKind::Played;
-            Ok((player_id, summary))
+            Ok((player_id, team, summary))
         })?;
         let mut checkpoints = self.reference_checkpoints()?;
+        let tags = self.reference_tags()?;
         rows.map(|row| {
-            let (player_id, mut summary) = row?;
+            let (player_id, team, mut summary) = row?;
             if let Some(metrics) = &mut summary.owner_metrics {
                 metrics.checkpoints = checkpoints
                     .remove(&(summary.id, player_id))
                     .unwrap_or_default();
             }
+            summary.tags = tags
+                .get(&summary.id)
+                .map(|game_tags| tags_seen_by(game_tags, player_id, team))
+                .unwrap_or_default();
             Ok(summary)
         })
         .collect()
@@ -321,6 +338,57 @@ impl Store {
             by_player.entry(key).or_default().push(checkpoint);
         }
         Ok(by_player)
+    }
+
+    /// Tags of the owner and their opponents in every game the owner played, by game id.
+    fn owner_tags(&self, owner: ToonHandle) -> StoreResult<HashMap<i64, Vec<SummaryTag>>> {
+        let mut statement = self.connection.prepare(
+            "SELECT t.game_id, t.tag, t.at_loop, t.detail, p.player_id = o.player_id
+             FROM player_tags t
+             JOIN players p ON p.game_id = t.game_id AND p.player_id = t.player_id
+             JOIN players o ON o.game_id = t.game_id AND o.toon = ?1
+             WHERE p.player_id = o.player_id OR p.team <> o.team
+             ORDER BY t.game_id, t.at_loop",
+        )?;
+        let rows = statement.query_map([owner.to_string()], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                SummaryTag {
+                    is_own: row.get(4)?,
+                    tag: tag_from_row(row, 1)?,
+                },
+            ))
+        })?;
+        let mut by_game: HashMap<i64, Vec<SummaryTag>> = HashMap::new();
+        for row in rows {
+            let (game_id, tag) = row?;
+            by_game.entry(game_id).or_default().push(tag);
+        }
+        Ok(by_game)
+    }
+
+    /// Every tag in reference games, with its player's id and team, by game id.
+    fn reference_tags(&self) -> StoreResult<HashMap<i64, Vec<PlayerTag>>> {
+        let mut statement = self.connection.prepare(
+            "SELECT t.game_id, t.player_id, p.team, t.tag, t.at_loop, t.detail
+             FROM player_tags t
+             JOIN players p ON p.game_id = t.game_id AND p.player_id = t.player_id
+             JOIN games g ON g.id = t.game_id
+             WHERE g.source = ?1
+             ORDER BY t.game_id, t.at_loop",
+        )?;
+        let rows = statement.query_map([REFERENCE_SOURCE], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                (row.get(1)?, row.get(2)?, tag_from_row(row, 3)?),
+            ))
+        })?;
+        let mut by_game: HashMap<i64, Vec<PlayerTag>> = HashMap::new();
+        for row in rows {
+            let (game_id, tag) = row?;
+            by_game.entry(game_id).or_default().push(tag);
+        }
+        Ok(by_game)
     }
 
     /// The owner's checkpoints in every game they played, by game id.
@@ -578,6 +646,13 @@ fn insert_analysis(
             timings.cybernetics_core.map(|at| at.0),
         ],
     )?;
+    for tag in &analysis.opening {
+        transaction.execute(
+            "INSERT INTO player_tags (game_id, player_id, tag, at_loop, detail)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![game_id, analysis.player_id, tag.name, tag.at.0, tag.detail],
+        )?;
+    }
     for checkpoint in &analysis.checkpoints {
         transaction.execute(
             "INSERT INTO player_checkpoints (game_id, player_id, at_loop, workers, income)
@@ -657,7 +732,32 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
         owner_result: result.as_deref().map(GameResult::from_replay_name),
         matchup: row.get(8)?,
         owner_metrics,
+        tags: Vec::new(),
     })
+}
+
+/// A tag with its player's id and team.
+type PlayerTag = (u8, u8, OpeningTag);
+
+/// Reads `tag, at_loop, detail` starting at `first_column`.
+fn tag_from_row(row: &rusqlite::Row<'_>, first_column: usize) -> rusqlite::Result<OpeningTag> {
+    Ok(OpeningTag {
+        name: row.get(first_column)?,
+        at: GameLoop(row.get(first_column + 1)?),
+        detail: row.get(first_column + 2)?,
+    })
+}
+
+/// A reference game's tags from one player's view: theirs and their opponents'.
+fn tags_seen_by(game_tags: &[PlayerTag], player_id: u8, team: u8) -> Vec<SummaryTag> {
+    game_tags
+        .iter()
+        .filter(|(tag_player, tag_team, _)| *tag_player == player_id || *tag_team != team)
+        .map(|(tag_player, _, tag)| SummaryTag {
+            is_own: *tag_player == player_id,
+            tag: tag.clone(),
+        })
+        .collect()
 }
 
 fn economy_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<Economy>> {

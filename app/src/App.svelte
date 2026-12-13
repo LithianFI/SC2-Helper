@@ -22,6 +22,10 @@
   import BuildsPage from "./lib/BuildsPage.svelte";
 
   const ALL_MATCHUPS = "all";
+  const ALL_OPENINGS = "all";
+
+  /** Filter value for a tag: whose tag it is plus its name, e.g. "opponent:Proxy". */
+  const openingKey = (isOwn: boolean, name: string) => `${isOwn ? "own" : "opponent"}:${name}`;
 
   let status = $state<LibraryStatus | null>(null);
   let games = $state<GameRow[]>([]);
@@ -30,6 +34,7 @@
   let loadError = $state<string | null>(null);
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
+  let opening = $state(ALL_OPENINGS);
   let selectedGameId = $state<number | null>(null);
   type Tab = "games" | "trends" | "pro" | "builds" | "live" | "settings";
   let tab = $state<Tab>("games");
@@ -43,11 +48,24 @@
       .filter(Boolean)
       .sort(),
   );
+  const openings = $derived(
+    (["opponent", "own"] as const).map((side) => ({
+      side,
+      names: [
+        ...new Set(
+          includedGames.flatMap((game) =>
+            game.tags.filter((tag) => tag.isOwn === (side === "own")).map((tag) => tag.name),
+          ),
+        ),
+      ].sort(),
+    })),
+  );
   const visibleGames = $derived(
     includedGames.filter(
       (game) =>
         (showOtherGames || game.kind === "played") &&
-        (matchup === ALL_MATCHUPS || game.matchup === matchup),
+        (matchup === ALL_MATCHUPS || game.matchup === matchup) &&
+        (opening === ALL_OPENINGS || game.tags.some((tag) => openingKey(tag.isOwn, tag.name) === opening)),
     ),
   );
 
@@ -122,6 +140,19 @@
           <option value={ALL_MATCHUPS}>All</option>
           {#each matchups as option (option)}
             <option value={option}>{option}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        Opening
+        <select bind:value={opening}>
+          <option value={ALL_OPENINGS}>All</option>
+          {#each openings as group (group.side)}
+            <optgroup label={group.side === "own" ? "Yours" : "Opponent's"}>
+              {#each group.names as name (name)}
+                <option value={openingKey(group.side === "own", name)}>{name}</option>
+              {/each}
+            </optgroup>
           {/each}
         </select>
       </label>

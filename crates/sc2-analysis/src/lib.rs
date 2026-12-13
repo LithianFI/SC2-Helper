@@ -5,6 +5,7 @@ mod build_check;
 mod build_draft;
 mod chrono;
 mod economy;
+mod openings;
 mod period;
 mod probes;
 mod supply;
@@ -17,6 +18,7 @@ pub use build_check::{
 pub use build_draft::{DraftStep, draft_build, readable_name};
 pub use chrono::ChronoUsage;
 pub use economy::Economy;
+pub use openings::{OpeningTag, opening_tags};
 pub use period::Period;
 pub use probes::ProbeProduction;
 pub use timings::KeyTimings;
@@ -26,7 +28,7 @@ use sc2_model::{Command, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 2;
+pub const ANALYSIS_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -60,6 +62,8 @@ pub struct PlayerAnalysis {
     pub chrono: Option<ChronoUsage>,
     /// Protoss only.
     pub probe_production: Option<ProbeProduction>,
+    /// How the player opened, earliest first.
+    pub opening: Vec<OpeningTag>,
 }
 
 /// Returns `None` if `player_id` is not a player in the replay.
@@ -98,6 +102,7 @@ pub fn analyse_player(
             .unwrap_or_default(),
         chrono,
         probe_production,
+        opening: opening_tags(replay, player_id),
     })
 }
 

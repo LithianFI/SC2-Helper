@@ -16,13 +16,23 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - App worker thread (own Store connection) imports + watches, takes `WorkerEvent`s (new replay, reference
   folders changed) on one channel, emits `library-changed` (LibraryStatus).
   DB `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
-- Version pins: Tauri 2.x and plugins 2.x (3.0 is alpha). TypeScript 6 (svelte-check lacks TS 7).
+- Pins: Tauri + plugins 2.x (3.0 is alpha), TypeScript 6 (svelte-check lacks TS 7).
 - Svelte 5 trims whitespace at tag edges: write separators as `{" vs "}`.
 - Window min 1024×640 (all tabs + status fit); header title/tabs never shrink, status items ellipsize.
   Overflow check: headless Chromium + scratch Vite config mocking Tauri; `optimizeDeps.exclude: ["svelte"]`.
-- Done: parse, analysis, store/watch, replay list, game page, live mode (no second window: user decision),
-  planned vs actual, economy + Trends, settings, pro library (import, benchmarks, save as build),
-  Builds tab. Next step not yet chosen.
+- Done: parse, analysis, store/watch, list, game page, live (no second window: user decision), planned vs
+  actual, economy + Trends, settings, pro library, Builds tab, opening tags. Roadmap (agreed 2026-12-13):
+  opponent DB (notes, manual tags, live name lookup) → last N days/games filter → win-rate breakdowns +
+  rating trend (`scaled_rating` in init data, unverified) → army/trades.
+
+## Opening tags (`sc2_analysis::opening_tags`, `openings.rs`)
+- Both players tagged (user choice); `UnitLife.position` (map cells). Main = first town hall. Rules and
+  thresholds documented in the module, from 70 own + 59 pro 1v1s. Proxy = production ≥70 from own main
+  and nearer the enemy; rushes (cannon/bunker/spine/hatch) also ≤45 from the enemy main. Lone forward
+  Pylons are not proxies (common pro warp-in Pylons). "One base" only if the game lasted past 4:00.
+- Stored in `player_tags` (schema v6), rewritten on every re-import → manual tags (opponent-DB step)
+  need their own table keyed by game_key + toon. List shows opponent tags only (both columns overflow
+  at 1024); own tags in the Opening filter and on the game page (computed from the re-read replay).
 
 ## Pro replay library
 - Folders via `tauri-plugin-dialog`, setting `library.reference_folders` (newline-separated); recursive scan
@@ -32,14 +42,12 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Benchmarks: `list_reference_rows` = pro games as GameRows, one per player; `trends.ts` `benchmark()` =
   pros' median + middle half (25–75 %) per matchup, ≥5 games. Dashed line + band on Trends (user chose
   a band over length-matched lines), tiles, and "Compared with pros" on own game pages.
-- Save as build (game page): `sc2_analysis::draft_build` (estimated starts, same item within 5 s grouped
-  ×N, cut-off default 6:00) → `sc2_live::save_new_build` writes `builds/<matchup>/<slug>.toml`, never
-  overwriting. Protoss only until verified for other races (user decision). Matches the example build
-  from Old Sun Temple (6) within ~1 s.
+- Save as build: `sc2_analysis::draft_build` (estimated starts, repeats within 5 s grouped ×N, cut-off 6:00)
+  → `sc2_live::save_new_build` writes a new `builds/<matchup>/<slug>.toml`. Protoss only (user decision).
 - Builds tab: form editor (user choice over raw TOML; hand-written comments are lost on save). Save keeps
   the file name (Live selection stays); `sc2_live::overwrite_build`/`delete_build` refuse ids outside
   `<matchup>/<file>.toml`. Empty unit/count = from the text (`NewBuildStep::edited`, `buildEdit.ts`).
-  Leaving the tab drops unsaved edits without asking (only switching builds asks).
+  Leaving the tab asks via `leaveDraft`; closing the window does not ask yet.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
@@ -47,54 +55,46 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - `details.time_utc` is a Windows FILETIME of the replay *save* time (game end). `ext_datetime` is unset.
 - Player id = 1-based position in details `player_list`; game-event `user_id` comes from the `PlayerSetup`
   event with that player id. Do NOT match `working_set_slot_id` to `PlayerSetup.slot_id` (wrong when observed).
-- Names are SC2 markup: `&lt;Clan&gt;<sp/>Name`.
-- Game-event commands carry only a numeric ability id. Chrono Boost = 724 (98310, 98745); per-build table.
+- Names are SC2 markup: `&lt;Clan&gt;<sp/>Name`. Commands carry only a numeric ability id (Chrono = 724).
 - Tracker stats: a snapshot per player every 160 loops from loop 1, plus extra ones at game end. Supply
   already divided by 4096; supply cap is supply *provided* and can exceed 200.
 - Unit tag = (index << 18) | recycle. `UnitBorn.creator` links Probes to their Nexus. `UnitDied` also
   covers morph-consumed units and cancels (`killed_by` = None).
-- Warp-ins appear as `UnitInit` (Started); Gateway production as `UnitBorn` (Produced).
-- Own replay folders also hold observed games and games with no opponent; excluded from personal stats.
+- Warp-ins and structures appear as `UnitInit` (Started); trained units as `UnitBorn` (Produced).
 - "Me" = toon handle (`region-S2-realm-id`), the profile folder name above `Replays/`.
 
 ## Analysis models (`sc2-analysis`, verified on 98 Protoss games)
-- Supply block: from first snapshot with used >= cap (< 200) to the next exact cap raise or unblocked
-  snapshot. Starts can be up to ~7 s late.
+- Supply block: first snapshot with used >= cap (< 200) to the next cap raise or unblocked snapshot (~7 s late).
 - Chrono: each cast charged to the Nexus with most energy; Nexus starts with 50, 0.7875/s, max 200.
   0 unexplained casts out of 1375. Ability ids per build in `abilities.rs`.
 - Probe gaps: training reconstructed backwards from each birth (12 s, ×1.5 under Chrono, 20 s windows),
   per finished Nexus while workers < `worker_target` (70). Gaps < 0.5 s dropped.
 
 ## Store
-- `game_key` = end time + duration + sorted toons, so copies are stored once (teammates' copies may
-  differ by seconds; revisit for the server). `files` table skips unchanged files.
-- Bump `sc2_analysis::ANALYSIS_VERSION` when a metric changes → stored games get re-imported.
-- Kinds: played / observed / no_opponent / vs_ai (schema v4). Only `played` counts in Trends.
+- `game_key` = end time + duration + sorted toons (copies stored once; revisit for the server).
+- Bump `ANALYSIS_VERSION` when a metric changes → re-import. Kinds played/observed/no_opponent/vs_ai; only played in Trends.
 - Settings keys `filter.include_team_games`, `filter.hidden_matchups` (filtering is frontend-only,
   `filters.ts`). Games under 60 s (`MIN_GAME_DURATION`) are stored but not listed (user decision).
-- Game page re-parses via `Store::game_file` + `sc2_library::parse_replay`; payload in `detail.rs`. Charts: uPlot.
+- Game page re-parses (`Store::game_file`, `parse_replay`); payload in `detail.rs`. Charts: uPlot.
 
 ## Client API / live (`sc2-live`, ureq without TLS)
-- `http://localhost:6119/game` works under Proton-GE; polled. Race "Prot"/"Terr"/"Zerg"/"random".
-- `/game` keeps the last game's players in menus; `/ui` `activeScreens` empty in game, `ScreenLoading/…`
-  while loading; menus: `players` is `[]`.
+- `:6119/game` works under Proton-GE; polled. Race "Prot"/"Terr"/"Zerg"/"random". Keeps the last game's
+  players in menus; `/ui` `activeScreens` empty in game, `ScreenLoading/…` while loading.
 - No toon or supply: "me" = name in `Store::player_names(owner)`, else the only human. Clock-timed cues, 1v1 only.
 - Builds: `<data dir>/builds/<PvZ|PvT|PvP|PvR>/*.toml` (name, notes, [[steps]] time "m:ss", text, say,
   unit, count), re-read on every `list_builds`; example seeded only when `builds/` is missing. Picked
   build = setting `build.<matchup>`.
-- Cues: `CueTracker` (each step once, `lead` s early, default 5, skips >3 s stale); `cues.rs` speaks via
-  `tts`. Settings `cue.muted`, `cue.lead_seconds`. Linux needs the speech-dispatcher daemon.
+- Cues: `CueTracker` (each step once, `lead` s early, default 5, skips >3 s stale); `cues.rs` via `tts`
+  (Linux: speech-dispatcher). Settings `cue.muted`, `cue.lead_seconds`.
 - Planned vs actual: `check_build`; units/research start = finish − build time (`build_check.rs`, LotV
   5.0.x, no Chrono → "≈"). Matches only within 60 s of the plan, else "missed".
 
 ## Known debt / open items
-- Placeholder icon; Wayland window shows a generic icon in dev mode.
-- Natural voice (Linux, no app code): `piper-tts-bin` (AUR), voice en_GB-alba-medium in
-  `~/.local/share/piper/voices/`, user config `~/.config/speech-dispatcher/` (speechd.conf +
-  `modules/piper-generic.conf` → raw 22050 Hz to `paplay`; espeak-ng fallback). Restart speech-dispatcher after changes.
+- Placeholder icon. No navigation history; list scroll position is lost on return from a game page.
+- Natural voice (Linux, no app code): `piper-tts-bin` (AUR), en_GB-alba-medium in `~/.local/share/piper/voices/`,
+  `~/.config/speech-dispatcher/` (`modules/piper-generic.conf` → `paplay`); restart speech-dispatcher after changes.
 - Spending quotient runs higher than the quoted 60–80 ladder norm, but pros score ~115–125 with the same
   formula, so it is shown as % of pros rather than recalibrated (user decision).
 - Build-time table and drafted builds are Protoss only. Race names may be localized → `Race::Unknown`.
-- Morphs (`UnitTypeChange`: WarpGate, Lair…) not yet in build orders. Unit owner changes ignored.
-- No in-app navigation history; list scroll position is lost on return from a game page.
+- Morphs (WarpGate, Lair…) stay out of build orders (user decision). Unit owner changes ignored.
 - "Nexus idle" sums per-Nexus gaps (overlapping when several idle at once), as the list's metric does.
