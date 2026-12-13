@@ -112,3 +112,28 @@ export const liveState = () => invoke<LiveView>("live_state");
 
 export const onLiveChanged = (handler: (view: LiveView) => void): Promise<UnlistenFn> =>
   listen<LiveView>("live-changed", (event) => handler(event.payload));
+
+export interface BuildStep {
+  atSeconds: number;
+  text: string;
+}
+
+export interface Build {
+  /** Path under the builds folder, e.g. `PvZ/blink.toml`. */
+  id: string;
+  matchup: string;
+  name: string;
+  notes: string | null;
+  steps: BuildStep[];
+}
+
+export interface BuildsView {
+  folder: string;
+  builds: Build[];
+  errors: { path: string; message: string }[];
+  /** Matchup → id of the build picked last for it. */
+  selected: Record<string, string>;
+}
+
+export const listBuilds = () => invoke<BuildsView>("list_builds");
+export const selectBuild = (matchup: string, id: string) => invoke<void>("select_build", { matchup, id });

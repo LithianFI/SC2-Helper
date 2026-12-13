@@ -2728,6 +2728,7 @@ dependencies = [
  "sc2-model",
  "serde",
  "serde_json",
+ "toml",
  "ureq",
 ]
 

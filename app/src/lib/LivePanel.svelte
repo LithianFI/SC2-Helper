@@ -2,8 +2,12 @@
   import { onMount } from "svelte";
   import { liveState, onLiveChanged, type LiveView } from "./api";
   import { gameTime } from "./format";
+  import BuildGuide from "./BuildGuide.svelte";
 
   let view = $state<LiveView | null>(null);
+
+  const game = $derived(view?.state === "game" ? view : null);
+  const clock = $derived(game && game.phase !== "loading" ? game.displayTime : null);
 
   const PHASE_LABELS = { loading: "Loading", playing: "In game", ended: "Game over" } as const;
 
@@ -49,6 +53,8 @@
       <p class="muted">Could not tell which player you are; your name isn't in your imported replays yet.</p>
     {/if}
   {/if}
+
+  <BuildGuide liveMatchup={game?.matchup ?? null} {clock} />
 </main>
 
 <style>

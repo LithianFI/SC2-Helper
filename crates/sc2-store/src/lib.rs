@@ -234,6 +234,23 @@ impl Store {
         rows.collect()
     }
 
+    pub fn setting(&self, key: &str) -> StoreResult<Option<String>> {
+        self.connection
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> StoreResult<()> {
+        self.connection.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [key, value],
+        )?;
+        Ok(())
+    }
+
     pub fn failed_files(&self) -> StoreResult<Vec<(PathBuf, String)>> {
         let mut statement = self
             .connection

@@ -1,0 +1,94 @@
+# Example build, taken from a real PvZ game (Old Sun Temple LE). Copy and edit it, or
+# delete it: it is only written when the builds folder does not exist yet.
+#
+# One file per build, in a folder per matchup (PvP, PvT, PvZ, PvR for random).
+# time = when to start the step, as the game clock shows it (m:ss).
+# say  = optional; what to speak instead of text.
+
+name = "DT Prism (example)"
+notes = "Twilight into Dark Shrine off two bases, Warp Prism to drop DTs."
+
+[[steps]]
+time = "0:20"
+text = "Pylon"
+
+[[steps]]
+time = "0:40"
+text = "Gateway"
+say = "Gate"
+
+[[steps]]
+time = "0:50"
+text = "Assimilator"
+say = "Gas"
+
+[[steps]]
+time = "1:27"
+text = "Nexus"
+
+[[steps]]
+time = "1:38"
+text = "Cybernetics Core"
+say = "Core"
+
+[[steps]]
+time = "1:45"
+text = "Assimilator"
+say = "Second gas"
+
+[[steps]]
+time = "1:58"
+text = "Pylon"
+
+[[steps]]
+time = "2:06"
+text = "Adept"
+
+[[steps]]
+time = "2:17"
+text = "Warp Gate research"
+say = "Warp gate"
+
+[[steps]]
+time = "2:20"
+text = "Twilight Council"
+say = "Twilight"
+
+[[steps]]
+time = "2:53"
+text = "Robotics Facility"
+say = "Robo"
+
+[[steps]]
+time = "3:16"
+text = "Dark Shrine"
+
+[[steps]]
+time = "3:37"
+text = "Gateway ×3"
+say = "Three gates"
+
+[[steps]]
+time = "4:05"
+text = "Shield Battery"
+say = "Battery"
+
+[[steps]]
+time = "4:27"
+text = "Pylon ×2"
+say = "Two pylons"
+
+[[steps]]
+time = "4:32"
+text = "Warp Prism"
+say = "Prism"
+
+[[steps]]
+time = "4:39"
+text = "Assimilator, Pylon"
+say = "Gas and pylon"
+
+[[steps]]
+time = "4:47"
+text = "Warp in Dark Templar ×4"
+say = "Warp in DTs"

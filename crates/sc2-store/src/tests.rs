@@ -171,3 +171,15 @@ fn player_names_are_the_accounts_names() {
     save(&mut store, &stamp("b.SC2Replay", 10), &replay(200), 1);
     assert_eq!(store.player_names(OWNER).unwrap(), vec!["p2".to_owned()]);
 }
+
+#[test]
+fn settings_round_trip_and_overwrite() {
+    let store = Store::open_in_memory().unwrap();
+    assert_eq!(store.setting("build.PvZ").unwrap(), None);
+    store.set_setting("build.PvZ", "PvZ/a.toml").unwrap();
+    store.set_setting("build.PvZ", "PvZ/b.toml").unwrap();
+    assert_eq!(
+        store.setting("build.PvZ").unwrap().as_deref(),
+        Some("PvZ/b.toml")
+    );
+}

@@ -19,7 +19,7 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
 - Planned: live mode (poll Client API, TOML build orders, `tts` crate), axum server later.
-- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (6a live detection ✅, 6b TOML builds in `<data dir>/builds/<matchup>/`, 6c TTS, 6d second window) (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode (6a live detection ✅, 6b TOML builds ✅, 6c TTS, 6d second window) (Client API poll, TOML build orders, TTS, second-monitor view) → later: planned-vs-actual build, trends, team server.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
@@ -64,6 +64,9 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   contains `ScreenLoading/ScreenLoading` while loading. Menus: `players` is `[]`.
 - Only names and race are given, no toon or supply: "me" = name matching `Store::player_names(owner)`,
   else the only human (vs AI). Build cues can only be timed by clock. 1v1 builds only (user decision).
+- Builds: `<data dir>/builds/<PvZ|PvT|PvP|PvR>/*.toml` (name, notes, [[steps]] time "m:ss", text, say),
+  re-read on every `list_builds`; example seeded only when `builds/` is missing. Chosen build per matchup
+  = store setting `build.<matchup>` (settings table, schema v2). Step progress is computed in the frontend.
 - App: `live.rs` polls every 1 s on its own thread, emits `live-changed` (LiveView) on change; Live tab.
 
 ## Known debt / open items

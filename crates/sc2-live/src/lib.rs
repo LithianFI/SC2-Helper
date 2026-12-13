@@ -2,6 +2,11 @@
 //! `localhost:6119` while it runs. It has no push events, so callers poll [`ClientApi::poll`].
 
 mod api;
+mod builds;
+
+pub use builds::{
+    BuildError, BuildFileError, BuildOrder, BuildOrderStep, is_matchup, load_builds, parse_build,
+};
 
 use api::{ApiGame, ApiUi, LOADING_SCREEN, UNDECIDED, USER_PLAYER};
 use sc2_model::Race;
