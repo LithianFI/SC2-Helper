@@ -51,12 +51,10 @@
   });
 </script>
 
-<StatusBar {status} />
-
-<nav>
+<StatusBar {status}>
   <button class:active={tab === "games"} onclick={() => (tab = "games")}>Games</button>
   <button class:active={tab === "live"} onclick={() => (tab = "live")}>Live</button>
-</nav>
+</StatusBar>
 
 {#if tab === "live"}
   <LivePanel />
@@ -87,29 +85,13 @@
       <p class="error">Could not load games: {loadError}</p>
     {/if}
 
-    <GameTable games={visibleGames} onSelect={(id) => (selectedGameId = id)} />
+    <div class="panel">
+      <GameTable games={visibleGames} onSelect={(id) => (selectedGameId = id)} />
+    </div>
   </main>
 {/if}
 
 <style>
-  nav {
-    display: flex;
-    gap: 4px;
-    padding: 8px 16px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  nav button {
-    border: none;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    background: none;
-    color: var(--muted);
-    padding: 6px 12px;
-  }
-  nav button.active {
-    color: var(--text);
-    border-bottom-color: var(--accent);
-  }
   main {
     padding: 12px 16px;
   }

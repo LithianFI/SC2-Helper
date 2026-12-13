@@ -25,7 +25,7 @@
     `${gameTime(range.startSeconds)}–${gameTime(range.endSeconds)} (${Math.round(range.endSeconds - range.startSeconds)}s)`;
 </script>
 
-<section>
+<section class="panel">
   {#each lanes as lane (lane.label)}
     <div class="lane">
       <span class="label">{lane.label}</span>
@@ -54,9 +54,6 @@
 
 <style>
   section {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 6px;
     padding: 10px 12px;
   }
   .lane {

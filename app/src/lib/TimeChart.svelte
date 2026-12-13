@@ -18,6 +18,7 @@
   import "uplot/dist/uPlot.min.css";
   import type { TimeRange } from "./api";
   import { gameTime } from "./format";
+  import { CHART } from "./theme";
 
   let {
     title,
@@ -28,8 +29,6 @@
 
   const HEIGHT = 200;
   const DASH = [6, 4];
-  const AXIS_COLOR = "#8592a6";
-  const GRID_COLOR = "#2a3240";
   /** Time-axis tick steps in seconds, so ticks land on whole minutes. */
   const TIME_TICK_STEPS = [30, 60, 120, 300, 600];
 
@@ -55,7 +54,7 @@
   }
 
   function axis(): uPlot.Axis {
-    return { stroke: AXIS_COLOR, grid: { stroke: GRID_COLOR }, ticks: { stroke: GRID_COLOR } };
+    return { stroke: CHART.axis, grid: { stroke: CHART.grid }, ticks: { stroke: CHART.grid } };
   }
 
   function options(width: number): uPlot.Options {
@@ -95,22 +94,13 @@
   });
 </script>
 
-<section>
-  <h3>{title}</h3>
+<section class="panel">
+  <h3 class="heading">{title}</h3>
   <div bind:this={container}></div>
 </section>
 
 <style>
   section {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 6px;
     padding: 8px 12px;
-  }
-  h3 {
-    margin: 0 0 4px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
   }
 </style>

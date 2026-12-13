@@ -140,7 +140,7 @@
         Next in {Math.max(0, Math.ceil(nextStep.atSeconds - clock))}s: <strong>{nextStep.text}</strong>
       </p>
     {/if}
-    <ol bind:this={list}>
+    <ol class="panel" bind:this={list}>
       {#each build.steps as step, index (index)}
         <li class={stepClass(index, step.atSeconds)}>
           <span class="time">{gameTime(step.atSeconds)}</span>{step.text}
@@ -185,7 +185,7 @@
   }
   ol {
     list-style: none;
-    padding: 0;
+    padding: 6px 0;
     margin: 8px 0;
     max-height: calc(100vh - 340px);
     overflow-y: auto;

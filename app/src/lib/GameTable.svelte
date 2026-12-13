@@ -68,21 +68,28 @@
   th {
     position: sticky;
     top: 0;
-    background: var(--bg);
+    background: var(--panel-solid);
     text-align: left;
-    font-weight: 500;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     color: var(--muted);
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-strong);
   }
   td {
     padding: 6px 12px;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid rgba(29, 54, 88, 0.6);
     white-space: nowrap;
+  }
+  tbody tr {
+    box-shadow: inset 2px 0 0 transparent;
   }
   tbody tr:hover,
   tbody tr:focus-visible {
-    background: var(--panel);
+    background: rgba(40, 90, 160, 0.18);
+    box-shadow: inset 2px 0 0 var(--accent);
     cursor: pointer;
     outline: none;
   }

@@ -4,18 +4,10 @@
   import { endedAt, gameTime, unitName } from "./format";
   import TimeChart from "./TimeChart.svelte";
   import Timeline from "./Timeline.svelte";
+  import { CHART } from "./theme";
 
   let { gameId, onBack }: { gameId: number; onBack: () => void } = $props();
 
-  // Chart colors; the theme variables can't be read by the canvas directly.
-  const ACCENT = "#40c4d2";
-  const MUTED = "#8592a6";
-  const MINERALS = "#6fa8ff";
-  const VESPENE = "#5fcf80";
-  const SUPPLY_BLOCK = "#e06c6c";
-  const PROBE_GAP = "#e0b050";
-  const SUPPLY_BLOCK_BAND = "rgba(224, 108, 108, 0.18)";
-  const PROBE_GAP_BAND = "rgba(224, 176, 80, 0.15)";
 
   let detail = $state<GameDetail | null>(null);
   let loadError = $state<string | null>(null);
@@ -67,39 +59,39 @@
         <Timeline
           durationSeconds={detail.durationSeconds}
           lanes={[
-            { label: "Supply blocked", ranges: detail.supplyBlocks, color: SUPPLY_BLOCK },
+            { label: "Supply blocked", ranges: detail.supplyBlocks, color: CHART.supplyBlock },
             ...(detail.race === "Protoss"
-              ? [{ label: "Probe gaps", ranges: detail.probeGaps, color: PROBE_GAP }]
+              ? [{ label: "Probe gaps", ranges: detail.probeGaps, color: CHART.probeGap }]
               : []),
           ]}
         />
         <TimeChart
           title="Workers"
           seconds={detail.series.seconds}
-          lines={[{ label: "Workers", values: detail.series.workers, color: ACCENT }]}
-          bands={{ ranges: detail.probeGaps, color: PROBE_GAP_BAND }}
+          lines={[{ label: "Workers", values: detail.series.workers, color: CHART.accent }]}
+          bands={{ ranges: detail.probeGaps, color: CHART.probeGapBand }}
         />
         <TimeChart
           title="Supply"
           seconds={detail.series.seconds}
           lines={[
-            { label: "Used", values: detail.series.supplyUsed, color: ACCENT },
-            { label: "Cap", values: detail.series.supplyCap, color: MUTED, isDashed: true },
+            { label: "Used", values: detail.series.supplyUsed, color: CHART.accent },
+            { label: "Cap", values: detail.series.supplyCap, color: CHART.muted, isDashed: true },
           ]}
-          bands={{ ranges: detail.supplyBlocks, color: SUPPLY_BLOCK_BAND }}
+          bands={{ ranges: detail.supplyBlocks, color: CHART.supplyBlockBand }}
         />
         <TimeChart
           title="Bank (unspent)"
           seconds={detail.series.seconds}
           lines={[
-            { label: "Minerals", values: detail.series.minerals, color: MINERALS },
-            { label: "Vespene", values: detail.series.vespene, color: VESPENE },
+            { label: "Minerals", values: detail.series.minerals, color: CHART.minerals },
+            { label: "Vespene", values: detail.series.vespene, color: CHART.vespene },
           ]}
         />
       </div>
 
-      <section class="build">
-        <h3>Build order</h3>
+      <section class="build panel">
+        <h3 class="heading">Build order</h3>
         <table>
           <tbody>
             {#each detail.build as step, index (index)}
@@ -147,18 +139,9 @@
     gap: 12px;
   }
   .build {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 6px;
     padding: 8px 12px;
     max-height: calc(100vh - 160px);
     overflow-y: auto;
-  }
-  .build h3 {
-    margin: 0 0 6px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
   }
   table {
     border-collapse: collapse;
