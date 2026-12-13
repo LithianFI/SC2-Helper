@@ -165,6 +165,8 @@ pub struct ReferencePlayer {
     pub team: u8,
     /// From this player's point of view, e.g. PvZ.
     pub matchup: String,
+    /// Their opening tags, by time.
+    pub tags: Vec<OpeningTag>,
 }
 
 pub struct Store {
@@ -461,8 +463,18 @@ impl Store {
         })?;
         let mut games: Vec<ReferenceGame> = rows.collect::<StoreResult<_>>()?;
         let mut players = self.reference_players()?;
+        let mut tags = self.reference_tags()?;
         for game in &mut games {
             game.players = players.remove(&game.id).unwrap_or_default();
+            for (player_id, _, tag) in tags.remove(&game.id).unwrap_or_default() {
+                if let Some(player) = game
+                    .players
+                    .iter_mut()
+                    .find(|player| player.player_id == player_id)
+                {
+                    player.tags.push(tag);
+                }
+            }
         }
         Ok(games)
     }
@@ -486,6 +498,7 @@ impl Store {
                     result: GameResult::from_replay_name(&row.get::<_, String>(5)?),
                     team: row.get(6)?,
                     matchup: row.get(7)?,
+                    tags: Vec::new(),
                 },
             ))
         })?;

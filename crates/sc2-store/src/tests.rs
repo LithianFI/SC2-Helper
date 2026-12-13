@@ -235,6 +235,12 @@ fn reference_games_are_listed_apart_with_all_players() {
         .map(|player| player.matchup.as_str())
         .collect();
     assert_eq!(matchups, vec!["ZvP", "PvZ"]);
+    let tags: Vec<&str> = games[0]
+        .players
+        .iter()
+        .flat_map(|player| player.tags.iter().map(|tag| tag.name.as_str()))
+        .collect();
+    assert_eq!(tags, ["Early pool", "Stargate"], "each player's own tags");
 }
 
 #[test]

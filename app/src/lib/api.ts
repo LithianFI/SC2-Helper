@@ -67,6 +67,8 @@ export interface ReferencePlayer {
   team: number;
   /** From this player's point of view, e.g. PvZ. */
   matchup: string;
+  /** Their opening tags, by time. */
+  tags: OpeningTag[];
 }
 
 export interface ReferenceGame {

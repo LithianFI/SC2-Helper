@@ -1,7 +1,7 @@
 //! Reference games, such as pro replay packs: the folders they come from, and their list.
 //! The folder list is kept in the store's settings; the library worker imports and watches it.
 
-use crate::commands::{GameRow, to_row};
+use crate::commands::{GameRow, TagRow, tag_row, to_row};
 use crate::library::{Library, WorkerEvent};
 use sc2_store::{ReferenceGame, ReferencePlayer, Store, StoreResult};
 use serde::Serialize;
@@ -33,6 +33,7 @@ pub struct ReferencePlayerRow {
     pub result: &'static str,
     pub team: u8,
     pub matchup: String,
+    pub tags: Vec<TagRow>,
 }
 
 pub fn saved_folders(store: &Store) -> StoreResult<Vec<PathBuf>> {
@@ -162,5 +163,6 @@ fn reference_player_row(player: ReferencePlayer) -> ReferencePlayerRow {
         result: player.result.name(),
         team: player.team,
         matchup: player.matchup,
+        tags: player.tags.iter().map(|tag| tag_row(tag, true)).collect(),
     }
 }

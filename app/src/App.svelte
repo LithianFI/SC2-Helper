@@ -30,7 +30,7 @@
 
   let status = $state<LibraryStatus | null>(null);
   let games = $state<GameRow[]>([]);
-  /** Pro games, one row per player, for benchmarks. */
+  /** Reference (pro) games, one row per player, for benchmarks. */
   let proRows = $state<GameRow[]>([]);
   let loadError = $state<string | null>(null);
   let showOtherGames = $state(false);
@@ -112,7 +112,7 @@
   <button class:active={tab === "games"} onclick={() => selectTab("games")}>Games</button>
   <button class:active={tab === "trends"} onclick={() => selectTab("trends")}>Trends</button>
   <button class:active={tab === "opponents"} onclick={() => selectTab("opponents")}>Opponents</button>
-  <button class:active={tab === "pro"} onclick={() => selectTab("pro")}>Pro</button>
+  <button class:active={tab === "pro"} onclick={() => selectTab("pro")}>Reference</button>
   <button class:active={tab === "builds"} onclick={() => selectTab("builds")}>Builds</button>
   <button class:active={tab === "live"} onclick={() => selectTab("live")}>Live</button>
   <button class:active={tab === "settings"} onclick={() => selectTab("settings")}>Settings</button>

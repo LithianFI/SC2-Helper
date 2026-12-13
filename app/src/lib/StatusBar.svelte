@@ -79,7 +79,7 @@
     border-radius: 0;
     background: none;
     color: var(--muted);
-    padding: 14px 18px 12px;
+    padding: 14px 14px 12px;
     font-weight: 600;
     letter-spacing: 0.12em;
     text-transform: uppercase;

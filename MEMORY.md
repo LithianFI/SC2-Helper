@@ -37,7 +37,9 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   insensitive, clan prefix `<X>`/`[X]` stripped, owners' regions) → `knownOpponents` in LiveView.
   Whether the Client API name carries a clan tag is unverified.
 
-## Pro replay library
+## Reference (pro) replay library
+- Tab is named "Reference" ("Pro" sounded like a paid tier: user); code keeps `ProPage`/`reference`.
+  Shows each player's opening tags; Matchup + Opening filters must hold for the same player.
 - Folders via `tauri-plugin-dialog`, setting `library.reference_folders` (newline-separated); recursive scan
   and watch; may not overlap own folders. Removing one deletes its games, not the files.
 - `games.source` = own/reference (schema v5); reference games have empty `owner_toon` and a
