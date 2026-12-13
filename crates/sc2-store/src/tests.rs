@@ -215,6 +215,27 @@ fn reference_games_are_listed_apart_with_all_players() {
 }
 
 #[test]
+fn reference_games_give_a_summary_per_player() {
+    let mut store = Store::open_in_memory().unwrap();
+    save_reference(&mut store, "pro/a.SC2Replay", &replay(100));
+    save(&mut store, &stamp("mine/b.SC2Replay", 10), &replay(200), 1);
+    let rows = store.reference_player_games().unwrap();
+    let views: Vec<(Option<&str>, f64, usize)> = rows
+        .iter()
+        .map(|row| {
+            let metrics = row.owner_metrics.as_ref().unwrap();
+            (
+                row.matchup.as_deref(),
+                metrics.supply_blocked_seconds,
+                metrics.checkpoints.len(),
+            )
+        })
+        .collect();
+    assert_eq!(views, vec![(Some("ZvP"), 5.0, 1), (Some("PvZ"), 12.0, 1)]);
+    assert!(rows.iter().all(|row| row.kind == GameKind::Played));
+}
+
+#[test]
 fn a_game_both_own_and_reference_is_kept_as_both() {
     let mut store = Store::open_in_memory().unwrap();
     save(&mut store, &stamp("mine/a.SC2Replay", 10), &replay(100), 1);

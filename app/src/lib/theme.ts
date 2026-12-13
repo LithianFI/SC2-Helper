@@ -10,4 +10,6 @@ export const CHART = {
   probeGap: "#e0b050",
   supplyBlockBand: "rgba(224, 108, 108, 0.18)",
   probeGapBand: "rgba(224, 176, 80, 0.15)",
+  benchmark: "#c9a0ff",
+  benchmarkBand: "rgba(201, 160, 255, 0.12)",
 } as const;

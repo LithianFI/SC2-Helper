@@ -66,6 +66,8 @@ export interface ReferenceGame {
   players: ReferencePlayer[];
 }
 
+/** Every player of every pro game as a row from that player's view, for benchmarks. */
+export const listReferenceRows = () => invoke<GameRow[]>("list_reference_rows");
 export const listReferenceGames = () => invoke<ReferenceGame[]>("list_reference_games");
 export const addReferenceFolder = (path: string) => invoke<void>("add_reference_folder", { path });
 /** Also removes the folder's games from the library; the files stay. */

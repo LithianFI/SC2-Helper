@@ -1,13 +1,20 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { gameDetail, type GameDetail, type TimeRange } from "./api";
+  import { gameDetail, type GameDetail, type GameRow, type TimeRange } from "./api";
+  import ProComparison from "./ProComparison.svelte";
   import { endedAt, gameTime, unitName } from "./format";
   import TimeChart from "./TimeChart.svelte";
   import Timeline from "./Timeline.svelte";
   import PlanCheck from "./PlanCheck.svelte";
   import { CHART } from "./theme";
 
-  let { gameId, onBack }: { gameId: number; onBack: () => void } = $props();
+  /** `row` is given for the owner's own games, which are then compared with `proRows`. */
+  let {
+    gameId,
+    onBack,
+    row = null,
+    proRows = [],
+  }: { gameId: number; onBack: () => void; row?: GameRow | null; proRows?: GameRow[] } = $props();
 
 
   let detail = $state<GameDetail | null>(null);
@@ -80,6 +87,9 @@
               : []),
           ]}
         />
+        {#if row !== null && row.kind === "played"}
+          <ProComparison {row} {proRows} />
+        {/if}
         <PlanCheck {gameId} matchup={detail.matchup} />
         <TimeChart
           title="Workers"

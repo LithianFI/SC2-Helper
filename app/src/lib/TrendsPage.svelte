@@ -2,10 +2,19 @@
   import type { GameRow } from "./api";
   import { endedAt } from "./format";
   import TrendChart from "./TrendChart.svelte";
-  import { TREND_METRICS, average, rollingAverage } from "./trends";
+  import {
+    SPENDING_QUOTIENT_LABEL,
+    TREND_METRICS,
+    average,
+    benchmark,
+    compare,
+    difference,
+    proRange,
+    rollingAverage,
+  } from "./trends";
 
-  /** All games, newest first, as the Games tab has them. */
-  let { games }: { games: GameRow[] } = $props();
+  /** All games, newest first, as the Games tab has them; `proRows` are pro games, one per player. */
+  let { games, proRows }: { games: GameRow[]; proRows: GameRow[] } = $props();
 
   const ALL = "all";
   const RANGES = [
@@ -29,11 +38,22 @@
       .reverse(),
   );
   const wins = $derived(selected.filter((game) => game.result === "Win").length);
+  const chartInputs = $derived([selected, proRows]);
+  // Pros in the same matchups as the games shown.
+  const proMatchups = $derived(
+    new Set(matchup === ALL ? selected.map((game) => game.matchup ?? "") : [matchup]),
+  );
   const labels = $derived(selected.map((game) => `${endedAt(game.endedAtUnix)} · ${game.map}`));
   const series = $derived(
     TREND_METRICS.map((metric) => {
       const values = selected.map(metric.value);
-      return { metric, values, smoothed: rollingAverage(values, SMOOTHING_GAMES), mean: average(values) };
+      return {
+        metric,
+        values,
+        smoothed: rollingAverage(values, SMOOTHING_GAMES),
+        mean: average(values),
+        pro: benchmark(metric, proRows, proMatchups),
+      };
     }),
   );
 </script>
@@ -67,17 +87,34 @@
         <span class="heading">Win rate</span>
         <strong>{Math.round((wins / selected.length) * PERCENT)}%</strong>
       </div>
-      {#each series as { metric, mean } (metric.label)}
+      {#each series as { metric, mean, pro } (metric.label)}
         <div>
           <span class="heading">{metric.label}</span>
           <strong>{mean === null ? "–" : metric.format(mean)}</strong>
+          {#if pro === null}
+            <span class="pro missing">too few pro games</span>
+          {:else}
+            <span class="pro" title="Pros' median; their middle half is {proRange(metric, pro)}">
+              pros {metric.format(pro.median)}
+              {#if mean !== null}
+                <span class={compare(metric, mean, pro.median)}>
+                  {#if metric.label === SPENDING_QUOTIENT_LABEL}
+                    {Math.round((mean / pro.median) * PERCENT)}% of pros
+                  {:else}
+                    {difference(metric, mean, pro.median)}
+                  {/if}
+                </span>
+              {/if}
+            </span>
+          {/if}
         </div>
       {/each}
     </section>
 
-    {#key selected}
+    <!-- Charts draw once, so new games or pro data mean new charts. -->
+    {#key chartInputs}
       <div class="charts">
-        {#each series as { metric, values, smoothed } (metric.label)}
+        {#each series as { metric, values, smoothed, pro } (metric.label)}
           <TrendChart
             title={metric.label}
             hint={metric.isHigherBetter ? "higher is better" : "lower is better"}
@@ -85,6 +122,7 @@
             {values}
             {smoothed}
             format={metric.format}
+            benchmark={pro}
           />
         {/each}
       </div>
@@ -132,5 +170,21 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .pro {
+    font-size: 12px;
+    color: var(--benchmark);
+  }
+  .same {
+    color: var(--text);
+  }
+  .pro.missing {
+    color: var(--muted);
+  }
+  .better {
+    color: var(--win);
+  }
+  .worse {
+    color: var(--loss);
   }
 </style>

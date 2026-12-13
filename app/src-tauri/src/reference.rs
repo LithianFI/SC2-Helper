@@ -1,6 +1,7 @@
 //! Reference games, such as pro replay packs: the folders they come from, and their list.
 //! The folder list is kept in the store's settings; the library worker imports and watches it.
 
+use crate::commands::{GameRow, to_row};
 use crate::library::{Library, WorkerEvent};
 use sc2_store::{ReferenceGame, ReferencePlayer, Store, StoreResult};
 use serde::Serialize;
@@ -8,6 +9,8 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const REFERENCE_FOLDERS_SETTING: &str = "library.reference_folders";
+/// Reference rows belong to no profile.
+const REFERENCE_OWNER: &str = "";
 /// Paths may hold commas, but not line breaks in practice.
 const FOLDER_SEPARATOR: char = '\n';
 
@@ -93,6 +96,19 @@ pub fn list_reference_games(library: State<'_, Library>) -> Result<Vec<Reference
     let store = library.store.lock().map_err(|error| error.to_string())?;
     let games = store.reference_games().map_err(|error| error.to_string())?;
     Ok(games.into_iter().map(reference_game_row).collect())
+}
+
+/// Every player of every reference game as a row from that player's view, for benchmarks.
+#[tauri::command]
+pub fn list_reference_rows(library: State<'_, Library>) -> Result<Vec<GameRow>, String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let games = store
+        .reference_player_games()
+        .map_err(|error| error.to_string())?;
+    Ok(games
+        .into_iter()
+        .map(|game| to_row(REFERENCE_OWNER, game))
+        .collect())
 }
 
 /// One folder inside the other, or the same: a file would belong to both.

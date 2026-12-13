@@ -13,6 +13,7 @@
   --win: #5fcf80;
   --loss: #e06c6c;
   --warn: #e0b050;
+  --benchmark: #c9a0ff;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   color: var(--text);

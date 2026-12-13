@@ -20,9 +20,9 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Svelte 5 trims whitespace at tag edges: write separators as `{" vs "}`.
   DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
-- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode ✅ (6a detection, 6b TOML builds, 6c spoken cues; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → 7 planned vs actual ✅ → 8 economy metrics + Trends tab ✅ → 9 settings ✅ → 10 pro replay library (10a import + Pro tab ✅, rest below). Team server = separate app, much later.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode ✅ (6a detection, 6b TOML builds, 6c spoken cues; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → 7 planned vs actual ✅ → 8 economy metrics + Trends tab ✅ → 9 settings ✅ → 10 pro replay library (10a import + Pro tab ✅, 10b benchmarks ✅, rest below). Team server = separate app, much later.
 
-## Pro replay library (agreed plan; import + Pro tab done)
+## Pro replay library (agreed plan; import, Pro tab, benchmarks done)
 - Folders picked via `tauri-plugin-dialog`, kept in setting `library.reference_folders` (newline-separated);
   scanned recursively, watched; may not overlap own folders. Removing one deletes its games, not files.
 - `games.source` = own/reference (schema v5); reference games have empty `owner_toon` and a
@@ -30,7 +30,10 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Uses: per-matchup pro averages on Trends (dashed line) and game page; SQ shown relative to pros
   (calibration); "build from pro game": pick player + cut-off (default 6:00, adjustable) → writes
   `builds/<matchup>/*.toml` with estimated starts, ×N grouping, unit/count, readable text.
-- Order: import + Pro tab ✅ → benchmarks + SQ → build from pro game → Builds tab (list all
+- Benchmarks: `list_reference_rows` gives pro games as GameRows (one per player); `trends.ts`
+  `benchmark()` = pros' median + middle half (25–75 %) per matchup, ≥5 games. Shown as dashed line +
+  band on Trends (user preferred a band over length-matched lines), tiles, and game page panel (own games).
+- Order: import + Pro tab ✅ → benchmarks + SQ ✅ → build from pro game → Builds tab (list all
   builds, edit them in the app; agreed 2026-12-13); commit each.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
@@ -97,8 +100,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   `~/.local/share/piper/voices/`, user config `~/.config/speech-dispatcher/` (copied speechd.conf +
   `modules/piper-generic.conf`, piping raw 22050 Hz audio to `paplay`; espeak-ng kept as fallback).
   Restart speech-dispatcher (and the app) after changing it. Option B (app renders clips itself) only if needed.
-- Spending quotient reads ~105–120 for the user (ladder norm quoted 60–80): likely income units differ from
-  the WoL-era formula. Treated as relative for now; recalibrate with the pro replay pack (user decision).
+- Spending quotient: our scale runs higher than the quoted 60–80 ladder norm, but pros score ~115–125 PvZ/PvT
+  with the same formula, so it is shown as % of pros rather than recalibrated (user decision).
 - Race names in replays may be localized on non-English clients → `Race::Unknown`.
 - Morphs (`UnitTypeChange`: WarpGate, Lair, etc.) are in `UnitLife::type_changes` but not yet in build orders.
 - Unit owner changes (Neural Parasite etc.) are ignored.

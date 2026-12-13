@@ -45,7 +45,7 @@ pub struct CheckpointRow {
 
 const PERCENT: f64 = 100.0;
 
-fn to_row(owner: &str, game: GameSummary) -> GameRow {
+pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
     let metrics = game.owner_metrics.as_ref();
     let economy = metrics.and_then(|metrics| metrics.economy.as_ref());
     let timings = metrics.map(|metrics| &metrics.timings);

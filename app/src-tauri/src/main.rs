@@ -53,7 +53,8 @@ fn main() {
             settings::set_game_filters,
             reference::add_reference_folder,
             reference::remove_reference_folder,
-            reference::list_reference_games
+            reference::list_reference_games,
+            reference::list_reference_rows
         ])
         .run(tauri::generate_context!())
         .expect("failed to start SC2 Helper");

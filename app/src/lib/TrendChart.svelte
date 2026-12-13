@@ -3,8 +3,10 @@
   import uPlot from "uplot";
   import "uplot/dist/uPlot.min.css";
   import { CHART } from "./theme";
+  import type { Benchmark } from "./trends";
 
-  /** One point per game, oldest first; `labels` name each game for the legend. */
+  /** One point per game, oldest first; `labels` name each game for the legend.
+   *  `benchmark`, when known, is drawn as the pros' median (dashed) over their middle half (band). */
   let {
     title,
     hint,
@@ -12,6 +14,7 @@
     values,
     smoothed,
     format,
+    benchmark = null,
   }: {
     title: string;
     hint: string;
@@ -19,10 +22,15 @@
     values: (number | null)[];
     smoothed: (number | null)[];
     format: (value: number) => string;
+    benchmark?: Benchmark | null;
   } = $props();
 
   const HEIGHT = 170;
   const POINT_SIZE = 5;
+  const DASH = [6, 4];
+  // Positions in the data and series lists below.
+  const HIGH_SERIES = 4;
+  const LOW_SERIES = 5;
 
   let container: HTMLDivElement;
   /** The game under the cursor, as an index into `values`; null when the cursor is away. */
@@ -63,13 +71,26 @@
           points: { show: true, size: POINT_SIZE, stroke: CHART.muted, fill: CHART.muted },
         },
         { stroke: CHART.accent, width: 2, spanGaps: true, points: { show: false } },
+        { stroke: CHART.benchmark, width: 1.5, dash: DASH, points: { show: false } },
+        // Edges of the pro band: only the fill between them is drawn.
+        { stroke: "transparent", width: 0, points: { show: false } },
+        { stroke: "transparent", width: 0, points: { show: false } },
       ],
+      bands: [{ series: [HIGH_SERIES, LOW_SERIES], fill: CHART.benchmarkBand }],
     };
   }
 
   onMount(() => {
     const indexes = values.map((_, index) => index + 1);
-    const data = [indexes, values, smoothed] as uPlot.AlignedData;
+    const level = (pick: (pro: Benchmark) => number) => values.map(() => (benchmark ? pick(benchmark) : null));
+    const data = [
+      indexes,
+      values,
+      smoothed,
+      level((pro) => pro.median),
+      level((pro) => pro.high),
+      level((pro) => pro.low),
+    ] as uPlot.AlignedData;
     const plot = new uPlot(options(container.clientWidth), data, container);
     const observer = new ResizeObserver(() => plot.setSize({ width: container.clientWidth, height: HEIGHT }));
     observer.observe(container);
@@ -87,8 +108,13 @@
     {#if hovered === null}
       <span class="muted">Hover a point for the game ·</span>
       <span class="dot"></span> game <span class="line"></span> 5-game average
+      {#if benchmark !== null}
+        <span title="Dashed: the pros' median. Shaded: their middle half.">
+          <span class="line pro"></span> pros
+        </span>
+      {/if}
     {:else}
-      {labels[hovered]} — <strong>{shown(values[hovered])}</strong>, 5-game avg {shown(smoothed[hovered])}
+      {labels[hovered]} — <strong>{shown(values[hovered])}</strong>, 5-game avg {shown(smoothed[hovered])}{#if benchmark !== null}{", pros "}{shown(benchmark.median)}{/if}
     {/if}
   </p>
 </section>
@@ -125,6 +151,9 @@
     width: 14px;
     height: 2px;
     background: var(--accent);
+  }
+  .line.pro {
+    background: repeating-linear-gradient(90deg, var(--benchmark) 0 4px, transparent 4px 7px);
   }
   .hint {
     text-transform: none;

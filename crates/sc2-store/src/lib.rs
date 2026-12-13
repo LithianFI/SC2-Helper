@@ -110,6 +110,7 @@ pub struct PlayerMetrics {
 }
 
 /// One game in the owner's list, with the owner's own result and metrics when they played.
+/// For reference games, one per player, from that player's view.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameSummary {
     pub id: i64,
@@ -243,19 +244,14 @@ impl Store {
 
     /// The owner's games of at least [`MIN_GAME_DURATION`], newest first.
     pub fn games(&self, owner: ToonHandle) -> StoreResult<Vec<GameSummary>> {
-        let mut statement = self.connection.prepare(
-            "SELECT g.id, g.kind, g.map, g.ended_at_unix, g.duration_loops, g.game_build,
-                    p.race, p.result, p.matchup,
-                    m.supply_blocked_seconds, m.supply_block_count, m.chrono_casts, m.chrono_available,
-                    m.chrono_wasted, m.probe_idle_seconds, m.probe_nexus_seconds,
-                    m.average_unspent, m.average_income, m.spending_quotient,
-                    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT {GAME_SUMMARY_COLUMNS}
              FROM games g
              LEFT JOIN players p ON p.game_id = g.id AND p.toon = g.owner_toon
              LEFT JOIN player_metrics m ON m.game_id = p.game_id AND m.player_id = p.player_id
              WHERE g.owner_toon = ?1 AND g.duration_loops >= ?2
-             ORDER BY g.ended_at_unix DESC",
-        )?;
+             ORDER BY g.ended_at_unix DESC"
+        ))?;
         let rows = statement.query_map(
             params![owner.to_string(), MIN_GAME_DURATION.0],
             game_summary_from_row,
@@ -268,6 +264,63 @@ impl Store {
             }
         }
         Ok(games)
+    }
+
+    /// Every player of every reference game, each as a summary from that player's view, so
+    /// pro games compare directly with the owner's. Newest first.
+    pub fn reference_player_games(&self) -> StoreResult<Vec<GameSummary>> {
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT {GAME_SUMMARY_COLUMNS}, p.player_id
+             FROM games g
+             JOIN players p ON p.game_id = g.id
+             LEFT JOIN player_metrics m ON m.game_id = p.game_id AND m.player_id = p.player_id
+             WHERE g.source = ?1 AND g.duration_loops >= ?2
+             ORDER BY g.ended_at_unix DESC, p.player_id"
+        ))?;
+        let rows = statement.query_map(params![REFERENCE_SOURCE, MIN_GAME_DURATION.0], |row| {
+            let player_id: u8 = row.get(GAME_SUMMARY_COLUMN_COUNT)?;
+            let mut summary = game_summary_from_row(row)?;
+            // Each player played the game they are shown in.
+            summary.kind = GameKind::Played;
+            Ok((player_id, summary))
+        })?;
+        let mut checkpoints = self.reference_checkpoints()?;
+        rows.map(|row| {
+            let (player_id, mut summary) = row?;
+            if let Some(metrics) = &mut summary.owner_metrics {
+                metrics.checkpoints = checkpoints
+                    .remove(&(summary.id, player_id))
+                    .unwrap_or_default();
+            }
+            Ok(summary)
+        })
+        .collect()
+    }
+
+    /// Checkpoints of every player in reference games, by game and player id.
+    fn reference_checkpoints(&self) -> StoreResult<HashMap<(i64, u8), Vec<Checkpoint>>> {
+        let mut statement = self.connection.prepare(
+            "SELECT c.game_id, c.player_id, c.at_loop, c.workers, c.income
+             FROM player_checkpoints c JOIN games g ON g.id = c.game_id
+             WHERE g.source = ?1
+             ORDER BY c.game_id, c.player_id, c.at_loop",
+        )?;
+        let rows = statement.query_map([REFERENCE_SOURCE], |row| {
+            Ok((
+                (row.get::<_, i64>(0)?, row.get::<_, u8>(1)?),
+                Checkpoint {
+                    at: GameLoop(row.get(2)?),
+                    workers: row.get(3)?,
+                    income: row.get(4)?,
+                },
+            ))
+        })?;
+        let mut by_player: HashMap<(i64, u8), Vec<Checkpoint>> = HashMap::new();
+        for row in rows {
+            let (key, checkpoint) = row?;
+            by_player.entry(key).or_default().push(checkpoint);
+        }
+        Ok(by_player)
     }
 
     /// The owner's checkpoints in every game they played, by game id.
@@ -557,6 +610,17 @@ fn upsert_file(
     )?;
     Ok(())
 }
+
+/// What [`game_summary_from_row`] reads, from `games g`, `players p` and `player_metrics m`.
+const GAME_SUMMARY_COLUMNS: &str =
+    "g.id, g.kind, g.map, g.ended_at_unix, g.duration_loops, g.game_build,
+    p.race, p.result, p.matchup,
+    m.supply_blocked_seconds, m.supply_block_count, m.chrono_casts, m.chrono_available,
+    m.chrono_wasted, m.probe_idle_seconds, m.probe_nexus_seconds,
+    m.average_unspent, m.average_income, m.spending_quotient,
+    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop";
+/// Columns selected after these start at this index.
+const GAME_SUMMARY_COLUMN_COUNT: usize = 23;
 
 fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummary> {
     let race: Option<String> = row.get(6)?;

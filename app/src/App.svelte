@@ -4,6 +4,7 @@
     gameFilters,
     libraryStatus,
     listGames,
+    listReferenceRows,
     onLibraryChanged,
     setGameFilters,
     type GameFilters,
@@ -23,6 +24,8 @@
 
   let status = $state<LibraryStatus | null>(null);
   let games = $state<GameRow[]>([]);
+  /** Pro games, one row per player, for benchmarks. */
+  let proRows = $state<GameRow[]>([]);
   let loadError = $state<string | null>(null);
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
@@ -47,7 +50,7 @@
 
   async function refresh() {
     try {
-      games = await listGames();
+      [games, proRows] = await Promise.all([listGames(), listReferenceRows()]);
       loadError = null;
     } catch (error) {
       loadError = String(error);
@@ -84,14 +87,19 @@
 {#if tab === "live"}
   <LivePanel />
 {:else if tab === "trends"}
-  <TrendsPage games={includedGames} />
+  <TrendsPage games={includedGames} {proRows} />
 {:else if tab === "pro"}
   <ProPage {status} />
 {:else if tab === "settings"}
   <SettingsPage {games} {filters} onChange={changeFilters} />
 {:else if selectedGameId !== null}
   {#key selectedGameId}
-    <GamePage gameId={selectedGameId} onBack={() => (selectedGameId = null)} />
+    <GamePage
+      gameId={selectedGameId}
+      onBack={() => (selectedGameId = null)}
+      row={games.find((game) => game.id === selectedGameId) ?? null}
+      {proRows}
+    />
   {/key}
 {:else}
   <main>
