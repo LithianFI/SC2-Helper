@@ -19,7 +19,7 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   DB: `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Version pins: Tauri 2.x stable (3.0 is alpha). TypeScript 6 (svelte-check doesn't support TS 7.0 yet).
 - Planned: live mode (poll Client API, TOML build orders, `tts` crate), axum server later.
-- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode ✅ (6a detection, 6b TOML builds, 6c spoken cues; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → 7 planned vs actual ✅ → 8 economy metrics + Trends tab ✅ → open: pro-pack benchmarks/SQ calibration, natural voice. Team server = separate app, much later.
+- Step plan: 1 model+parse ✅ → 2a timeline data in model ✅ → 2b analysis ✅ → 3 store + folder watch ✅ → 4 Tauri shell/replay list ✅ → 5 game page ✅ → 6 live mode ✅ (6a detection, 6b TOML builds, 6c spoken cues; no second window: the main app serves the second monitor (user decision)) (Client API poll, TOML build orders, TTS, second-monitor view) → 7 planned vs actual ✅ → 8 economy metrics + Trends tab ✅ → open: pro-pack benchmarks/SQ calibration. Team server = separate app, much later.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
@@ -80,8 +80,10 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 ## Known debt / open items
 - No folder picker / persisted extra folders yet (auto-discovery only).
 - Placeholder icon; Wayland window shows a generic icon in dev mode.
-- Speech sounds robotic (speech-dispatcher → espeak-ng). User wants natural speech later: e.g. a Piper
-  neural voice as the speech-dispatcher module (no app change), or pre-rendered clips per step.
+- Natural voice (Linux, option A, no app code): `piper-tts-bin` (AUR) + voice en_GB-alba-medium in
+  `~/.local/share/piper/voices/`, user config `~/.config/speech-dispatcher/` (copied speechd.conf +
+  `modules/piper-generic.conf`, piping raw 22050 Hz audio to `paplay`; espeak-ng kept as fallback).
+  Restart speech-dispatcher (and the app) after changing it. Option B (app renders clips itself) only if needed.
 - Spending quotient reads ~105–120 for the user (ladder norm quoted 60–80): likely income units differ from
   the WoL-era formula. Treated as relative for now; recalibrate with the pro replay pack (user decision).
 - Race names in replays may be localized on non-English clients → `Race::Unknown`.
