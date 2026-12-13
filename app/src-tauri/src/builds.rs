@@ -5,10 +5,13 @@ use crate::commands::load_game;
 use crate::cues::CueControl;
 use crate::detail::shown_player;
 use crate::library::Library;
-use sc2_analysis::{PlannedStep, StepCheck, check_build};
-use sc2_live::{BuildOrder, is_matchup, load_builds};
+use sc2_analysis::{PlannedStep, StepCheck, check_build, known_names};
+use sc2_live::{
+    BuildOrder, NewBuild, NewBuildStep, delete_build as delete_build_file, is_matchup, load_builds,
+    overwrite_build, save_new_build,
+};
 use sc2_store::{Store, StoreResult};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -79,6 +82,10 @@ pub struct BuildView {
 pub struct BuildStepView {
     pub at_seconds: f64,
     pub text: String,
+    pub say: Option<String>,
+    /// What the step is checked against: the file's `unit`, else taken from the text.
+    pub unit: String,
+    pub count: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -100,6 +107,9 @@ fn build_view(build: BuildOrder) -> BuildView {
             .map(|step| BuildStepView {
                 at_seconds: step.at_seconds,
                 text: step.text,
+                say: step.say,
+                unit: step.unit,
+                count: step.count,
             })
             .collect(),
     }
@@ -153,6 +163,108 @@ pub fn select_build(
         .map_err(|error| error.to_string())?;
     cues.builds_changed();
     Ok(())
+}
+
+/// A build as the Builds tab edits it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildEdit {
+    pub name: String,
+    pub notes: String,
+    pub steps: Vec<StepEdit>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StepEdit {
+    pub at_seconds: f64,
+    pub text: String,
+    pub say: String,
+    pub unit: String,
+    pub count: u32,
+}
+
+/// Longer builds are refused: a mistyped time, not a build order.
+const MAX_STEP_SECONDS: f64 = 60.0 * 60.0;
+
+/// Checks the edit and turns it into what the file holds.
+fn new_build(edit: BuildEdit) -> Result<NewBuild, String> {
+    let name = edit.name.trim();
+    if name.is_empty() {
+        return Err("the build needs a name".to_owned());
+    }
+    let mut steps = Vec::with_capacity(edit.steps.len());
+    for (index, step) in edit.steps.iter().enumerate() {
+        let number = index + 1;
+        if !(0.0..=MAX_STEP_SECONDS).contains(&step.at_seconds) {
+            return Err(format!("step {number}: the time is out of range"));
+        }
+        if step.text.trim().is_empty() {
+            return Err(format!("step {number}: the text is empty"));
+        }
+        if step.count == 0 {
+            return Err(format!("step {number}: the count must be at least 1"));
+        }
+        steps.push(NewBuildStep::edited(
+            step.at_seconds,
+            &step.text,
+            &step.say,
+            &step.unit,
+            step.count,
+        ));
+    }
+    steps.sort_by(|a, b| a.at_seconds.total_cmp(&b.at_seconds));
+    let notes = edit.notes.trim();
+    Ok(NewBuild {
+        name: name.to_owned(),
+        notes: (!notes.is_empty()).then(|| notes.to_owned()),
+        steps,
+    })
+}
+
+/// Saves over an existing build; its id (file name) stays, so its selection does too.
+#[tauri::command]
+pub fn save_build(
+    folder: State<'_, BuildsFolder>,
+    cues: State<'_, Arc<CueControl>>,
+    id: String,
+    build: BuildEdit,
+) -> Result<(), String> {
+    let build = new_build(build)?;
+    overwrite_build(&folder.0, &id, &build).map_err(|error| error.to_string())?;
+    cues.builds_changed();
+    Ok(())
+}
+
+/// Saves as a new file in the matchup's folder (new builds and copies); returns its id.
+#[tauri::command]
+pub fn create_build(
+    folder: State<'_, BuildsFolder>,
+    cues: State<'_, Arc<CueControl>>,
+    matchup: String,
+    build: BuildEdit,
+) -> Result<String, String> {
+    let build = new_build(build)?;
+    let id = save_new_build(&folder.0, &matchup, &build).map_err(|error| error.to_string())?;
+    cues.builds_changed();
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn delete_build(
+    folder: State<'_, BuildsFolder>,
+    cues: State<'_, Arc<CueControl>>,
+    id: String,
+) -> Result<(), String> {
+    delete_build_file(&folder.0, &id).map_err(|error| error.to_string())?;
+    cues.builds_changed();
+    Ok(())
+}
+
+/// Names a step's `unit` can be checked against, for suggestions and hints.
+#[tauri::command]
+pub fn known_build_units() -> Vec<&'static str> {
+    known_names()
 }
 
 #[derive(Debug, Serialize)]

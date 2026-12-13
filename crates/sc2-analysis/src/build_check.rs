@@ -113,6 +113,15 @@ fn normalize(name: &str) -> String {
         .collect()
 }
 
+/// Every name a plan's `unit` can be checked against, e.g. for suggestions while editing.
+pub fn known_names() -> Vec<&'static str> {
+    BUILD_SECONDS
+        .iter()
+        .map(|(known, _)| *known)
+        .chain(STRUCTURES.iter().copied())
+        .collect()
+}
+
 /// The replay name for a plan's name, if it is one this module knows.
 pub fn known_name(name: &str) -> Option<&'static str> {
     let wanted = normalize(name);

@@ -40,9 +40,14 @@ pub struct BuildOrderStep {
 pub enum BuildError {
     Io(std::io::Error),
     Toml(toml::de::Error),
-    BadTime { step: usize, time: String },
+    BadTime {
+        step: usize,
+        time: String,
+    },
     Write(toml::ser::Error),
     NotAMatchup(String),
+    /// Not `<matchup>/<file>.toml` inside the builds folder.
+    BadId(String),
 }
 
 impl fmt::Display for BuildError {
@@ -55,6 +60,7 @@ impl fmt::Display for BuildError {
             }
             Self::Write(error) => write!(f, "{error}"),
             Self::NotAMatchup(name) => write!(f, "{name:?} is not a matchup such as PvZ"),
+            Self::BadId(id) => write!(f, "{id:?} is not a build such as PvZ/blink.toml"),
         }
     }
 }
@@ -130,8 +136,27 @@ pub struct NewBuild {
 pub struct NewBuildStep {
     pub at_seconds: f64,
     pub text: String,
+    pub say: Option<String>,
     pub unit: Option<String>,
     pub count: Option<u32>,
+}
+
+impl NewBuildStep {
+    /// A step as edited, leaving out what the file would get anyway: an empty `say`, and a
+    /// `unit` and `count` that only repeat the text ("Gateway ×3" already says Gateway, 3).
+    pub fn edited(at_seconds: f64, text: &str, say: &str, unit: &str, count: u32) -> Self {
+        let text = text.trim();
+        let (text_unit, text_count) = split_count(text);
+        let unit = unit.trim();
+        let non_empty = |value: &str| (!value.is_empty()).then(|| value.to_owned());
+        Self {
+            at_seconds,
+            text: text.to_owned(),
+            say: non_empty(say.trim()),
+            unit: (unit != text_unit).then(|| non_empty(unit)).flatten(),
+            count: (count != text_count).then_some(count),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -145,6 +170,7 @@ struct BuildFileOut<'a> {
 struct StepFileOut<'a> {
     time: String,
     text: &'a str,
+    say: Option<&'a str>,
     unit: Option<&'a str>,
     count: Option<u32>,
 }
@@ -152,6 +178,8 @@ struct StepFileOut<'a> {
 const WRITTEN_HEADER: &str = "# Written by SC2 Helper; edit it as you like. The example build \
                               (PvZ/dt-prism-example.toml) explains the fields.\n\n";
 const FALLBACK_FILE_STEM: &str = "build";
+/// Not `toml`, so the loader skips a file left over from an interrupted save.
+const TEMPORARY_EXTENSION: &str = "toml-saving";
 /// Gives up finding a free file name after this many tries; only reachable with a full folder.
 const MAX_NAME_TRIES: u32 = 1000;
 
@@ -166,6 +194,7 @@ pub fn build_file_text(build: &NewBuild) -> Result<String, BuildError> {
             .map(|step| StepFileOut {
                 time: format_clock(step.at_seconds),
                 text: &step.text,
+                say: step.say.as_deref(),
                 unit: step.unit.as_deref(),
                 count: step.count,
             })
@@ -204,6 +233,44 @@ pub fn save_new_build(dir: &Path, matchup: &str, build: &NewBuild) -> Result<Str
     Err(BuildError::Io(std::io::Error::other(
         "no free file name for the build",
     )))
+}
+
+/// Replaces an existing build's file; its name stays, so a picked build stays picked.
+/// Written to a temporary file first, so a reader never sees half a build.
+pub fn overwrite_build(dir: &Path, id: &str, build: &NewBuild) -> Result<(), BuildError> {
+    let path = build_path(dir, id)?;
+    if !path.is_file() {
+        return Err(BuildError::Io(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("{id} no longer exists"),
+        )));
+    }
+    let text = build_file_text(build)?;
+    let temporary = path.with_extension(TEMPORARY_EXTENSION);
+    std::fs::write(&temporary, text)
+        .and_then(|()| std::fs::rename(&temporary, &path))
+        .map_err(BuildError::Io)
+}
+
+pub fn delete_build(dir: &Path, id: &str) -> Result<(), BuildError> {
+    std::fs::remove_file(build_path(dir, id)?).map_err(BuildError::Io)
+}
+
+/// The file of a build id, refusing anything that would reach outside its matchup folder.
+fn build_path(dir: &Path, id: &str) -> Result<PathBuf, BuildError> {
+    let bad_id = || BuildError::BadId(id.to_owned());
+    let (matchup, file) = id.split_once('/').ok_or_else(bad_id)?;
+    let file_path = Path::new(file);
+    let is_plain_name = file_path.file_name() == Some(file.as_ref())
+        && !file.starts_with('.')
+        && !file.contains(['/', '\\'])
+        && file_path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case(BUILD_EXTENSION));
+    if !is_matchup(matchup) || !is_plain_name {
+        return Err(bad_id());
+    }
+    Ok(dir.join(matchup).join(file))
 }
 
 /// "herO PvT – Washout LE" → "hero-pvt-washout-le".
@@ -400,12 +467,14 @@ mod tests {
                 NewBuildStep {
                     at_seconds: 19.6,
                     text: "Pylon".to_owned(),
+                    say: None,
                     unit: Some("Pylon".to_owned()),
                     count: Some(1),
                 },
                 NewBuildStep {
                     at_seconds: 200.0,
                     text: "Gateway ×2".to_owned(),
+                    say: Some("Two gates".to_owned()),
                     unit: Some("Gateway".to_owned()),
                     count: Some(2),
                 },
@@ -452,5 +521,54 @@ mod tests {
         assert_eq!(second.unwrap(), "PvT/hero-pvt-washout-le-2.toml");
         assert!(matches!(bad, Err(BuildError::NotAMatchup(_))));
         assert_eq!((builds.len(), errors.len()), (2, 0));
+    }
+
+    #[test]
+    fn edited_steps_leave_out_what_the_text_says() {
+        let step = NewBuildStep::edited(20.0, " Gateway ×3 ", " ", "Gateway", 3);
+        assert_eq!(
+            (step.text.as_str(), step.say, step.unit, step.count),
+            ("Gateway ×3", None, None, None)
+        );
+        let step = NewBuildStep::edited(20.0, "Warp in DTs", "DTs", "DarkTemplar", 4);
+        assert_eq!(
+            (step.say.as_deref(), step.unit.as_deref(), step.count),
+            (Some("DTs"), Some("DarkTemplar"), Some(4))
+        );
+    }
+
+    #[test]
+    fn overwrite_and_delete_stay_inside_the_builds_folder() {
+        let dir = std::env::temp_dir().join(format!("sc2-live-edit-{}", std::process::id()));
+        let id = save_new_build(&dir, "PvT", &new_build()).unwrap();
+        let mut renamed = new_build();
+        renamed.name = "Renamed".to_owned();
+        overwrite_build(&dir, &id, &renamed).unwrap();
+        let (builds, _) = load_builds(&dir);
+        let bad_ids = [
+            "../x.toml",
+            "PvT/../x.toml",
+            "PvT/.hidden.toml",
+            "PvT/x.txt",
+            "Nope/x.toml",
+            "PvT",
+        ];
+        let refused = bad_ids.iter().all(|bad| {
+            matches!(
+                overwrite_build(&dir, bad, &renamed),
+                Err(BuildError::BadId(_))
+            )
+        });
+        let missing = overwrite_build(&dir, "PvT/missing.toml", &renamed);
+        delete_build(&dir, &id).unwrap();
+        let (after_delete, _) = load_builds(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            (builds.len(), builds[0].id.as_str(), builds[0].name.as_str()),
+            (1, id.as_str(), "Renamed")
+        );
+        assert!(refused, "ids reaching outside are refused");
+        assert!(matches!(missing, Err(BuildError::Io(_))));
+        assert!(after_delete.is_empty());
     }
 }

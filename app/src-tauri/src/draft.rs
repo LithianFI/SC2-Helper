@@ -171,6 +171,7 @@ fn new_build_step(step: &DraftStep) -> NewBuildStep {
     NewBuildStep {
         at_seconds: step.at_seconds,
         text: step.text(),
+        say: None,
         unit: Some(step.unit.to_owned()),
         // A count of one is the default; leaving it out keeps the file short.
         count: (step.count > 1).then_some(step.count),

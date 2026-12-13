@@ -7,7 +7,8 @@ mod cues;
 
 pub use builds::{
     BuildError, BuildFileError, BuildOrder, BuildOrderStep, NewBuild, NewBuildStep,
-    build_file_text, is_matchup, load_builds, parse_build, save_new_build,
+    build_file_text, delete_build, is_matchup, load_builds, overwrite_build, parse_build,
+    save_new_build,
 };
 pub use cues::CueTracker;
 

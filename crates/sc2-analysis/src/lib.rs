@@ -12,7 +12,7 @@ mod timings;
 mod workers;
 
 pub use build_check::{
-    PlannedStep, StartedItem, StepCheck, check_build, known_name, started_items,
+    PlannedStep, StartedItem, StepCheck, check_build, known_name, known_names, started_items,
 };
 pub use build_draft::{DraftStep, draft_build, readable_name};
 pub use chrono::ChronoUsage;

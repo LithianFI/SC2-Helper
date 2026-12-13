@@ -157,6 +157,10 @@ export const onLiveChanged = (handler: (view: LiveView) => void): Promise<Unlist
 export interface BuildStep {
   atSeconds: number;
   text: string;
+  say: string | null;
+  /** What the step is checked against: the file's unit, else taken from the text. */
+  unit: string;
+  count: number;
 }
 
 export interface Build {
@@ -178,6 +182,21 @@ export interface BuildsView {
 
 export const listBuilds = () => invoke<BuildsView>("list_builds");
 export const selectBuild = (matchup: string, id: string) => invoke<void>("select_build", { matchup, id });
+
+/** A build as the Builds tab edits it; empty strings mean "not set". */
+export interface BuildEdit {
+  name: string;
+  notes: string;
+  steps: { atSeconds: number; text: string; say: string; unit: string; count: number }[];
+}
+
+/** Saves over an existing build, keeping its file name. */
+export const saveBuild = (id: string, build: BuildEdit) => invoke<void>("save_build", { id, build });
+/** Saves as a new file in the matchup's folder; returns its id. */
+export const createBuild = (matchup: string, build: BuildEdit) => invoke<string>("create_build", { matchup, build });
+export const deleteBuild = (id: string) => invoke<void>("delete_build", { id });
+/** Names a step's unit can be checked against. */
+export const knownBuildUnits = () => invoke<string[]>("known_build_units");
 
 export interface CueSettings {
   isMuted: boolean;

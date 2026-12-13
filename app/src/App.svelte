@@ -19,6 +19,7 @@
   import LivePanel from "./lib/LivePanel.svelte";
   import TrendsPage from "./lib/TrendsPage.svelte";
   import ProPage from "./lib/ProPage.svelte";
+  import BuildsPage from "./lib/BuildsPage.svelte";
 
   const ALL_MATCHUPS = "all";
 
@@ -30,7 +31,7 @@
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
   let selectedGameId = $state<number | null>(null);
-  let tab = $state<"games" | "trends" | "pro" | "live" | "settings">("games");
+  let tab = $state<"games" | "trends" | "pro" | "builds" | "live" | "settings">("games");
   let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [] });
 
   // What the settings include; the Settings page itself sees every game.
@@ -80,6 +81,7 @@
   <button class:active={tab === "games"} onclick={() => (tab = "games")}>Games</button>
   <button class:active={tab === "trends"} onclick={() => (tab = "trends")}>Trends</button>
   <button class:active={tab === "pro"} onclick={() => (tab = "pro")}>Pro</button>
+  <button class:active={tab === "builds"} onclick={() => (tab = "builds")}>Builds</button>
   <button class:active={tab === "live"} onclick={() => (tab = "live")}>Live</button>
   <button class:active={tab === "settings"} onclick={() => (tab = "settings")}>Settings</button>
 </StatusBar>
@@ -88,6 +90,8 @@
   <LivePanel />
 {:else if tab === "trends"}
   <TrendsPage games={includedGames} {proRows} />
+{:else if tab === "builds"}
+  <BuildsPage />
 {:else if tab === "pro"}
   <ProPage {status} />
 {:else if tab === "settings"}

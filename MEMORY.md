@@ -19,7 +19,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Version pins: Tauri 2.x and plugins 2.x (3.0 is alpha). TypeScript 6 (svelte-check lacks TS 7).
 - Svelte 5 trims whitespace at tag edges: write separators as `{" vs "}`.
 - Done: parse, analysis, store/watch, replay list, game page, live mode (no second window: user decision),
-  planned vs actual, economy + Trends, settings, pro library parts 1–3. Next: Builds tab (below).
+  planned vs actual, economy + Trends, settings, pro library (import, benchmarks, save as build),
+  Builds tab. Next step not yet chosen.
 
 ## Pro replay library
 - Folders via `tauri-plugin-dialog`, setting `library.reference_folders` (newline-separated); recursive scan
@@ -33,7 +34,10 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
   ×N, cut-off default 6:00) → `sc2_live::save_new_build` writes `builds/<matchup>/<slug>.toml`, never
   overwriting. Protoss only until verified for other races (user decision). Matches the example build
   from Old Sun Temple (6) within ~1 s.
-- Next: Builds tab — list all builds, edit them in the app (agreed 2026-12-13).
+- Builds tab: form editor (user choice over raw TOML; hand-written comments are lost on save). Save keeps
+  the file name (Live selection stays); `sc2_live::overwrite_build`/`delete_build` refuse ids outside
+  `<matchup>/<file>.toml`. Empty unit/count = from the text (`NewBuildStep::edited`, `buildEdit.ts`).
+  Leaving the tab drops unsaved edits without asking (only switching builds asks).
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.
