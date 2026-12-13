@@ -81,6 +81,8 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Placeholder icon; Wayland window shows a generic icon in dev mode.
 - Speech sounds robotic (speech-dispatcher → espeak-ng). User wants natural speech later: e.g. a Piper
   neural voice as the speech-dispatcher module (no app change), or pre-rendered clips per step.
+- Spending quotient reads ~105–120 for the user (ladder norm quoted 60–80): likely income units differ from
+  the WoL-era formula. Treated as relative for now; recalibrate with the pro replay pack (user decision).
 - Race names in replays may be localized on non-English clients → `Race::Unknown`.
 - Morphs (`UnitTypeChange`: WarpGate, Lair, etc.) are in `UnitLife::type_changes` but not yet in build orders.
 - Unit owner changes (Neural Parasite etc.) are ignored.

@@ -3,7 +3,7 @@
 use crate::detail::GameDetail;
 use crate::library::{Library, LibraryStatus};
 use crate::live::{LiveView, SharedLiveView};
-use sc2_model::{Replay, ToonHandle};
+use sc2_model::{GameLoop, Replay, ToonHandle};
 use sc2_store::{GameKind, GameSummary};
 use serde::Serialize;
 use tauri::State;
@@ -24,12 +24,31 @@ pub struct GameRow {
     pub supply_blocked_seconds: Option<f64>,
     pub chrono_used_percent: Option<f64>,
     pub probe_idle_percent: Option<f64>,
+    pub spending_quotient: Option<f64>,
+    pub average_unspent: Option<f64>,
+    pub average_income: Option<f64>,
+    pub second_base_seconds: Option<f64>,
+    pub third_base_seconds: Option<f64>,
+    pub first_gas_seconds: Option<f64>,
+    pub cybernetics_core_seconds: Option<f64>,
+    /// Workers and income at fixed game times (only those the game lasted to).
+    pub checkpoints: Vec<CheckpointRow>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckpointRow {
+    pub minute: u32,
+    pub workers: i32,
+    pub income: i32,
 }
 
 const PERCENT: f64 = 100.0;
 
 fn to_row(owner: &str, game: GameSummary) -> GameRow {
     let metrics = game.owner_metrics.as_ref();
+    let economy = metrics.and_then(|metrics| metrics.economy.as_ref());
+    let timings = metrics.map(|metrics| &metrics.timings);
     GameRow {
         id: game.id,
         owner: owner.to_owned(),
@@ -51,6 +70,30 @@ fn to_row(owner: &str, game: GameSummary) -> GameRow {
         probe_idle_percent: metrics.and_then(|metrics| {
             ratio_percent(metrics.probe_idle_seconds?, metrics.probe_nexus_seconds?)
         }),
+        spending_quotient: economy.map(|economy| economy.spending_quotient),
+        average_unspent: economy.map(|economy| economy.average_unspent),
+        average_income: economy.map(|economy| economy.average_income),
+        second_base_seconds: seconds_of(timings.and_then(|timings| timings.second_base)),
+        third_base_seconds: seconds_of(timings.and_then(|timings| timings.third_base)),
+        first_gas_seconds: seconds_of(timings.and_then(|timings| timings.first_gas)),
+        cybernetics_core_seconds: seconds_of(timings.and_then(|timings| timings.cybernetics_core)),
+        checkpoints: metrics.map_or_else(Vec::new, |metrics| {
+            metrics.checkpoints.iter().map(checkpoint_row).collect()
+        }),
+    }
+}
+
+fn seconds_of(at: Option<GameLoop>) -> Option<f64> {
+    at.map(GameLoop::as_seconds)
+}
+
+const SECONDS_PER_MINUTE: f64 = 60.0;
+
+fn checkpoint_row(checkpoint: &sc2_analysis::Checkpoint) -> CheckpointRow {
+    CheckpointRow {
+        minute: (checkpoint.at.as_seconds() / SECONDS_PER_MINUTE).round() as u32,
+        workers: checkpoint.workers,
+        income: checkpoint.income,
     }
 }
 

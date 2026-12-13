@@ -1,5 +1,5 @@
 use super::*;
-use sc2_analysis::Period;
+use sc2_analysis::{Checkpoint, Economy, KeyTimings, Period};
 use sc2_model::{Player, ToonHandle};
 
 const OWNER: ToonHandle = ToonHandle {
@@ -49,7 +49,20 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
         player_id,
         supply_blocks: vec![Period::new(GameLoop(0), GameLoop::from_seconds(blocked))],
         supply_blocked_seconds: blocked,
-        workers_at: vec![(GameLoop(4032), 30)],
+        checkpoints: vec![Checkpoint {
+            at: GameLoop(5376),
+            workers: 30,
+            income: 1200,
+        }],
+        economy: Some(Economy {
+            average_unspent: 400.0,
+            average_income: 1500.0,
+            spending_quotient: 80.0,
+        }),
+        timings: KeyTimings {
+            second_base: Some(GameLoop(1960)),
+            ..KeyTimings::default()
+        },
         chrono: None,
         probe_production: None,
     }
@@ -182,4 +195,16 @@ fn settings_round_trip_and_overwrite() {
         store.setting("build.PvZ").unwrap().as_deref(),
         Some("PvZ/b.toml")
     );
+}
+
+#[test]
+fn economy_timings_and_checkpoints_round_trip() {
+    let mut store = Store::open_in_memory().unwrap();
+    save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
+    let games = store.games(OWNER).unwrap();
+    let metrics = games[0].owner_metrics.as_ref().unwrap();
+    let expected = analysis(2, 12.0);
+    assert_eq!(metrics.economy, expected.economy);
+    assert_eq!(metrics.timings, expected.timings);
+    assert_eq!(metrics.checkpoints, expected.checkpoints);
 }

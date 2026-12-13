@@ -1,7 +1,7 @@
 //! The single-game page's data, built from a re-read replay and its analysis.
 
 use sc2_analysis::{AnalysisSettings, Period, PlayerAnalysis, analyse_player};
-use sc2_model::{BuildStepKind, Player, Replay, StatsSnapshot, ToonHandle};
+use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
 use serde::Serialize;
 
 /// The usable supply cap; providers beyond it add nothing.
@@ -26,6 +26,10 @@ pub struct GameDetail {
     pub supply_blocks: Vec<TimeRange>,
     pub probe_gaps: Vec<TimeRange>,
     pub chrono: Option<ChronoSummary>,
+    pub spending_quotient: Option<f64>,
+    pub average_unspent: Option<f64>,
+    pub second_base_seconds: Option<f64>,
+    pub third_base_seconds: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +82,10 @@ pub fn game_detail(replay: &Replay, owner: ToonHandle) -> Option<GameDetail> {
     let player = shown_player(replay, owner)?;
     let analysis = analyse_player(replay, player.player_id, &AnalysisSettings::default());
     let build = replay.build_of(player.player_id);
+    let economy = analysis
+        .as_ref()
+        .and_then(|analysis| analysis.economy.as_ref());
+    let timings = analysis.as_ref().map(|analysis| &analysis.timings);
     Some(GameDetail {
         map: replay.map.clone(),
         ended_at_unix: replay.ended_at_unix,
@@ -105,6 +113,14 @@ pub fn game_detail(replay: &Replay, owner: ToonHandle) -> Option<GameDetail> {
                 .map(|production| &production.idle[..]),
         ),
         chrono: analysis.as_ref().and_then(chrono_summary),
+        spending_quotient: economy.map(|economy| economy.spending_quotient),
+        average_unspent: economy.map(|economy| economy.average_unspent),
+        second_base_seconds: timings
+            .and_then(|timings| timings.second_base)
+            .map(GameLoop::as_seconds),
+        third_base_seconds: timings
+            .and_then(|timings| timings.third_base)
+            .map(GameLoop::as_seconds),
     })
 }
 
@@ -176,7 +192,6 @@ fn chrono_summary(analysis: &PlayerAnalysis) -> Option<ChronoSummary> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sc2_model::GameLoop;
 
     fn snapshot(at: u32, workers: i32) -> StatsSnapshot {
         StatsSnapshot {

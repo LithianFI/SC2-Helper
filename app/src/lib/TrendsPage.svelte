@@ -1,0 +1,136 @@
+<script lang="ts">
+  import type { GameRow } from "./api";
+  import { endedAt } from "./format";
+  import TrendChart from "./TrendChart.svelte";
+  import { TREND_METRICS, average, rollingAverage } from "./trends";
+
+  /** All games, newest first, as the Games tab has them. */
+  let { games }: { games: GameRow[] } = $props();
+
+  const ALL = "all";
+  const RANGES = [
+    { label: "Last 20", count: 20 },
+    { label: "Last 50", count: 50 },
+    { label: "All", count: Infinity },
+  ];
+  const SMOOTHING_GAMES = 5;
+  const PERCENT = 100;
+
+  let matchup = $state(ALL);
+  let rangeCount = $state(RANGES[0].count);
+
+  const played = $derived(games.filter((game) => game.kind === "played"));
+  const matchups = $derived([...new Set(played.map((game) => game.matchup ?? ""))].filter(Boolean).sort());
+  // Oldest first, so the charts read left to right.
+  const selected = $derived(
+    played
+      .filter((game) => matchup === ALL || game.matchup === matchup)
+      .slice(0, rangeCount)
+      .reverse(),
+  );
+  const wins = $derived(selected.filter((game) => game.result === "Win").length);
+  const labels = $derived(selected.map((game) => `${endedAt(game.endedAtUnix)} · ${game.map}`));
+  const series = $derived(
+    TREND_METRICS.map((metric) => {
+      const values = selected.map(metric.value);
+      return { metric, values, smoothed: rollingAverage(values, SMOOTHING_GAMES), mean: average(values) };
+    }),
+  );
+</script>
+
+<main>
+  <div class="filters">
+    <label>
+      Matchup
+      <select bind:value={matchup}>
+        <option value={ALL}>All</option>
+        {#each matchups as option (option)}<option value={option}>{option}</option>{/each}
+      </select>
+    </label>
+    <label>
+      Games
+      <select bind:value={rangeCount}>
+        {#each RANGES as range (range.label)}<option value={range.count}>{range.label}</option>{/each}
+      </select>
+    </label>
+  </div>
+
+  {#if selected.length === 0}
+    <p class="muted">No played games for this selection.</p>
+  {:else}
+    <section class="summary panel">
+      <div>
+        <span class="heading">Games</span>
+        <strong>{selected.length}</strong>
+      </div>
+      <div>
+        <span class="heading">Win rate</span>
+        <strong>{Math.round((wins / selected.length) * PERCENT)}%</strong>
+      </div>
+      {#each series as { metric, mean } (metric.label)}
+        <div>
+          <span class="heading">{metric.label}</span>
+          <strong>{mean === null ? "–" : metric.format(mean)}</strong>
+        </div>
+      {/each}
+    </section>
+
+    {#key selected}
+      <div class="charts">
+        {#each series as { metric, values, smoothed } (metric.label)}
+          <TrendChart
+            title={metric.label}
+            hint={metric.isHigherBetter ? "higher is better" : "lower is better"}
+            {labels}
+            {values}
+            {smoothed}
+            format={metric.format}
+          />
+        {/each}
+      </div>
+    {/key}
+  {/if}
+</main>
+
+<style>
+  main {
+    padding: 12px 16px;
+  }
+  .filters {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 12px;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 28px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+  }
+  .summary div {
+    display: flex;
+    flex-direction: column;
+  }
+  .summary .heading {
+    margin: 0 0 2px;
+  }
+  .summary strong {
+    font-size: 18px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 12px;
+  }
+  .muted {
+    color: var(--muted);
+  }
+</style>

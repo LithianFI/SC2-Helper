@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 
 /// Bump when the schema changes, and add the step to `migrate`.
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE games (
@@ -76,6 +76,31 @@ CREATE TABLE settings (
 );
 ";
 
+/// Economy and key timings per player; checkpoints gain income and replace `player_workers`.
+/// Existing rows are refilled by re-importing, which the analysis version bump that came
+/// with this triggers.
+const SCHEMA_V3: &str = "
+ALTER TABLE player_metrics ADD COLUMN average_unspent REAL;
+ALTER TABLE player_metrics ADD COLUMN average_income REAL;
+ALTER TABLE player_metrics ADD COLUMN spending_quotient REAL;
+ALTER TABLE player_metrics ADD COLUMN second_base_loop INTEGER;
+ALTER TABLE player_metrics ADD COLUMN third_base_loop INTEGER;
+ALTER TABLE player_metrics ADD COLUMN first_gas_loop INTEGER;
+ALTER TABLE player_metrics ADD COLUMN cybernetics_core_loop INTEGER;
+
+CREATE TABLE player_checkpoints (
+    game_id   INTEGER NOT NULL,
+    player_id INTEGER NOT NULL,
+    at_loop   INTEGER NOT NULL,
+    workers   INTEGER NOT NULL,
+    -- Minerals + gas per minute.
+    income    INTEGER NOT NULL,
+    PRIMARY KEY (game_id, player_id, at_loop),
+    FOREIGN KEY (game_id, player_id) REFERENCES players (game_id, player_id) ON DELETE CASCADE
+);
+DROP TABLE player_workers;
+";
+
 pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "foreign_keys", true)?;
     let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -85,5 +110,34 @@ pub fn migrate(connection: &Connection) -> rusqlite::Result<()> {
     if version < 2 {
         connection.execute_batch(SCHEMA_V2)?;
     }
+    if version < 3 {
+        connection.execute_batch(SCHEMA_V3)?;
+    }
     connection.pragma_update(None, "user_version", SCHEMA_VERSION)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upgrades_a_version_2_database() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(SCHEMA_V1).unwrap();
+        connection.execute_batch(SCHEMA_V2).unwrap();
+        connection.pragma_update(None, "user_version", 2).unwrap();
+        migrate(&connection).unwrap();
+        let version: i32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        let has_old_table: bool = connection
+            .query_row(
+                "SELECT count(*) > 0 FROM sqlite_master WHERE name = 'player_workers'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!has_old_table);
+    }
 }

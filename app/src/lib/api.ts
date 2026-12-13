@@ -17,6 +17,16 @@ export interface GameRow {
   supplyBlockedSeconds: number | null;
   chronoUsedPercent: number | null;
   probeIdlePercent: number | null;
+  spendingQuotient: number | null;
+  averageUnspent: number | null;
+  /** Minerals + gas per minute, averaged over the game. */
+  averageIncome: number | null;
+  secondBaseSeconds: number | null;
+  thirdBaseSeconds: number | null;
+  firstGasSeconds: number | null;
+  cyberneticsCoreSeconds: number | null;
+  /** Workers and income at fixed minutes the game lasted to. */
+  checkpoints: { minute: number; workers: number; income: number }[];
 }
 
 export interface FolderInfo {
@@ -83,6 +93,10 @@ export interface GameDetail {
   supplyBlocks: TimeRange[];
   probeGaps: TimeRange[];
   chrono: ChronoSummary | null;
+  spendingQuotient: number | null;
+  averageUnspent: number | null;
+  secondBaseSeconds: number | null;
+  thirdBaseSeconds: number | null;
 }
 
 export const gameDetail = (id: number) => invoke<GameDetail>("game_detail", { id });

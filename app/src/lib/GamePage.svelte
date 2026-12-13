@@ -52,6 +52,20 @@
           </span>
         {/if}
         <span>{detail.workersBuilt} workers built</span>
+        {#if detail.spendingQuotient !== null}
+          <span title="Spending quotient: spending relative to income; higher is better">
+            SQ {Math.round(detail.spendingQuotient)}
+          </span>
+        {/if}
+        {#if detail.averageUnspent !== null}
+          <span>Avg. unspent {Math.round(detail.averageUnspent)}</span>
+        {/if}
+        {#if detail.secondBaseSeconds !== null}
+          <span>
+            2nd base {gameTime(detail.secondBaseSeconds)}{#if detail.thirdBaseSeconds !== null}, 3rd
+              {gameTime(detail.thirdBaseSeconds)}{/if}
+          </span>
+        {/if}
       </p>
     </header>
 

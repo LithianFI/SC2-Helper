@@ -5,6 +5,7 @@
   import GameTable from "./lib/GameTable.svelte";
   import GamePage from "./lib/GamePage.svelte";
   import LivePanel from "./lib/LivePanel.svelte";
+  import TrendsPage from "./lib/TrendsPage.svelte";
 
   const ALL_MATCHUPS = "all";
 
@@ -14,7 +15,7 @@
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
   let selectedGameId = $state<number | null>(null);
-  let tab = $state<"games" | "live">("games");
+  let tab = $state<"games" | "trends" | "live">("games");
 
   const matchups = $derived(
     [...new Set(games.filter((game) => game.kind === "played").map((game) => game.matchup ?? ""))]
@@ -53,11 +54,14 @@
 
 <StatusBar {status}>
   <button class:active={tab === "games"} onclick={() => (tab = "games")}>Games</button>
+  <button class:active={tab === "trends"} onclick={() => (tab = "trends")}>Trends</button>
   <button class:active={tab === "live"} onclick={() => (tab = "live")}>Live</button>
 </StatusBar>
 
 {#if tab === "live"}
   <LivePanel />
+{:else if tab === "trends"}
+  <TrendsPage {games} />
 {:else if selectedGameId !== null}
   {#key selectedGameId}
     <GamePage gameId={selectedGameId} onBack={() => (selectedGameId = null)} />

@@ -4,8 +4,9 @@
 mod schema;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use sc2_analysis::PlayerAnalysis;
+use sc2_analysis::{Checkpoint, Economy, KeyTimings, PlayerAnalysis};
 use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub use rusqlite::Error as StoreError;
@@ -70,6 +71,10 @@ pub struct PlayerMetrics {
     pub chrono_wasted: Option<f64>,
     pub probe_idle_seconds: Option<f64>,
     pub probe_nexus_seconds: Option<f64>,
+    pub economy: Option<Economy>,
+    pub timings: KeyTimings,
+    /// Workers and income at fixed game times, in time order.
+    pub checkpoints: Vec<Checkpoint>,
 }
 
 /// One game in the owner's list, with the owner's own result and metrics when they played.
@@ -186,7 +191,9 @@ impl Store {
             "SELECT g.id, g.kind, g.map, g.ended_at_unix, g.duration_loops, g.game_build,
                     p.race, p.result, p.matchup,
                     m.supply_blocked_seconds, m.supply_block_count, m.chrono_casts, m.chrono_available,
-                    m.chrono_wasted, m.probe_idle_seconds, m.probe_nexus_seconds
+                    m.chrono_wasted, m.probe_idle_seconds, m.probe_nexus_seconds,
+                    m.average_unspent, m.average_income, m.spending_quotient,
+                    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop
              FROM games g
              LEFT JOIN players p ON p.game_id = g.id AND p.toon = g.owner_toon
              LEFT JOIN player_metrics m ON m.game_id = p.game_id AND m.player_id = p.player_id
@@ -197,7 +204,41 @@ impl Store {
             params![owner.to_string(), MIN_GAME_DURATION.0],
             game_summary_from_row,
         )?;
-        rows.collect()
+        let mut games: Vec<GameSummary> = rows.collect::<StoreResult<_>>()?;
+        let mut checkpoints = self.owner_checkpoints(owner)?;
+        for game in &mut games {
+            if let Some(metrics) = &mut game.owner_metrics {
+                metrics.checkpoints = checkpoints.remove(&game.id).unwrap_or_default();
+            }
+        }
+        Ok(games)
+    }
+
+    /// The owner's checkpoints in every game they played, by game id.
+    fn owner_checkpoints(&self, owner: ToonHandle) -> StoreResult<HashMap<i64, Vec<Checkpoint>>> {
+        let mut statement = self.connection.prepare(
+            "SELECT c.game_id, c.at_loop, c.workers, c.income
+             FROM player_checkpoints c
+             JOIN players p ON p.game_id = c.game_id AND p.player_id = c.player_id
+             WHERE p.toon = ?1
+             ORDER BY c.game_id, c.at_loop",
+        )?;
+        let rows = statement.query_map([owner.to_string()], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                Checkpoint {
+                    at: GameLoop(row.get(1)?),
+                    workers: row.get(2)?,
+                    income: row.get(3)?,
+                },
+            ))
+        })?;
+        let mut by_game: HashMap<i64, Vec<Checkpoint>> = HashMap::new();
+        for row in rows {
+            let (game_id, checkpoint) = row?;
+            by_game.entry(game_id).or_default().push(checkpoint);
+        }
+        Ok(by_game)
     }
 
     /// The replay file of a stored game (any one, if copies exist); `None` if the id is unknown.
@@ -308,10 +349,14 @@ fn insert_analysis(
 ) -> StoreResult<()> {
     let chrono = analysis.chrono.as_ref();
     let probes = analysis.probe_production.as_ref();
+    let economy = analysis.economy.as_ref();
+    let timings = &analysis.timings;
     transaction.execute(
         "INSERT INTO player_metrics (game_id, player_id, supply_blocked_seconds, supply_block_count, chrono_casts,
-                                     chrono_available, chrono_wasted, probe_idle_seconds, probe_nexus_seconds)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                                     chrono_available, chrono_wasted, probe_idle_seconds, probe_nexus_seconds,
+                                     average_unspent, average_income, spending_quotient,
+                                     second_base_loop, third_base_loop, first_gas_loop, cybernetics_core_loop)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
             game_id,
             analysis.player_id,
@@ -322,12 +367,26 @@ fn insert_analysis(
             chrono.map(|usage| usage.casts_wasted),
             probes.map(|production| production.idle_seconds),
             probes.map(|production| production.nexus_seconds),
+            economy.map(|economy| economy.average_unspent),
+            economy.map(|economy| economy.average_income),
+            economy.map(|economy| economy.spending_quotient),
+            timings.second_base.map(|at| at.0),
+            timings.third_base.map(|at| at.0),
+            timings.first_gas.map(|at| at.0),
+            timings.cybernetics_core.map(|at| at.0),
         ],
     )?;
-    for (at, workers) in &analysis.workers_at {
+    for checkpoint in &analysis.checkpoints {
         transaction.execute(
-            "INSERT INTO player_workers (game_id, player_id, at_loop, workers) VALUES (?1, ?2, ?3, ?4)",
-            params![game_id, analysis.player_id, at.0, workers],
+            "INSERT INTO player_checkpoints (game_id, player_id, at_loop, workers, income)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                game_id,
+                analysis.player_id,
+                checkpoint.at.0,
+                checkpoint.workers,
+                checkpoint.income
+            ],
         )?;
     }
     Ok(())
@@ -363,6 +422,14 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
             chrono_wasted: row.get(13)?,
             probe_idle_seconds: row.get(14)?,
             probe_nexus_seconds: row.get(15)?,
+            economy: economy_from_row(row)?,
+            timings: KeyTimings {
+                second_base: row.get::<_, Option<u32>>(19)?.map(GameLoop),
+                third_base: row.get::<_, Option<u32>>(20)?.map(GameLoop),
+                first_gas: row.get::<_, Option<u32>>(21)?.map(GameLoop),
+                cybernetics_core: row.get::<_, Option<u32>>(22)?.map(GameLoop),
+            },
+            checkpoints: Vec::new(),
         }),
         None => None,
     };
@@ -377,6 +444,20 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
         owner_result: result.as_deref().map(GameResult::from_replay_name),
         matchup: row.get(8)?,
         owner_metrics,
+    })
+}
+
+fn economy_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<Economy>> {
+    let average_unspent: Option<f64> = row.get(16)?;
+    let average_income: Option<f64> = row.get(17)?;
+    let spending_quotient: Option<f64> = row.get(18)?;
+    Ok(match (average_unspent, average_income, spending_quotient) {
+        (Some(average_unspent), Some(average_income), Some(spending_quotient)) => Some(Economy {
+            average_unspent,
+            average_income,
+            spending_quotient,
+        }),
+        _ => None,
     })
 }
 

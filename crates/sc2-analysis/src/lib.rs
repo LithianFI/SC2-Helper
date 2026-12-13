@@ -3,22 +3,26 @@
 mod abilities;
 mod build_check;
 mod chrono;
+mod economy;
 mod period;
 mod probes;
 mod supply;
+mod timings;
 mod workers;
 
 pub use build_check::{PlannedStep, StepCheck, check_build, known_name};
 pub use chrono::ChronoUsage;
+pub use economy::Economy;
 pub use period::Period;
 pub use probes::ProbeProduction;
-pub use workers::WORKER_CHECKPOINT_MINUTES;
+pub use timings::KeyTimings;
+pub use workers::{CHECKPOINT_MINUTES, Checkpoint};
 
-use sc2_model::{Command, GameLoop, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
+use sc2_model::{Command, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 1;
+pub const ANALYSIS_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -43,7 +47,11 @@ pub struct PlayerAnalysis {
     pub player_id: u8,
     pub supply_blocks: Vec<Period>,
     pub supply_blocked_seconds: f64,
-    pub workers_at: Vec<(GameLoop, i32)>,
+    /// Workers and income at fixed game times.
+    pub checkpoints: Vec<Checkpoint>,
+    /// `None` when the replay has no stats for the player.
+    pub economy: Option<Economy>,
+    pub timings: KeyTimings,
     /// Protoss only; also `None` when the game build's ability ids are unknown.
     pub chrono: Option<ChronoUsage>,
     /// Protoss only.
@@ -78,7 +86,12 @@ pub fn analyse_player(
         player_id,
         supply_blocked_seconds: period::total_seconds(&supply_blocks),
         supply_blocks,
-        workers_at: workers::workers_at_checkpoints(&snapshots, replay.duration),
+        checkpoints: workers::checkpoints(&snapshots, replay.duration),
+        economy: economy::economy(&snapshots, replay.duration),
+        timings: replay
+            .build_of(player_id)
+            .map(timings::key_timings)
+            .unwrap_or_default(),
         chrono,
         probe_production,
     })
