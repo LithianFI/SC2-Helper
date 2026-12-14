@@ -1,19 +1,56 @@
+/* Colour roles. Components use these names, never raw colours, so a palette is this one block.
+   Canvas charts read them too (lib/theme.ts). */
 :root {
   color-scheme: dark;
+
+  /* Surfaces */
   --bg: #070d1a;
+  --bg-glow: rgba(40, 90, 170, 0.28);
+  --bg-top: #0a1426;
   --panel: rgba(14, 30, 56, 0.6);
   --panel-solid: #0c1a30;
   --panel-shadow: inset 0 0 16px rgba(70, 160, 255, 0.07);
+  --header-bg: linear-gradient(180deg, rgba(20, 42, 78, 0.9), rgba(10, 22, 42, 0.9));
+  --header-shadow: 0 1px 12px rgba(40, 110, 200, 0.18);
+
+  /* Edges: decorative ones (panels, dividers) may be faint; control edges keep 3:1 (WCAG 1.4.11). */
   --border: #1d3658;
   --border-strong: #2d5a8c;
+  --row-divider: rgba(29, 54, 88, 0.6);
+  --edge-control: #4a77a8;
+  --edge-control-hover: #6f9fd4;
+
+  /* Text */
   --text: #d9e6f5;
   --muted: #7d91ad;
+
+  /* Interaction */
   --accent: #4cb4ff;
   --accent-glow: 0 0 8px rgba(76, 180, 255, 0.55);
+  --on-accent: #06101e;
+  --row-hover: rgba(40, 90, 160, 0.18);
+  --focus: #8fd0ff;
+
+  /* Meaning */
   --win: #5fcf80;
   --loss: #e06c6c;
+  --danger-hover: rgba(224, 108, 108, 0.15);
   --warn: #e0b050;
   --benchmark: #c9a0ff;
+
+  /* Charts. Canvas can't mix colours with CSS, so bands are spelled out. */
+  --chart-grid: #1a2f4d;
+  --minerals: #7fb8ff;
+  --vespene: #5fcf80;
+  --supply-block-band: rgba(224, 108, 108, 0.18);
+  --probe-gap-band: rgba(224, 176, 80, 0.15);
+  --benchmark-band: rgba(201, 160, 255, 0.12);
+
+  /* A chevron in --muted; data URIs can't use variables. */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237d91ad' stroke-width='1.5'/%3E%3C/svg%3E");
+
+  --radius: 3px;
+
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   color: var(--text);
@@ -24,53 +61,195 @@ body {
   min-height: 100vh;
   /* A faint glow from the top, like the game's menus, on deep navy. */
   background:
-    radial-gradient(ellipse 80% 50% at 60% -10%, rgba(40, 90, 170, 0.28), transparent 70%),
-    linear-gradient(180deg, #0a1426 0%, var(--bg) 60%);
+    radial-gradient(ellipse 80% 50% at 60% -10%, var(--bg-glow), transparent 70%),
+    linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 60%);
   background-attachment: fixed;
 }
 
+/* ---- Controls ---- */
+
 button,
 select,
-input[type="number"] {
+input:not([type="checkbox"], [type="radio"]),
+textarea {
   font: inherit;
   color: inherit;
   background: var(--panel-solid);
-  border: 1px solid var(--border);
-  border-radius: 3px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius);
   padding: 4px 8px;
 }
 
-button:hover,
-select:hover {
-  border-color: var(--border-strong);
+textarea {
+  resize: vertical;
 }
 
-button:focus,
-select:focus,
-input:focus {
+/* Our own arrow: native selects look different per platform (grey on WebKitGTK). */
+select {
+  appearance: none;
+  padding-right: 26px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+}
+
+button:hover:not(:disabled),
+select:hover:not(:disabled) {
+  border-color: var(--edge-control-hover);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The one main action of an area. */
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) {
+  border-color: var(--focus);
+  box-shadow: var(--accent-glow);
+}
+
+/* Deletes and discards. */
+button.danger {
+  border-color: var(--loss);
+  color: var(--loss);
+}
+button.danger:hover:not(:disabled) {
+  border-color: var(--loss);
+  background: var(--danger-hover);
+}
+
+/* Entries in a sidebar list: rows, not boxes, so they don't look like inputs. */
+button.list-item {
+  text-align: left;
+  border-color: transparent;
+  background-color: transparent;
+}
+button.list-item:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: var(--row-hover);
+}
+button.list-item.active {
+  background-color: var(--row-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Icon-only buttons get a square, easier-to-hit target. */
+button.icon {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 2px 6px;
+}
+
+/* Mouse clicks show no ring; keyboard focus always does (WCAG 2.4.7). */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+/* After a click, only fields being typed in keep the ring (see main.ts). */
+html[data-pointer] :is(button, select, [tabindex]):focus-visible {
   outline: none;
 }
 
-/* WebKit marks mouse clicks as focus-visible on selects, so this stays subtle. */
-button:focus-visible,
-select:focus-visible,
-input:focus-visible {
-  border-color: var(--accent);
+/* ---- Text ---- */
+
+.muted {
+  color: var(--muted);
+}
+.win {
+  color: var(--win);
+}
+.loss,
+.error {
+  color: var(--loss);
+}
+.warn {
+  color: var(--warn);
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Small uppercase section headings, used across panels. */
 .heading {
   margin: 0 0 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
 }
+/* A plain-text aside inside a heading, e.g. "higher is better". */
+.heading .hint {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+/* A short label: game kinds, opening tags, matchups. */
+.chip {
+  display: inline-block;
+  font-size: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 0 5px;
+  margin-right: 4px;
+}
+
+/* ---- Containers ---- */
 
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 4px;
   box-shadow: var(--panel-shadow);
+}
+
+/* Tables of data. Padding stays with each table, which differ in density. */
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.data-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.data-table .num {
+  text-align: right;
+}
+.data-table td {
+  border-bottom: 1px solid var(--row-divider);
+}
+/* Rows that open something. */
+.data-table tr.clickable {
+  cursor: pointer;
+  box-shadow: inset 2px 0 0 transparent;
+}
+.data-table tr.clickable:hover,
+.data-table tr.clickable:focus-visible {
+  background: var(--row-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.data-table tr.clickable:focus-visible {
+  outline-offset: -2px;
 }

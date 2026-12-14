@@ -44,9 +44,9 @@
     align-items: stretch;
     gap: 16px;
     padding: 0 16px;
-    background: linear-gradient(180deg, rgba(20, 42, 78, 0.9), rgba(10, 22, 42, 0.9));
+    background: var(--header-bg);
     border-bottom: 1px solid var(--border-strong);
-    box-shadow: 0 1px 12px rgba(40, 110, 200, 0.18);
+    box-shadow: var(--header-shadow);
   }
   .title {
     flex: none;
@@ -86,11 +86,15 @@
   }
   nav :global(button:focus-visible) {
     color: var(--text);
+    outline-offset: -2px;
   }
-  nav :global(button:hover) {
+  /* Tabs keep their underline, not the control border, on hover. */
+  nav :global(button:hover:not(:disabled)) {
     color: var(--text);
+    border-bottom-color: transparent;
   }
-  nav :global(button.active) {
+  nav :global(button.active),
+  nav :global(button.active:hover:not(:disabled)) {
     color: var(--text);
     border-bottom-color: var(--accent);
     text-shadow: var(--accent-glow);

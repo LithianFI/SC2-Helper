@@ -126,18 +126,11 @@
     flex-direction: column;
     gap: 4px;
   }
-  .labels,
-  .warn {
+  .labels {
     color: var(--warn);
   }
   .note {
     margin: 0;
     white-space: pre-wrap;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--loss);
   }
 </style>

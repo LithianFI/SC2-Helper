@@ -75,7 +75,7 @@
       <p class="muted">
         {endedAt(detail.endedAtUnix)} · {gameTime(detail.durationSeconds)} ·
         {detail.playerName} vs {detail.opponents.join(", ") || "nobody"}
-        {#if !detail.isOwner}<span class="tag">observed: showing {detail.playerName}</span>{/if}
+        {#if !detail.isOwner}<span class="chip">observed: showing {detail.playerName}</span>{/if}
       </p>
       {#if detail.tags.length > 0}
         <p class="openings">
@@ -262,24 +262,5 @@
   }
   .researched td:last-child {
     color: var(--accent);
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .win {
-    color: var(--win);
-  }
-  .loss {
-    color: var(--loss);
-  }
-  .error {
-    color: var(--loss);
-  }
-  .tag {
-    font-size: 12px;
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 0 4px;
-    margin-left: 6px;
   }
 </style>

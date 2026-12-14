@@ -166,12 +166,12 @@
       <h3 class="heading">{group.matchup}</h3>
       {#each group.builds as build (build.id)}
         <button
-          class="build"
+          class="list-item"
           class:active={editing?.id === build.id}
           onclick={() => leaveDraft(() => open(build))}
         >
           {build.name}
-          {#if view?.selected[build.matchup] === build.id}<span class="tag" title="Used on the Live tab">Live</span>{/if}
+          {#if view?.selected[build.matchup] === build.id}<span class="chip muted" title="Used on the Live tab">Live</span>{/if}
         </button>
       {/each}
     {/each}
@@ -189,6 +189,7 @@
       <div class="panel confirm">
         Unsaved changes.
         <button
+          class="danger"
           onclick={() => {
             const change = pendingSwitch;
             pendingSwitch = null;
@@ -206,7 +207,7 @@
     {:else}
       <div class="panel fields">
         <div class="title">
-          <span class="tag">{editing.matchup}</span>
+          <span class="chip muted">{editing.matchup}</span>
           {#if editing.id}<code class="muted">{editing.id}</code>{:else}<span class="muted">new build</span>{/if}
         </div>
         <label>Name <input bind:value={draft.name} /></label>
@@ -218,7 +219,7 @@
       </datalist>
 
       <div class="panel">
-        <table>
+        <table class="data-table">
           <colgroup>
             <col class="time-column" />
             <col />
@@ -258,8 +259,8 @@
                 </td>
                 <td><input bind:value={step.count} placeholder={String(splitCount(step.text)[1])} /></td>
                 <td class="row-actions">
-                  <button title="Duplicate" onclick={() => duplicateStep(index)}>⧉</button>
-                  <button title="Remove" onclick={() => removeStep(index)}>✕</button>
+                  <button class="icon" title="Duplicate step" aria-label="Duplicate step" onclick={() => duplicateStep(index)}>⧉</button>
+                  <button class="icon" title="Remove step" aria-label="Remove step" onclick={() => removeStep(index)}>✕</button>
                 </td>
               </tr>
             {/each}
@@ -269,7 +270,7 @@
       </div>
 
       <div class="actions panel">
-        <button onclick={save} disabled={problem !== null || (editing.id !== null && !isDirty)}>
+        <button class="primary" onclick={save} disabled={problem !== null || (editing.id !== null && !isDirty)}>
           {editing.id === null ? "Create build" : "Save"}
         </button>
         {#if editing.id !== null}
@@ -279,7 +280,7 @@
           {/if}
           {#if isConfirmingDelete}
             <span class="warn">Delete the file?</span>
-            <button onclick={remove}>Delete</button>
+            <button class="danger" onclick={remove}>Delete</button>
             <button onclick={() => (isConfirmingDelete = false)}>Cancel</button>
           {:else}
             <button onclick={() => (isConfirmingDelete = true)}>Delete…</button>
@@ -311,14 +312,6 @@
     gap: 6px;
     margin-bottom: 6px;
   }
-  .build {
-    text-align: left;
-    border-color: transparent;
-    background: transparent;
-  }
-  .build.active {
-    border-color: var(--accent);
-  }
   .editor {
     display: flex;
     flex-direction: column;
@@ -344,21 +337,13 @@
   .panel:has(table) {
     padding: 8px 12px;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
   th {
-    text-align: left;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
     padding: 4px;
   }
+  /* Inputs already separate the rows. */
   td {
     padding: 2px 4px;
+    border-bottom: none;
   }
   td input {
     width: 100%;
@@ -416,14 +401,6 @@
     padding: 8px 12px;
     background: var(--panel-solid);
   }
-  .tag {
-    font-size: 12px;
-    color: var(--muted);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 0 4px;
-    margin-left: 6px;
-  }
   .file-error {
     overflow-wrap: anywhere;
     font-size: 12px;
@@ -434,15 +411,6 @@
     font-size: 12px;
     margin-top: 10px;
     overflow-wrap: anywhere;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .warn {
-    color: var(--warn);
-  }
-  .error {
-    color: var(--loss);
   }
   p {
     margin: 0;

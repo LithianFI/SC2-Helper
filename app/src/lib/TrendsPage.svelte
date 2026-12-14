@@ -176,9 +176,6 @@
     grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
     gap: 12px;
   }
-  .muted {
-    color: var(--muted);
-  }
   .pro {
     font-size: 12px;
     color: var(--benchmark);

@@ -97,14 +97,14 @@
       {#each folders as folder (folder)}
         <div class="folder">
           <span class="path">{folder}</span>
-          <button onclick={() => removeFolder(folder)} title="Removes its games from the library; the files stay">
+          <button class="danger" onclick={() => removeFolder(folder)} title="Removes its games from the library; the files stay">
             Remove
           </button>
         </div>
       {:else}
         <p class="muted">No folders yet. Subfolders are included, so a whole replay pack can be added at once.</p>
       {/each}
-      <div><button onclick={addFolder}>Add folder…</button></div>
+      <div><button class="primary" onclick={addFolder}>Add folder…</button></div>
     </section>
 
     <div class="filters">
@@ -141,7 +141,7 @@
     {/if}
 
     <div class="panel">
-      <table>
+      <table class="data-table">
         <thead>
           <tr>
             <th>Date</th>
@@ -153,7 +153,7 @@
         </thead>
         <tbody>
           {#each visibleGames as game (game.id)}
-            <tr tabindex="0" onclick={() => (selectedGameId = game.id)} onkeydown={(event) => openOnEnter(event, game.id)}>
+            <tr class="clickable" tabindex="0" onclick={() => (selectedGameId = game.id)} onkeydown={(event) => openOnEnter(event, game.id)}>
               <td>{endedAt(game.endedAtUnix)}</td>
               <td>{game.map}</td>
               <td>
@@ -162,7 +162,7 @@
                   {#if index > 0}<span class="muted">{" vs "}</span>{/if}
                   {#each team as player, position (player.name + position)}
                     {#if position > 0}{", "}{/if}
-                    <span class={player.result.toLowerCase()} title={player.result}>
+                    <span class:win={player.result === "Win"} title={player.result}>
                       {player.name} <span class="race">{player.race.charAt(0)}</span>
                     </span>
                   {/each}
@@ -222,32 +222,15 @@
     margin-left: auto;
     color: var(--muted);
   }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--loss);
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
   th {
     position: sticky;
     top: 0;
     background: var(--panel-solid);
-    text-align: left;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
     padding: 10px 12px;
     border-bottom: 1px solid var(--border-strong);
   }
   td {
     padding: 6px 12px;
-    border-bottom: 1px solid rgba(29, 54, 88, 0.6);
     white-space: nowrap;
   }
   /* Long tag lists cut off; each tag's evidence is in its tooltip. */
@@ -255,20 +238,6 @@
     max-width: 300px;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  tbody tr:hover,
-  tbody tr:focus-visible {
-    background: rgba(40, 90, 160, 0.18);
-    box-shadow: inset 2px 0 0 var(--accent);
-    cursor: pointer;
-    outline: none;
-  }
-  .num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .win {
-    color: var(--win);
   }
   .race {
     color: var(--muted);

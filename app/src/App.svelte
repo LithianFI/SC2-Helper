@@ -210,7 +210,4 @@
     margin-left: auto;
     color: var(--muted);
   }
-  .error {
-    color: var(--loss);
-  }
 </style>

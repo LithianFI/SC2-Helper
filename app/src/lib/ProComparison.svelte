@@ -70,17 +70,11 @@
   section {
     padding: 8px 12px;
   }
-  .hint {
-    text-transform: none;
-    letter-spacing: normal;
-    font-weight: 400;
-    margin-left: 6px;
-  }
   table {
     border-collapse: collapse;
   }
   th {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--muted);
     text-align: right;
@@ -91,10 +85,6 @@
   }
   td:first-child {
     padding-left: 0;
-  }
-  .num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
   }
   .pro {
     color: var(--benchmark);
@@ -107,8 +97,5 @@
   }
   .worse {
     color: var(--loss);
-  }
-  .muted {
-    color: var(--muted);
   }
 </style>

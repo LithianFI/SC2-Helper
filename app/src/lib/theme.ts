@@ -1,15 +1,42 @@
-// Colours for canvas charts, which can't read CSS variables; keep in step with app.css.
+// Colours for canvas charts, which can't use CSS variables directly, read from the roles in app.css.
+// Read when used, not on import: app.css may not be applied yet when this module loads.
+const cssColor = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
 export const CHART = {
-  axis: "#7d91ad",
-  grid: "#1a2f4d",
-  accent: "#4cb4ff",
-  muted: "#7d91ad",
-  minerals: "#7fb8ff",
-  vespene: "#5fcf80",
-  supplyBlock: "#e06c6c",
-  probeGap: "#e0b050",
-  supplyBlockBand: "rgba(224, 108, 108, 0.18)",
-  probeGapBand: "rgba(224, 176, 80, 0.15)",
-  benchmark: "#c9a0ff",
-  benchmarkBand: "rgba(201, 160, 255, 0.12)",
-} as const;
+  get axis() {
+    return cssColor("--muted");
+  },
+  get grid() {
+    return cssColor("--chart-grid");
+  },
+  get accent() {
+    return cssColor("--accent");
+  },
+  get muted() {
+    return cssColor("--muted");
+  },
+  get minerals() {
+    return cssColor("--minerals");
+  },
+  get vespene() {
+    return cssColor("--vespene");
+  },
+  get supplyBlock() {
+    return cssColor("--loss");
+  },
+  get probeGap() {
+    return cssColor("--warn");
+  },
+  get supplyBlockBand() {
+    return cssColor("--supply-block-band");
+  },
+  get probeGapBand() {
+    return cssColor("--probe-gap-band");
+  },
+  get benchmark() {
+    return cssColor("--benchmark");
+  },
+  get benchmarkBand() {
+    return cssColor("--benchmark-band");
+  },
+};

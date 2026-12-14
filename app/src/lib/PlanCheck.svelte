@@ -61,7 +61,7 @@
       {/if}
     </div>
     {#if loadError}<p class="error">{loadError}</p>{/if}
-    <table>
+    <table class="data-table">
       <thead>
         <tr><th class="num">Plan</th><th>Step</th><th class="num">Actual</th><th class="num">Difference</th></tr>
       </thead>
@@ -100,31 +100,15 @@
   .header .heading {
     margin: 0;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
   th {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
-    text-align: left;
     padding: 4px 8px;
     border-bottom: 1px solid var(--border);
   }
   td {
     padding: 3px 8px;
-    border-bottom: 1px solid rgba(29, 54, 88, 0.5);
   }
   .num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
     width: 80px;
-  }
-  .muted {
-    color: var(--muted);
   }
   .ok {
     color: var(--text);
@@ -136,9 +120,6 @@
     color: var(--warn);
   }
   .bad {
-    color: var(--loss);
-  }
-  .error {
     color: var(--loss);
   }
 </style>

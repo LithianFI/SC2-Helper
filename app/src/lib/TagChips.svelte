@@ -16,14 +16,6 @@
 {/each}
 
 <style>
-  .chip {
-    display: inline-block;
-    font-size: 12px;
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 0 5px;
-    margin-right: 4px;
-  }
   .time {
     color: var(--muted);
     font-variant-numeric: tabular-nums;

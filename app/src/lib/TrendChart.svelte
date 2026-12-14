@@ -132,9 +132,6 @@
     text-overflow: ellipsis;
     font-size: 13px;
   }
-  .muted {
-    color: var(--muted);
-  }
   .dot,
   .line {
     display: inline-block;
@@ -154,11 +151,5 @@
   }
   .line.pro {
     background: repeating-linear-gradient(90deg, var(--benchmark) 0 4px, transparent 4px 7px);
-  }
-  .hint {
-    text-transform: none;
-    letter-spacing: normal;
-    font-weight: 400;
-    margin-left: 6px;
   }
 </style>

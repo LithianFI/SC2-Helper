@@ -133,10 +133,4 @@
     margin: 0;
     font-size: 12px;
   }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--loss);
-  }
 </style>

@@ -82,7 +82,7 @@
     <div class="list">
       {#each shown as opponent (opponent.toon)}
         <button
-          class="opponent"
+          class="list-item opponent"
           class:active={opponent.toon === selectedToon}
           onclick={() => (selectedToon = opponent.toon)}
         >
@@ -129,7 +129,7 @@
 
       <div class="panel games">
         <h3 class="heading">Games</h3>
-        <table>
+        <table class="data-table">
           <colgroup>
             <col class="date-column" />
             <col />
@@ -142,7 +142,7 @@
           </thead>
           <tbody>
             {#each games as game (game.gameId)}
-              <tr tabindex="0" onclick={() => onOpenGame(game.gameId)} onkeydown={(event) => event.key === "Enter" && onOpenGame(game.gameId)}>
+              <tr class="clickable" tabindex="0" onclick={() => onOpenGame(game.gameId)} onkeydown={(event) => event.key === "Enter" && onOpenGame(game.gameId)}>
                 <td>{endedAt(game.endedAtUnix)}</td>
                 <td class="cut" title={`${game.map} · ${game.matchup} · as ${game.name}`}>{game.map} · {game.matchup}</td>
                 <td class={game.result.toLowerCase()}>{game.result}</td>
@@ -176,14 +176,6 @@
     max-height: calc(100vh - 90px);
     box-sizing: border-box;
   }
-  .search {
-    font: inherit;
-    color: inherit;
-    background: var(--panel-solid);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 4px 8px;
-  }
   .sort {
     display: flex;
     align-items: center;
@@ -203,12 +195,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0 8px;
-    text-align: left;
-    border-color: transparent;
-    background: transparent;
-  }
-  .opponent.active {
-    border-color: var(--accent);
   }
   .name,
   .labels {
@@ -242,21 +228,8 @@
   .card p {
     margin: 0 0 8px;
   }
-  .chip {
-    display: inline-block;
-    font-size: 12px;
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 0 5px;
-    margin-left: 4px;
-  }
   .games {
     padding: 8px 12px;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
   }
   .date-column {
     width: 11em;
@@ -270,44 +243,18 @@
   .opening-column {
     width: 40%;
   }
+  table {
+    table-layout: fixed;
+  }
   th {
-    text-align: left;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
     padding: 4px;
   }
   td {
     padding: 4px;
-    border-bottom: 1px solid rgba(29, 54, 88, 0.6);
     white-space: nowrap;
   }
   .cut {
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  tbody tr:hover,
-  tbody tr:focus-visible {
-    background: rgba(40, 90, 160, 0.18);
-    cursor: pointer;
-    outline: none;
-  }
-  .num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .win {
-    color: var(--win);
-  }
-  .loss {
-    color: var(--loss);
-  }
-  .error {
-    color: var(--loss);
   }
 </style>

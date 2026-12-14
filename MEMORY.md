@@ -14,6 +14,9 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - App worker thread (own Store) imports + watches via `WorkerEvent`s, emits `library-changed`.
   DB `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Pins: Tauri 2.x, TypeScript 6 (svelte-check lacks TS 7). Svelte 5 trims tag-edge whitespace: `{" vs "}`.
+- Styling: colour roles only in `app.css` `:root` (no raw colours in components; charts read them via
+  `theme.ts` getters); shared `.muted/.win/.loss/.warn/.error/.num/.chip/.heading/.data-table/tr.clickable`;
+  buttons `.primary` (one per area) / `.danger` / `.icon` (+aria-label). `app.css` is imported first in `main.ts`.
 - Window min 1024×640; tabs never shrink, status ellipsizes. Overflow check: headless Chromium + scratch
   Vite config mocking Tauri (`optimizeDeps.exclude: ["svelte"]`).
 - Done: parse, analysis, store/watch, list, game page, live (no second window: user decision), planned vs

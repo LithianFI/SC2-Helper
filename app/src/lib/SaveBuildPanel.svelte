@@ -105,7 +105,7 @@
     {/if}
 
     <div class="actions">
-      <button onclick={save} disabled={draft === null || cutoffSeconds === null || name.trim() === "" || isSaving}>
+      <button class="primary" onclick={save} disabled={draft === null || cutoffSeconds === null || name.trim() === "" || isSaving}>
         Save build
       </button>
       <button onclick={onClose}>Cancel</button>
@@ -166,11 +166,5 @@
   }
   p {
     margin: 0;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--loss);
   }
 </style>

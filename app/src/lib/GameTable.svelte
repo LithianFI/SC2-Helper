@@ -22,7 +22,7 @@
   const PROBE_IDLE_WARN_PERCENT = 25;
 </script>
 
-<table>
+<table class="data-table">
   <thead>
     <tr>
       <th>Date</th>
@@ -39,6 +39,7 @@
   <tbody>
     {#each games as game (game.id)}
       <tr
+        class="clickable"
         class:dim={game.kind !== "played"}
         tabindex="0"
         onclick={() => onSelect(game.id)}
@@ -47,9 +48,9 @@
         <td>{endedAt(game.endedAtUnix)}</td>
         <td>{game.map}</td>
         <td>
-          {#if game.kind === "observed"}<span class="tag">observed</span>
-          {:else if game.kind === "noOpponent"}<span class="tag">no opponent</span>
-          {:else if game.kind === "versusAi"}<span class="tag">vs AI</span>
+          {#if game.kind === "observed"}<span class="chip muted">observed</span>
+          {:else if game.kind === "noOpponent"}<span class="chip muted">no opponent</span>
+          {:else if game.kind === "versusAi"}<span class="chip muted">vs AI</span>
           {:else}{game.matchup ?? "–"}{/if}
         </td>
         <td class={game.result?.toLowerCase()}>{game.result ?? "–"}</td>
@@ -72,37 +73,16 @@
 </table>
 
 <style>
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
   th {
     position: sticky;
     top: 0;
     background: var(--panel-solid);
-    text-align: left;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
     padding: 10px 12px;
     border-bottom: 1px solid var(--border-strong);
   }
   td {
     padding: 6px 12px;
-    border-bottom: 1px solid rgba(29, 54, 88, 0.6);
     white-space: nowrap;
-  }
-  tbody tr {
-    box-shadow: inset 2px 0 0 transparent;
-  }
-  tbody tr:hover,
-  tbody tr:focus-visible {
-    background: rgba(40, 90, 160, 0.18);
-    box-shadow: inset 2px 0 0 var(--accent);
-    cursor: pointer;
-    outline: none;
   }
   /* Long tag lists cut off; each tag's full evidence is in its tooltip. */
   .tags {
@@ -110,28 +90,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
   .dim {
     color: var(--muted);
-  }
-  .win {
-    color: var(--win);
-  }
-  .loss {
-    color: var(--loss);
-  }
-  .warn {
-    color: var(--warn);
-  }
-  .tag {
-    font-size: 12px;
-    color: var(--muted);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 0 4px;
   }
   .empty {
     text-align: center;

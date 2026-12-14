@@ -69,7 +69,7 @@
     {#each labels as label (label)}
       <span class="label">
         {label}
-        <button class="remove" title="Remove label" onclick={() => saveLabels(labels.filter((own) => own !== label))}
+        <button class="remove" title="Remove label {label}" aria-label="Remove label {label}" onclick={() => saveLabels(labels.filter((own) => own !== label))}
           >×</button
         >
       </span>
@@ -88,7 +88,7 @@
   </div>
   <textarea rows="2" placeholder="Notes about this player" bind:value={note}></textarea>
   <div class="actions">
-    <button onclick={saveNote} disabled={!isNoteChanged}>Save note</button>
+    <button class="primary" onclick={saveNote} disabled={!isNoteChanged}>Save note</button>
     {#if isNoteChanged}<span class="muted">Unsaved note</span>{/if}
     {#if error}<span class="error">{error}</span>{/if}
   </div>
@@ -124,20 +124,10 @@
   .remove:hover {
     color: var(--text);
   }
-  input,
-  textarea {
-    font: inherit;
-    color: inherit;
-    background: var(--panel-solid);
-    border: 1px solid var(--border);
-    border-radius: 3px;
-    padding: 4px 8px;
-  }
   .new-label {
     width: 14em;
   }
   textarea {
-    resize: vertical;
     box-sizing: border-box;
     width: 100%;
   }
@@ -145,11 +135,5 @@
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--loss);
   }
 </style>

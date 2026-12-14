@@ -173,12 +173,6 @@
   }
   .cue input[type="number"] {
     width: 4em;
-    font: inherit;
-    color: inherit;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 4px;
   }
   .next {
     font-size: 18px;
@@ -209,11 +203,5 @@
   }
   .soon {
     color: var(--warn);
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--loss);
   }
 </style>
