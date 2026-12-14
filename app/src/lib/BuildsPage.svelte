@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { fade } from "svelte/transition";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
   import {
     createBuild,
     deleteBuild,
@@ -37,8 +40,17 @@
   let pendingSwitch = $state<(() => void) | null>(null);
   let isConfirmingDelete = $state(false);
   let newMatchup = $state(MATCHUPS[0]);
-  let error = $state<string | null>(null);
+  let error = $state<Failure | null>(null);
+  /** A confirmation such as "Saved."; it fades after a few seconds. */
   let message = $state<string | null>(null);
+
+  const MESSAGE_MILLISECONDS = 4000;
+
+  $effect(() => {
+    if (message === null) return;
+    const timer = setTimeout(() => (message = null), MESSAGE_MILLISECONDS);
+    return () => clearTimeout(timer);
+  });
 
   const knownNames = $derived(new Set(knownUnits.map(normalizeName)));
   const isDirty = $derived(draft !== null && JSON.stringify(draft) !== savedDraft);
@@ -54,7 +66,7 @@
       view = await listBuilds();
       error = null;
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not read the build files.", failure);
       return;
     }
     const build = view.builds.find((candidate) => candidate.id === selectId) ?? view.builds[0];
@@ -98,7 +110,7 @@
       }
       error = null;
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not save the build.", failure);
     }
   }
 
@@ -109,7 +121,7 @@
       message = `Saved a copy as ${id}.`;
       await load(id);
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not save a copy.", failure);
     }
   }
 
@@ -122,7 +134,7 @@
       draft = null;
       await load(null);
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not delete the build.", failure);
     }
   }
 
@@ -132,7 +144,7 @@
       await selectBuild(editing.matchup, editing.id);
       await load(editing.id);
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not choose the build for Live.", failure);
     }
   }
 
@@ -151,7 +163,10 @@
   }
 
   onMount(() => {
-    knownBuildUnits().then((units) => (knownUnits = units), (failure) => (error = String(failure)));
+    knownBuildUnits().then(
+      (units) => (knownUnits = units),
+      (failure) => (error = describeFailure("Could not load the unit names.", failure)),
+    );
     load();
   });
 </script>
@@ -201,8 +216,9 @@
         <button onclick={() => (pendingSwitch = null)}>Keep editing</button>
       </div>
     {/if}
-    {#if error}<p class="error">{error}</p>{/if}
-    {#if message}<p class="muted">{message}</p>{/if}
+    {#if error}<ErrorNote failure={error} />{/if}
+    <!-- Always present, so screen readers announce what appears in it. -->
+    <div role="status">{#if message}<p class="muted" transition:fade>{message}</p>{/if}</div>
 
     {#if draft === null || editing === null}
       <p class="muted">No builds yet. Make one with "New build", or "Save as build…" on a game page.</p>

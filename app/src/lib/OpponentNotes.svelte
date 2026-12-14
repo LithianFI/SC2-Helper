@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { opponentLabelsInUse, setOpponentLabels, setOpponentNote, type OpponentRow } from "./api";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
 
   /** Edits one opponent's note and labels; `onChange` gets the saved values. */
   let {
@@ -17,7 +19,7 @@
   // Unique per opponent: a team game's page shows several of these.
   const suggestionListId = untrack(() => `opponent-labels-${opponent.toon}`);
   let suggestions = $state<string[]>([]);
-  let error = $state<string | null>(null);
+  let error = $state<Failure | null>(null);
 
   const isNoteChanged = $derived(note.trim() !== savedNote);
   const unusedSuggestions = $derived(
@@ -25,7 +27,10 @@
   );
 
   onMount(() => {
-    opponentLabelsInUse().then((loaded) => (suggestions = loaded), (failure) => (error = String(failure)));
+    opponentLabelsInUse().then(
+      (loaded) => (suggestions = loaded),
+      (failure) => (error = describeFailure("Could not load label suggestions.", failure)),
+    );
   });
 
   async function saveNote() {
@@ -36,7 +41,7 @@
       error = null;
       onChange(note, labels);
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not save the note.", failure);
     }
   }
 
@@ -47,7 +52,7 @@
       error = null;
       onChange(savedNote, next);
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not save the labels.", failure);
     }
   }
 
@@ -90,8 +95,8 @@
   <div class="actions">
     <button class="primary" onclick={saveNote} disabled={!isNoteChanged}>Save note</button>
     {#if isNoteChanged}<span class="muted">Unsaved note</span>{/if}
-    {#if error}<span class="error">{error}</span>{/if}
   </div>
+  {#if error}<ErrorNote failure={error} />{/if}
 </div>
 
 <style>

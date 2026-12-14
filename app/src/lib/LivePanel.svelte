@@ -3,14 +3,16 @@
   import { liveAlign, liveState, onLiveChanged, setLiveAlign, type LiveAlign, type LiveView } from "./api";
   import { endedAt, gameTime } from "./format";
   import BuildGuide from "./BuildGuide.svelte";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
 
   let view = $state<LiveView | null>(null);
   let align = $state<LiveAlign>("left");
-  let alignError = $state<string | null>(null);
+  let alignError = $state<Failure | null>(null);
 
   function changeAlign(next: LiveAlign) {
     align = next;
-    setLiveAlign(next).then(() => (alignError = null), (error) => (alignError = String(error)));
+    setLiveAlign(next).then(() => (alignError = null), (error) => (alignError = describeFailure("Could not save the layout.", error)));
   }
 
   const game = $derived(view?.state === "game" ? view : null);
@@ -24,7 +26,10 @@
 
   onMount(() => {
     const unlisten = onLiveChanged((next) => (view = next));
-    liveAlign().then((saved) => (align = saved), (error) => (alignError = String(error)));
+    liveAlign().then(
+      (saved) => (align = saved),
+      (error) => (alignError = describeFailure("Could not load the layout setting.", error)),
+    );
     liveState().then(
       (current) => (view = current),
       (error) => (view = { state: "error", message: String(error) }),
@@ -37,7 +42,7 @@
 
 <main class:right={align === "right"}>
   <div class="guide">
-    {#if alignError}<p class="error">Could not load or save the layout: {alignError}</p>{/if}
+    {#if alignError}<ErrorNote failure={alignError} />{/if}
     <BuildGuide liveMatchup={game?.matchup ?? null} {clock} {align} onAlignChange={changeAlign} />
   </div>
 
@@ -49,7 +54,7 @@
     {:else if view.state === "menus"}
       <p class="muted">In the menus. Waiting for a game…</p>
     {:else if view.state === "error"}
-      <p class="error">{view.message}</p>
+      <ErrorNote failure={{ summary: "Could not read the game's state.", detail: view.message }} />
     {:else}
       <div class="game">
         <div class="clock">{gameTime(view.displayTime)}</div>

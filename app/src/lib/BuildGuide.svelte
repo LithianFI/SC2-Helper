@@ -11,6 +11,8 @@
     type LiveAlign,
   } from "./api";
   import { gameTime } from "./format";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
 
   /** `liveMatchup` and `clock` come from the running game; both null outside one. `align` is the Live
    * tab's layout, chosen here with the other Live options (the page arranges itself by it). */
@@ -33,7 +35,7 @@
   let cues = $state<CueSettings | null>(null);
 
   let view = $state<BuildsView | null>(null);
-  let loadError = $state<string | null>(null);
+  let loadError = $state<Failure | null>(null);
   let previewMatchup = $state<string | null>(null);
   let pickedIds = $state<Record<string, string>>({});
   let list = $state<HTMLOListElement | null>(null);
@@ -61,22 +63,26 @@
       view = await listBuilds();
       loadError = null;
     } catch (error) {
-      loadError = String(error);
+      loadError = describeFailure("Could not read the build files.", error);
     }
   }
 
   function pick(id: string) {
     if (!matchup) return;
     pickedIds[matchup] = id;
-    selectBuild(matchup, id).catch((error) => (loadError = String(error)));
+    selectBuild(matchup, id).catch((error) => (loadError = describeFailure("Could not choose that build.", error)));
   }
 
+  /** Set while the typed lead time is out of range; the saved one stays in use. */
+  let isLeadInvalid = $state(false);
+
   async function saveCues(isMuted: boolean, leadSeconds: number) {
-    if (!Number.isFinite(leadSeconds) || leadSeconds < 0 || leadSeconds > MAX_LEAD_SECONDS) return;
+    isLeadInvalid = !Number.isFinite(leadSeconds) || leadSeconds < 0 || leadSeconds > MAX_LEAD_SECONDS;
+    if (isLeadInvalid) return;
     try {
       cues = await setCueSettings(isMuted, leadSeconds);
     } catch (error) {
-      loadError = String(error);
+      loadError = describeFailure("Could not save the cue settings.", error);
     }
   }
 
@@ -94,7 +100,10 @@
 
   onMount(() => {
     load();
-    cueSettings().then((current) => (cues = current), (error) => (loadError = String(error)));
+    cueSettings().then(
+      (current) => (cues = current),
+      (error) => (loadError = describeFailure("Could not load the cue settings.", error)),
+    );
   });
 </script>
 
@@ -127,9 +136,12 @@
           min="0"
           max={MAX_LEAD_SECONDS}
           value={cues.leadSeconds}
+          class:invalid={isLeadInvalid}
+          aria-invalid={isLeadInvalid}
           onchange={(event) => saveCues(cues!.isMuted, event.currentTarget.valueAsNumber)}
         />
         s ahead
+        {#if isLeadInvalid}<span class="error">0 to {MAX_LEAD_SECONDS}</span>{/if}
       </label>
     {/if}
     <label class="cue" title="Puts the build guide on the side nearer your main screen">
@@ -141,11 +153,13 @@
     </label>
     <button onclick={load} title="Read the build files again">Reload</button>
   </div>
-  {#if cues?.speechError}<p class="error">{cues.speechError}</p>{/if}
+  {#if cues?.speechError}
+    <ErrorNote failure={{ summary: "Steps can't be spoken.", detail: cues.speechError }} />
+  {/if}
 
-  {#if loadError}<p class="error">{loadError}</p>{/if}
+  {#if loadError}<ErrorNote failure={loadError} />{/if}
   {#each view?.errors ?? [] as error (error.path)}
-    <p class="error">{error.path}: {error.message}</p>
+    <ErrorNote failure={{ summary: `Could not read ${error.path}.`, detail: error.message }} />
   {/each}
 
   {#if !build}
@@ -205,6 +219,9 @@
   }
   .cue input[type="number"] {
     width: 4em;
+  }
+  .cue input.invalid {
+    border-color: var(--loss);
   }
   .next {
     position: sticky;

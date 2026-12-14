@@ -3,6 +3,8 @@
   import { listOpponents, opponentGames, type OpponentGameRow, type OpponentRow } from "./api";
   import { endedAt, gameTime } from "./format";
   import OpponentNotes from "./OpponentNotes.svelte";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
 
   /** `selectedToon` opens that opponent, e.g. when coming from a game page. */
@@ -18,7 +20,7 @@
   let search = $state("");
   let sortOrder = $state<SortOrder>("recent");
   let isLoaded = $state(false);
-  let error = $state<string | null>(null);
+  let error = $state<Failure | null>(null);
 
   const selected = $derived(opponents.find((opponent) => opponent.toon === selectedToon) ?? null);
   const shown = $derived(sorted(opponents.filter((opponent) => matches(opponent, search)), sortOrder));
@@ -45,7 +47,7 @@
         opponents = loaded;
         isLoaded = true;
       },
-      (failure) => (error = String(failure)),
+      (failure) => (error = describeFailure("Could not load your opponents.", failure)),
     );
   });
 
@@ -58,7 +60,7 @@
       (loaded) => {
         if (selectedToon === toon) games = loaded;
       },
-      (failure) => (error = String(failure)),
+      (failure) => (error = describeFailure("Could not load this player's games.", failure)),
     );
   });
 
@@ -95,7 +97,7 @@
   </aside>
 
   <section class="detail">
-    {#if error}<p class="error">{error}</p>{/if}
+    {#if error}<ErrorNote failure={error} />{/if}
     {#if !isLoaded}
       <p class="muted">Loading…</p>
     {:else if opponents.length === 0}

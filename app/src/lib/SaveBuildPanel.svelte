@@ -1,6 +1,8 @@
 <script lang="ts">
   import { draftBuildFromGame, saveBuildFromGame, type BuildDraft } from "./api";
   import { gameTime, parseGameTime } from "./format";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
 
   /** Drafts a build order from one player's opening in the game and saves it as a build file. */
   let { gameId, onClose }: { gameId: number; onClose: () => void } = $props();
@@ -14,7 +16,7 @@
   let name = $state("");
   /** Once the user types a name, a new draft no longer replaces it. */
   let isNameEdited = $state(false);
-  let error = $state<string | null>(null);
+  let error = $state<Failure | null>(null);
   let savedId = $state<string | null>(null);
   let isSaving = $state(false);
 
@@ -36,7 +38,7 @@
         error = null;
       },
       (failure) => {
-        if (request === latestRequest) error = String(failure);
+        if (request === latestRequest) error = describeFailure("Could not draft a build from this game.", failure);
       },
     );
   });
@@ -48,7 +50,7 @@
       savedId = await saveBuildFromGame(gameId, draft.playerId, cutoffSeconds, name);
       error = null;
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not save the build.", failure);
     } finally {
       isSaving = false;
     }
@@ -86,7 +88,7 @@
     </div>
 
     {#if error}
-      <p class="error">{error}</p>
+      <ErrorNote failure={error} />
     {/if}
 
     {#if draft}

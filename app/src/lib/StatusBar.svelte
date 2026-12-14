@@ -31,7 +31,11 @@
       <div class="item warn" title="{status.failed} replay(s) could not be read">{status.failed} unreadable</div>
     {/if}
     {#if status.lastError}
-      <div class="item error" title={status.lastError}>Error: {status.lastError}</div>
+      <!-- Not an .item: its overflow clipping would cut off the popover. -->
+      <span class="problem has-popover">
+        <button type="button" class="error" aria-describedby="import-problem">⚠&#xFE0E; Import problem</button>
+        <span class="popover end" role="tooltip" id="import-problem">{status.lastError}</span>
+      </span>
     {/if}
   {:else}
     <div class="item state">{state}</div>
@@ -126,8 +130,13 @@
     color: var(--warn);
     flex-shrink: 0;
   }
-  .error {
-    color: var(--loss);
-    max-width: 30ch;
+  .problem {
+    align-self: center;
+    flex-shrink: 0;
+  }
+  .problem button {
+    border-color: var(--loss);
+    background: none;
+    white-space: nowrap;
   }
 </style>

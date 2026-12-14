@@ -13,6 +13,8 @@
   } from "./lib/api";
   import { includedGames as filterGames, settingsFilterParts } from "./lib/filters";
   import SettingsFilterNote from "./lib/SettingsFilterNote.svelte";
+  import ErrorNote from "./lib/ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./lib/errors";
   import SettingsPage from "./lib/SettingsPage.svelte";
   import StatusBar from "./lib/StatusBar.svelte";
   import GameTable from "./lib/GameTable.svelte";
@@ -33,7 +35,7 @@
   let games = $state<GameRow[]>([]);
   /** Reference (pro) games, one row per player, for benchmarks. */
   let proRows = $state<GameRow[]>([]);
-  let loadError = $state<string | null>(null);
+  let loadError = $state<Failure | null>(null);
   /** False until the first game list arrives, so an empty list isn't mistaken for no games. */
   let isLoaded = $state(false);
   let showOtherGames = $state(false);
@@ -92,7 +94,7 @@
       loadError = null;
       isLoaded = true;
     } catch (error) {
-      loadError = String(error);
+      loadError = describeFailure("Could not load your games.", error);
     }
   }
 
@@ -116,16 +118,22 @@
 
   function changeFilters(next: GameFilters) {
     filters = next;
-    setGameFilters(next).catch((error) => (loadError = String(error)));
+    setGameFilters(next).catch((error) => (loadError = describeFailure("Could not save the settings.", error)));
   }
 
   onMount(() => {
-    gameFilters().then((saved) => (filters = saved), (error) => (loadError = String(error)));
+    gameFilters().then(
+      (saved) => (filters = saved),
+      (error) => (loadError = describeFailure("Could not load the settings.", error)),
+    );
     const unlisten = onLibraryChanged((next) => {
       status = next;
       refresh();
     });
-    libraryStatus().then((current) => (status = current), (error) => (loadError = String(error)));
+    libraryStatus().then(
+      (current) => (status = current),
+      (error) => (loadError = describeFailure("Could not read the replay library's status.", error)),
+    );
     refresh();
     return () => {
       unlisten.then((stop) => stop());
@@ -233,7 +241,7 @@
     </div>
 
     {#if loadError}
-      <p class="error">Could not load games: {loadError}</p>
+      <ErrorNote failure={loadError} />
     {/if}
 
     <div class="panel">

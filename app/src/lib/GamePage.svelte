@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { gameDetail, listOpponents, type GameDetail, type GameRow, type OpponentRow } from "./api";
   import OpponentNotes from "./OpponentNotes.svelte";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
   import SaveBuildPanel from "./SaveBuildPanel.svelte";
   import TagChips from "./TagChips.svelte";
   import { endedAt, gameTime, unitName } from "./format";
@@ -33,7 +35,7 @@
 
   let detail = $state<GameDetail | null>(null);
   let isSavingBuild = $state(false);
-  let loadError = $state<string | null>(null);
+  let loadError = $state<Failure | null>(null);
   /** This game's opponents as the opponent database knows them (own games only). */
   let opponents = $state<OpponentRow[]>([]);
 
@@ -53,7 +55,7 @@
   function loadOpponents(toons: string[]) {
     listOpponents().then(
       (all) => (opponents = all.filter((opponent) => toons.includes(opponent.toon))),
-      (error) => (loadError = String(error)),
+      (error) => (loadError = describeFailure("Could not load this game's opponents.", error)),
     );
   }
 
@@ -63,7 +65,7 @@
         detail = loaded;
         if (row !== null) loadOpponents(loaded.opponentToons);
       },
-      (error) => (loadError = String(error)),
+      (error) => (loadError = describeFailure("Could not load this game.", error)),
     );
   });
 </script>
@@ -77,7 +79,7 @@
   </div>
 
   {#if loadError}
-    <p class="error">Could not load the game: {loadError}</p>
+    <ErrorNote failure={loadError} />
   {:else if !detail}
     <p class="muted">Loading…</p>
   {:else}

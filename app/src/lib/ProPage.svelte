@@ -10,6 +10,8 @@
   } from "./api";
   import { endedAt, gameTime } from "./format";
   import GamePage from "./GamePage.svelte";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
 
   let { status }: { status: LibraryStatus | null } = $props();
@@ -18,7 +20,7 @@
   const ALL_OPENINGS = "all";
 
   let games = $state<ReferenceGame[]>([]);
-  let error = $state<string | null>(null);
+  let error = $state<Failure | null>(null);
   let matchup = $state(ALL_MATCHUPS);
   let opening = $state(ALL_OPENINGS);
   let playerSearch = $state("");
@@ -61,18 +63,24 @@
       games = await listReferenceGames();
       error = null;
     } catch (failure) {
-      error = String(failure);
+      error = describeFailure("Could not load the reference games.", failure);
     }
   }
 
   async function addFolder() {
     const picked = await open({ directory: true, title: "Choose a folder of replays to compare against, e.g. a pro replay pack" });
     if (typeof picked !== "string") return;
-    addReferenceFolder(picked).then(() => (error = null), (failure) => (error = String(failure)));
+    addReferenceFolder(picked).then(
+      () => (error = null),
+      (failure) => (error = describeFailure("Could not add the folder.", failure)),
+    );
   }
 
   function removeFolder(path: string) {
-    removeReferenceFolder(path).then(() => (error = null), (failure) => (error = String(failure)));
+    removeReferenceFolder(path).then(
+      () => (error = null),
+      (failure) => (error = describeFailure("Could not remove the folder.", failure)),
+    );
   }
 
   function openOnEnter(event: KeyboardEvent, id: number) {
@@ -137,7 +145,7 @@
     </div>
 
     {#if error}
-      <p class="error">{error}</p>
+      <ErrorNote failure={error} />
     {/if}
 
     <div class="panel">

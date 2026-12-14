@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { compareBuild, listBuilds, type Build, type StepCheck } from "./api";
   import { gameTime } from "./format";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
 
   let { gameId, matchup }: { gameId: number; matchup: string } = $props();
 
@@ -13,7 +15,7 @@
   let builds = $state<Build[]>([]);
   let buildId = $state<string | null>(null);
   let checks = $state<StepCheck[]>([]);
-  let loadError = $state<string | null>(null);
+  let loadError = $state<Failure | null>(null);
 
   async function compare(id: string) {
     buildId = id;
@@ -21,7 +23,7 @@
       checks = await compareBuild(gameId, id);
       loadError = null;
     } catch (error) {
-      loadError = String(error);
+      loadError = describeFailure("Could not check this game against the build.", error);
     }
   }
 
@@ -32,7 +34,7 @@
       const preferred = builds.find((build) => build.id === view.selected[matchup]) ?? builds[0];
       if (preferred) await compare(preferred.id);
     } catch (error) {
-      loadError = String(error);
+      loadError = describeFailure("Could not read the build files.", error);
     }
   });
 
@@ -60,7 +62,7 @@
         <span class="muted">{builds[0].name}</span>
       {/if}
     </div>
-    {#if loadError}<p class="error">{loadError}</p>{/if}
+    {#if loadError}<ErrorNote failure={loadError} />{/if}
     <table class="data-table">
       <thead>
         <tr><th class="num">Plan</th><th>Step</th><th class="num">Actual</th><th class="num">Difference</th></tr>
