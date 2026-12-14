@@ -25,6 +25,21 @@ export function endedAt(unixSeconds: number): string {
   return dateFormat.format(new Date(unixSeconds * 1000));
 }
 
+const MINUTES_PER_HOUR = 60;
+const timeOfDayFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+
+export function timeOfDay(unixSeconds: number): string {
+  return timeOfDayFormat.format(new Date(unixSeconds * 1000));
+}
+
+/** Time spent playing: "45 min", "2 h 05 min". */
+export function playTime(totalSeconds: number): string {
+  const minutes = Math.round(totalSeconds / SECONDS_PER_MINUTE);
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+  const rest = minutes % MINUTES_PER_HOUR;
+  return hours === 0 ? `${rest} min` : `${hours} h ${String(rest).padStart(2, "0")} min`;
+}
+
 export function percent(value: number | null): string {
   return value === null ? "–" : `${Math.round(value)}%`;
 }

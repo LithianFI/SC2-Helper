@@ -23,6 +23,11 @@ self-hosted server to compare stats across the team (separate app).
 - Live has no second window (user). Windows CI: `v*` tag → draft release. Next: win-rate breakdowns +
   rating trend (`scaled_rating`, unverified) → army/trades.
 
+## Sessions, export
+- Session (`session.ts`): played games ≤1 h apart, ≥2; vs previous 50, all matchups. Break note on screen only
+  (user), `session.tilt_streak` (3, 0 = off), only while ongoing. Export: PNG card (canvas) + JSON
+  `sc2-helper.game` v1 (`gameExport.ts`); `save_export` writes only .png/.json after a content check.
+
 ## Opening tags (`sc2_analysis::opening_tags`, `openings.rs`)
 - Both players tagged (user); rules/thresholds documented in the module (from 70 own + 59 pro 1v1s).
   Lone forward Pylons aren't proxies (pro warp-in Pylons). `player_tags` (v6), rewritten on re-import.
@@ -78,12 +83,13 @@ self-hosted server to compare stats across the team (separate app).
 ## Client API / live (`sc2-live`, ureq without TLS)
 - `:6119/game` works under Proton-GE; polled. Keeps last game's players in menus; `/ui` `activeScreens`
   empty in game, `ScreenLoading/…` while loading.
-- No toon or supply: "me" = name in `Store::player_names(owner)`, else the only human. Clock-timed cues, 1v1 only.
+- No toon or supply: "me" = name in `Store::player_names(owner)`, else the only human. Step cues 1v1 only.
 - Builds: `<data dir>/builds/<matchup, any race, e.g. TvZ>/*.toml` (name, notes, [[steps]] time "m:ss", text, say,
   unit, count), re-read on every `list_builds`; example seeded only when `builds/` is missing. Picked
   build = setting `build.<matchup>`. Setting `live.align` left/right puts the guide nearer the main screen.
-- Cues: `CueTracker` (each step once, `lead` s early, default 5, skips >3 s stale); `cues.rs` via `tts`
-  (Linux: speech-dispatcher). Settings `cue.muted`, `cue.lead_seconds`.
+- Cues: `CueTracker` over cue times (each once, `lead` s early, default 5, skips >3 s stale); `cues.rs` via `tts`
+  (Linux: speech-dispatcher). Settings `cue.muted`, `cue.lead_seconds`. Reminders (`reminders.rs`): build
+  `[[reminders]]` + `builds/reminders.toml` for every game (Settings, autosaved), every ≥10 s, at their time, no lead.
 - Planned vs actual: `check_build`; units/morphs/research start = finish − build time (`build_times.rs`;
   T/Z measured on 175 replays, no Chrono → "≈"). Matches only within 60 s of the plan, else "missed".
   `DISPLAY_NAMES` map odd replay names (`zerglingmovementspeed` = Metabolic Boost); plans may use either.

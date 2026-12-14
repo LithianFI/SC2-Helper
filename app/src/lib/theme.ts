@@ -40,3 +40,31 @@ export const CHART = {
     return cssColor("--benchmark-band");
   },
 };
+
+/** Page roles for drawing a whole card on a canvas (the exported game summary). */
+export const CARD = {
+  get background() {
+    return cssColor("--panel-solid");
+  },
+  get border() {
+    return cssColor("--border-strong");
+  },
+  get text() {
+    return cssColor("--text");
+  },
+  get muted() {
+    return cssColor("--muted");
+  },
+  get accent() {
+    return cssColor("--accent");
+  },
+  get win() {
+    return cssColor("--win");
+  },
+  get loss() {
+    return cssColor("--loss");
+  },
+  get fontFamily() {
+    return getComputedStyle(document.body).fontFamily;
+  },
+};

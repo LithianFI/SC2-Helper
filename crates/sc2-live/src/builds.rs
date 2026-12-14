@@ -3,6 +3,7 @@
 //!
 //! Steps are timed by the game clock: the Client API reports no supply.
 
+use crate::reminders::{self, Reminder, ReminderFile};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io::Write;
@@ -20,6 +21,7 @@ pub struct BuildOrder {
     pub notes: Option<String>,
     /// Sorted by time.
     pub steps: Vec<BuildOrderStep>,
+    pub reminders: Vec<Reminder>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +47,10 @@ pub enum BuildError {
         time: String,
     },
     Write(toml::ser::Error),
+    BadReminder {
+        reminder: usize,
+        problem: String,
+    },
     NotAMatchup(String),
     /// Not `<matchup>/<file>.toml` inside the builds folder.
     BadId(String),
@@ -59,6 +65,7 @@ impl fmt::Display for BuildError {
                 write!(f, "step {step}: time {time:?} is not m:ss")
             }
             Self::Write(error) => write!(f, "{error}"),
+            Self::BadReminder { reminder, problem } => write!(f, "reminder {reminder}: {problem}"),
             Self::NotAMatchup(name) => write!(f, "{name:?} is not a matchup such as PvZ"),
             Self::BadId(id) => write!(f, "{id:?} is not a build such as PvZ/blink.toml"),
         }
@@ -80,6 +87,8 @@ struct BuildFile {
     name: String,
     notes: Option<String>,
     steps: Vec<StepFile>,
+    #[serde(default)]
+    reminders: Vec<ReminderFile>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -121,6 +130,7 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
         name: file.name,
         notes: file.notes,
         steps,
+        reminders: reminders::from_files(file.reminders)?,
     })
 }
 
@@ -130,6 +140,7 @@ pub struct NewBuild {
     pub name: String,
     pub notes: Option<String>,
     pub steps: Vec<NewBuildStep>,
+    pub reminders: Vec<Reminder>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +175,8 @@ struct BuildFileOut<'a> {
     name: &'a str,
     notes: Option<&'a str>,
     steps: Vec<StepFileOut<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    reminders: Vec<ReminderFile>,
 }
 
 #[derive(Serialize)]
@@ -199,6 +212,7 @@ pub fn build_file_text(build: &NewBuild) -> Result<String, BuildError> {
                 count: step.count,
             })
             .collect(),
+        reminders: reminders::to_files(&build.reminders),
     };
     let body = toml::to_string(&file).map_err(BuildError::Write)?;
     Ok(format!("{WRITTEN_HEADER}{body}"))
@@ -294,7 +308,7 @@ fn file_stem(name: &str) -> String {
 }
 
 /// `m:ss` as on the game clock, rounded to the second.
-fn format_clock(seconds: f64) -> String {
+pub(crate) fn format_clock(seconds: f64) -> String {
     let whole = seconds.max(0.0).round() as u32;
     let minute = SECONDS_PER_MINUTE as u32;
     format!("{}:{:02}", whole / minute, whole % minute)
@@ -311,7 +325,7 @@ fn split_count(text: &str) -> (&str, u32) {
 }
 
 /// `m:ss` as on the game clock, e.g. `1:29`.
-fn parse_clock(text: &str) -> Option<f64> {
+pub(crate) fn parse_clock(text: &str) -> Option<f64> {
     let (minutes, seconds) = text.trim().split_once(':')?;
     let minutes: u32 = minutes.parse().ok()?;
     let seconds: u32 = seconds.parse().ok()?;
@@ -479,6 +493,13 @@ mod tests {
                     count: Some(2),
                 },
             ],
+            reminders: vec![Reminder {
+                at_seconds: 210.0,
+                every_seconds: Some(60),
+                until_seconds: Some(600.0),
+                text: "Scout".to_owned(),
+                say: None,
+            }],
         }
     }
 
@@ -506,6 +527,17 @@ mod tests {
                 (20.0, "Pylon", "Pylon", 1),
                 (200.0, "Gateway ×2", "Gateway", 2)
             ]
+        );
+        assert_eq!(build.reminders, new_build().reminders);
+    }
+
+    #[test]
+    fn bad_reminder_names_it() {
+        let text = "name = \"x\"\nsteps = []\n[[reminders]]\ntime = \"1:00\"\nevery = 2\ntext = \"Chrono\"";
+        let error = parse_build("PvZ/x.toml", "PvZ", text).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "reminder 1: repeats must be at least 10 s apart"
         );
     }
 

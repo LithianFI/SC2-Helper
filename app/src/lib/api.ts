@@ -154,6 +154,12 @@ export interface GameDetail {
 
 export const gameDetail = (id: number) => invoke<GameDetail>("game_detail", { id });
 
+export type ExportKind = "png" | "json";
+/** Writes an export to a path from a save dialog; returns where it went (an extension may be added). */
+export const saveExport = (path: string, kind: ExportKind, contents: Uint8Array) =>
+  // As a plain array: invoke sends arguments as JSON, which has no byte arrays.
+  invoke<string>("save_export", { path, kind, contents: Array.from(contents) });
+
 export interface LivePlayer {
   name: string;
   race: string;
@@ -198,6 +204,16 @@ export interface Build {
   name: string;
   notes: string | null;
   steps: BuildStep[];
+  reminders: Reminder[];
+}
+
+/** Spoken at `atSeconds`, then every `everySeconds` until `untilSeconds` (inclusive) if set. */
+export interface Reminder {
+  atSeconds: number;
+  everySeconds: number | null;
+  untilSeconds: number | null;
+  text: string;
+  say: string | null;
 }
 
 export interface BuildsView {
@@ -216,6 +232,7 @@ export interface BuildEdit {
   name: string;
   notes: string;
   steps: { atSeconds: number; text: string; say: string; unit: string; count: number }[];
+  reminders: Reminder[];
 }
 
 /** Saves over an existing build, keeping its file name. */
@@ -223,6 +240,9 @@ export const saveBuild = (id: string, build: BuildEdit) => invoke<void>("save_bu
 /** Saves as a new file in the matchup's folder; returns its id. */
 export const createBuild = (matchup: string, build: BuildEdit) => invoke<string>("create_build", { matchup, build });
 export const deleteBuild = (id: string) => invoke<void>("delete_build", { id });
+/** Reminders spoken in every game, whatever the build. */
+export const generalReminders = () => invoke<Reminder[]>("general_reminders");
+export const saveGeneralReminders = (reminders: Reminder[]) => invoke<void>("save_general_reminders", { reminders });
 /** Names a step's unit can be checked against. */
 export const knownBuildUnits = () => invoke<string[]>("known_build_units");
 
@@ -282,6 +302,9 @@ export const gameFilters = () => invoke<GameFilters>("game_filters");
 export type LiveAlign = "left" | "right";
 export const liveAlign = () => invoke<LiveAlign>("live_align");
 export const setLiveAlign = (align: LiveAlign) => invoke<void>("set_live_align", { align });
+/** Losses in a row after which a break is suggested; 0 = never. */
+export const tiltStreak = () => invoke<number>("tilt_streak");
+export const setTiltStreak = (count: number) => invoke<void>("set_tilt_streak", { count });
 export const setGameFilters = (filters: GameFilters) => invoke<void>("set_game_filters", { filters });
 
 export interface DraftPlayer {

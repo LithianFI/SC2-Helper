@@ -5,13 +5,23 @@
   const DEFAULT_DAYS = 30;
   const MAX_DAYS = 3650;
   import { isOneVsOne } from "./filters";
+  import GeneralReminders from "./GeneralReminders.svelte";
+  import { MAX_TILT_STREAK } from "./session";
 
   /** `games`: every game, unfiltered, so all played matchups can be listed. */
   let {
     games,
     filters,
     onChange,
-  }: { games: GameRow[]; filters: GameFilters; onChange: (next: GameFilters) => void } = $props();
+    tiltStreak,
+    onTiltStreakChange,
+  }: {
+    games: GameRow[];
+    filters: GameFilters;
+    onChange: (next: GameFilters) => void;
+    tiltStreak: number;
+    onTiltStreakChange: (next: number) => void;
+  } = $props();
 
   const matchupCounts = $derived.by(() => {
     const counts = new Map<string, number>();
@@ -105,12 +115,30 @@
     These choose what the Games and Trends tabs show. Every replay is still imported, so changes apply
     straight away.
   </p>
+
+  <section class="panel">
+    <h3 class="heading">Breaks</h3>
+    <label>
+      Suggest a break after
+      <select value={tiltStreak} onchange={(event) => onTiltStreakChange(Number(event.currentTarget.value))}>
+        <option value={0}>never</option>
+        {#each Array.from({ length: MAX_TILT_STREAK - 1 }, (_, index) => index + 2) as count (count)}
+          <option value={count}>{count}</option>
+        {/each}
+      </select>
+      losses in a row
+    </label>
+    <p class="muted hint">Shown on the Games and Live tabs while the session is going on; never spoken.</p>
+  </section>
+
+  <GeneralReminders />
 </main>
 
 <style>
   main {
     padding: var(--space-3) var(--space-4);
-    max-width: 560px;
+    /* Wide enough for the reminders table's five fields. */
+    max-width: 720px;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);

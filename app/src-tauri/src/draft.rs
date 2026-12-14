@@ -97,6 +97,7 @@ pub fn save_build_from_game(
         name: name.to_owned(),
         notes: Some(notes(&replay, player)),
         steps: steps.iter().map(new_build_step).collect(),
+        reminders: Vec::new(),
     };
     save_new_build(&folder.0, &replay.matchup_for(player), &build)
         .map_err(|error| error.to_string())

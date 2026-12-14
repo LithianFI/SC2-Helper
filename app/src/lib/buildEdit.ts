@@ -1,6 +1,7 @@
 // The Builds tab's editable form of a build, and the conversions to and from it.
 import type { Build, BuildEdit } from "./api";
 import { gameTime, parseGameTime } from "./format";
+import { remindersProblem, toReminder, toReminderDraft, type ReminderDraft } from "./reminders";
 
 /** Text fields as typed; `unit` and `count` empty mean "from the text", as in the files. */
 export interface StepDraft {
@@ -15,6 +16,7 @@ export interface BuildDraft {
   name: string;
   notes: string;
   steps: StepDraft[];
+  reminders: ReminderDraft[];
 }
 
 /** "Gateway ×3" → ["Gateway", 3]; mirrors the build-file parser in `sc2-live`. */
@@ -53,6 +55,7 @@ export function toDraft(build: Build): BuildDraft {
         count: step.count === textCount ? "" : String(step.count),
       };
     }),
+    reminders: build.reminders.map(toReminderDraft),
   };
 }
 
@@ -60,7 +63,8 @@ export function toDraft(build: Build): BuildDraft {
 export function draftProblem(draft: BuildDraft): string | null {
   if (draft.name.trim() === "") return "The build needs a name.";
   const index = draft.steps.findIndex((step) => stepProblem(step) !== null);
-  return index < 0 ? null : `Step ${index + 1}: ${stepProblem(draft.steps[index])}`;
+  if (index >= 0) return `Step ${index + 1}: ${stepProblem(draft.steps[index])}`;
+  return remindersProblem(draft.reminders);
 }
 
 export function stepProblem(step: StepDraft): string | null {
@@ -82,5 +86,6 @@ export function toEdit(draft: BuildDraft): BuildEdit {
       unit: step.unit,
       count: step.count.trim() === "" ? splitCount(step.text)[1] : Number(step.count),
     })),
+    reminders: draft.reminders.map(toReminder),
   };
 }

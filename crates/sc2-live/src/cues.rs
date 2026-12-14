@@ -1,6 +1,4 @@
-//! Decides when to announce build steps: each step once, `lead_seconds` before it is due.
-
-use crate::BuildOrderStep;
+//! Decides when to announce cues (build steps, reminders): each once, `lead_seconds` before it is due.
 
 /// A cue whose moment passed longer ago than this is skipped rather than spoken late, so
 /// opening the app (or switching builds) mid-game does not read out a backlog.
@@ -8,22 +6,22 @@ const STALE_CUE_SECONDS: f64 = 3.0;
 
 #[derive(Debug, Default, Clone)]
 pub struct CueTracker {
-    /// Steps before this index have been announced or skipped.
+    /// Cues before this index have been announced or skipped.
     next: usize,
     last_clock: Option<f64>,
 }
 
 impl CueTracker {
-    /// Indexes of the steps to announce now. A clock that goes backwards (a new game,
-    /// or a replay rewound) starts over.
-    pub fn due(&mut self, steps: &[BuildOrderStep], clock: f64, lead_seconds: f64) -> Vec<usize> {
+    /// Indexes of the cues to announce now; `times` are when each is due, sorted. A clock that
+    /// goes backwards (a new game, or a replay rewound) starts over.
+    pub fn due(&mut self, times: &[f64], clock: f64, lead_seconds: f64) -> Vec<usize> {
         if self.last_clock.is_some_and(|last| clock < last) {
             self.next = 0;
         }
         self.last_clock = Some(clock);
         let mut due = Vec::new();
-        while let Some(step) = steps.get(self.next) {
-            let cue_at = step.at_seconds - lead_seconds;
+        while let Some(time) = times.get(self.next) {
+            let cue_at = time - lead_seconds;
             if cue_at > clock {
                 break;
             }
@@ -42,17 +40,8 @@ mod tests {
 
     const LEAD: f64 = 5.0;
 
-    fn steps(times: &[f64]) -> Vec<BuildOrderStep> {
-        times
-            .iter()
-            .map(|&at_seconds| BuildOrderStep {
-                at_seconds,
-                text: format!("at {at_seconds}"),
-                say: None,
-                unit: String::new(),
-                count: 1,
-            })
-            .collect()
+    fn steps(times: &[f64]) -> Vec<f64> {
+        times.to_vec()
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Which games the app includes: game modes, 1v1 matchups and how far back. Games are always imported;
 //! these only decide what the lists and trends show, so changing them needs no re-import.
-//! Also the Live tab's layout.
+//! Also the Live tab's layout, and after how many losses in a row a break is suggested.
 
 use crate::library::Library;
 use sc2_store::{GameModes, Store, StoreResult};
@@ -16,6 +16,10 @@ const RECENCY_SEPARATOR: char = ':';
 const MAX_RECENCY_COUNT: u32 = 3650;
 const LIST_SEPARATOR: char = ',';
 const LIVE_ALIGN_SETTING: &str = "live.align";
+const TILT_STREAK_SETTING: &str = "session.tilt_streak";
+/// Mirrors `session.ts`; 0 turns the suggestion off.
+const DEFAULT_TILT_STREAK: u32 = 3;
+const MAX_TILT_STREAK: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -170,6 +174,33 @@ pub fn set_live_align(library: State<'_, Library>, align: LiveAlign) -> Result<(
         .map_err(|error| error.to_string())
 }
 
+/// Losses in a row after which a break is suggested; unreadable means the default.
+fn tilt_streak_from_setting(text: Option<&str>) -> u32 {
+    text.and_then(|text| text.parse().ok())
+        .filter(|count| *count <= MAX_TILT_STREAK)
+        .unwrap_or(DEFAULT_TILT_STREAK)
+}
+
+#[tauri::command]
+pub fn tilt_streak(library: State<'_, Library>) -> Result<u32, String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let value = store
+        .setting(TILT_STREAK_SETTING)
+        .map_err(|error| error.to_string())?;
+    Ok(tilt_streak_from_setting(value.as_deref()))
+}
+
+#[tauri::command]
+pub fn set_tilt_streak(library: State<'_, Library>, count: u32) -> Result<(), String> {
+    if count > MAX_TILT_STREAK {
+        return Err(format!("losses in a row must be 0–{MAX_TILT_STREAK}"));
+    }
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    store
+        .set_setting(TILT_STREAK_SETTING, &count.to_string())
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,6 +223,19 @@ mod tests {
             assert_eq!(Recency::from_setting(bad), Recency::All, "{bad:?}");
         }
         assert!(!Recency::Days { count: 0 }.is_valid());
+    }
+
+    #[test]
+    fn tilt_streak_defaults_when_missing_or_bad() {
+        assert_eq!(tilt_streak_from_setting(Some("0")), 0);
+        assert_eq!(tilt_streak_from_setting(Some("5")), 5);
+        for bad in [None, Some(""), Some("-1"), Some("11"), Some("three")] {
+            assert_eq!(
+                tilt_streak_from_setting(bad),
+                DEFAULT_TILT_STREAK,
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

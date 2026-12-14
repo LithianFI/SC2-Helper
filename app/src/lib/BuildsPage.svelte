@@ -26,6 +26,7 @@
   } from "./buildEdit";
   import { unitName } from "./format";
   import Info from "./Info.svelte";
+  import RemindersTable from "./RemindersTable.svelte";
 
   /** Builds are for 1v1s; R is a Random opponent. Protoss first, as the app started with it. */
   const RACES = [
@@ -100,7 +101,7 @@
 
   function startNew() {
     editing = { id: null, matchup: newMatchup };
-    setDraft({ name: "", notes: "", steps: [emptyStep("0:20")] });
+    setDraft({ name: "", notes: "", steps: [emptyStep("0:20")], reminders: [] });
     message = null;
   }
 
@@ -305,6 +306,16 @@
         <button class="add" onclick={addStep}>Add step</button>
       </div>
 
+      <div class="panel reminders">
+        <h3 class="heading">
+          Reminders<Info
+            label="Reminders"
+            text="Spoken at their time while this build runs, e.g. Scout at 3:30. Not checked against replays. Reminders for every game are in Settings."
+          />
+        </h3>
+        <RemindersTable bind:reminders={draft.reminders} />
+      </div>
+
       <div class="actions panel">
         <button class="primary" onclick={save} disabled={problem !== null || (editing.id !== null && !isDirty)}>
           {editing.id === null ? "Create build" : "Save"}
@@ -425,6 +436,14 @@
   }
   .add {
     margin-top: var(--space-2);
+  }
+  .reminders {
+    padding: var(--space-2) var(--space-3);
+    display: flex;
+    flex-direction: column;
+  }
+  .reminders .heading {
+    margin-top: 0;
   }
   /* Stays in view at the bottom while scrolling a long build. */
   .actions {

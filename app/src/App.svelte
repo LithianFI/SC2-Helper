@@ -7,6 +7,8 @@
     listReferenceRows,
     onLibraryChanged,
     setGameFilters,
+    setTiltStreak,
+    tiltStreak as loadTiltStreak,
     type GameFilters,
     type GameRow,
     type LibraryStatus,
@@ -26,6 +28,8 @@
   import OpponentsPage, { type SortOrder } from "./lib/OpponentsPage.svelte";
   import LatestGameCard from "./lib/LatestGameCard.svelte";
   import { latestGameRecap } from "./lib/recap";
+  import SessionCard from "./lib/SessionCard.svelte";
+  import { DEFAULT_TILT_STREAK, latestSession } from "./lib/session";
 
   const ALL_MATCHUPS = "all";
   const ALL_OPENINGS = "all";
@@ -89,6 +93,10 @@
   );
   // From what the settings include, not the list's filters: always the game just played.
   const recap = $derived(latestGameRecap(includedGames));
+  let tiltStreak = $state(DEFAULT_TILT_STREAK);
+  /** Ticks so a session stops counting as ongoing while the app sits open. */
+  let nowUnix = $state(Date.now() / 1000);
+  const session = $derived(latestSession(includedGames, nowUnix, tiltStreak));
   const visibleGames = $derived(
     includedGames.filter(
       (game) =>
@@ -134,7 +142,22 @@
     );
   }
 
+  function changeTiltStreak(next: number) {
+    tiltStreak = next;
+    setTiltStreak(next).then(
+      () => (appError = null),
+      (error) => (appError = describeFailure("Could not save the settings.", error)),
+    );
+  }
+
+  const CLOCK_TICK_MILLISECONDS = 60_000;
+
   onMount(() => {
+    const ticker = setInterval(() => (nowUnix = Date.now() / 1000), CLOCK_TICK_MILLISECONDS);
+    loadTiltStreak().then(
+      (saved) => (tiltStreak = saved),
+      (error) => (appError = describeFailure("Could not load the settings.", error)),
+    );
     gameFilters().then(
       (saved) => (filters = saved),
       (error) => (appError = describeFailure("Could not load the settings.", error)),
@@ -149,6 +172,7 @@
     );
     refresh();
     return () => {
+      clearInterval(ticker);
       unlisten.then((stop) => stop());
     };
   });
@@ -205,7 +229,7 @@
 {/snippet}
 
 {#if tab === "live"}
-  <LivePanel />
+  <LivePanel {session} />
 {:else if tab === "trends"}
   <TrendsPage games={includedGames} {proRows} {filters} onEditFilters={() => selectTab("settings")} />
 {:else if tab === "opponents"}
@@ -224,11 +248,12 @@
 {:else if tab === "pro"}
   <ProPage {status} />
 {:else if tab === "settings"}
-  <SettingsPage {games} {filters} onChange={changeFilters} />
+  <SettingsPage {games} {filters} onChange={changeFilters} {tiltStreak} onTiltStreakChange={changeTiltStreak} />
 {:else if openGames.games !== undefined}
   {@render gamePage(openGames.games, "Games")}
 {:else}
   <main>
+    {#if session}<SessionCard {session} />{/if}
     {#if recap}
       <LatestGameCard {recap} onOpen={(id) => (openGames.games = id)} />
     {/if}

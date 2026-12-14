@@ -1,6 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { gameDetail, listOpponents, type GameDetail, type GameRow, type OpponentRow } from "./api";
+  import { fade } from "svelte/transition";
+  import { save } from "@tauri-apps/plugin-dialog";
+  import {
+    gameDetail,
+    listOpponents,
+    saveExport,
+    type ExportKind,
+    type GameDetail,
+    type GameRow,
+    type OpponentRow,
+  } from "./api";
+  import { exportFileStem, gameCardPng, gameJson } from "./gameExport";
   import OpponentNotes from "./OpponentNotes.svelte";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
@@ -42,6 +53,36 @@
   let editingToons = $state<string[]>([]);
 
   const CHART_HEIGHT = 160;
+  const MESSAGE_MILLISECONDS = 5000;
+  const EXPORT_FILTERS: Record<ExportKind, { name: string; extensions: string[] }> = {
+    png: { name: "PNG image", extensions: ["png"] },
+    json: { name: "JSON", extensions: ["json"] },
+  };
+
+  /** A confirmation such as "Saved …"; it fades after a few seconds. */
+  let message = $state<string | null>(null);
+  let exportError = $state<Failure | null>(null);
+
+  $effect(() => {
+    if (message === null) return;
+    const timer = setTimeout(() => (message = null), MESSAGE_MILLISECONDS);
+    return () => clearTimeout(timer);
+  });
+
+  /** Asks where to save, then writes the summary card or the figures there. */
+  async function exportAs(kind: ExportKind) {
+    if (detail === null) return;
+    try {
+      const path = await save({ defaultPath: `${exportFileStem(detail)}.${kind}`, filters: [EXPORT_FILTERS[kind]] });
+      if (path === null) return;
+      const contents =
+        kind === "png" ? await gameCardPng(detail, tiles) : new TextEncoder().encode(gameJson(detail, row, tiles));
+      message = `Saved ${await saveExport(path, kind, contents)}.`;
+      exportError = null;
+    } catch (error) {
+      exportError = describeFailure("Could not export the game.", error);
+    }
+  }
 
   /** Only the owner's played games are compared with pros. */
   const comparedRow = $derived(row !== null && row.kind === "played" ? row : null);
@@ -99,9 +140,15 @@
         {detail.map} · {detail.matchup}
         <span class={detail.result.toLowerCase()}>{detail.result}</span>
       </h2>
-      {#if !isSavingBuild}<button class="save" onclick={() => (isSavingBuild = true)}>Save as build…</button>{/if}
+      <div class="actions">
+        <button onclick={() => exportAs("png")} title="A summary card to share, e.g. in chat">Export image…</button>
+        <button onclick={() => exportAs("json")} title="All of this game's figures, for tools">Export JSON…</button>
+        {#if !isSavingBuild}<button onclick={() => (isSavingBuild = true)}>Save as build…</button>{/if}
+      </div>
     {/if}
   </div>
+  {#if exportError}<ErrorNote failure={exportError} />{/if}
+  <div role="status">{#if message}<p class="muted message" transition:fade>{message}</p>{/if}</div>
 
   {#if loadError}
     <ErrorNote failure={loadError} />
@@ -242,8 +289,14 @@
     font-size: 18px;
     font-weight: 500;
   }
-  .save {
+  .actions {
     margin-left: auto;
+    display: flex;
+    gap: var(--space-2);
+  }
+  .message {
+    margin: var(--space-2) 0 0;
+    overflow-wrap: anywhere;
   }
   .meta {
     display: flex;

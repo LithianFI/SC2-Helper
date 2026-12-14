@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import {
     cueSettings,
+    generalReminders,
     listBuilds,
     selectBuild,
     setCueSettings,
@@ -9,7 +10,9 @@
     type BuildsView,
     type CueSettings,
     type LiveAlign,
+    type Reminder,
   } from "./api";
+  import { describeSchedule, nextReminder } from "./reminders";
   import { gameTime } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
@@ -31,10 +34,15 @@
   /** Steps due within this many seconds are highlighted as coming up. */
   const SOON_SECONDS = 20;
   const MAX_LEAD_SECONDS = 30;
+  /** The next reminder shows from this long before it is due… */
+  const REMINDER_SHOWN_BEFORE_SECONDS = 30;
+  /** …until this long after, as "now". */
+  const REMINDER_SHOWN_AFTER_SECONDS = 5;
 
   let cues = $state<CueSettings | null>(null);
 
   let view = $state<BuildsView | null>(null);
+  let general = $state<Reminder[]>([]);
   let loadError = $state<Failure | null>(null);
   let previewMatchup = $state<string | null>(null);
   let pickedIds = $state<Record<string, string>>({});
@@ -56,11 +64,16 @@
     return build.steps.filter((step) => step.atSeconds <= now).length - 1;
   });
   const nextStep = $derived(build?.steps[currentIndex + 1] ?? null);
+  const upcomingReminder = $derived.by(() => {
+    if (clock === null) return null;
+    const next = nextReminder([...(build?.reminders ?? []), ...general], clock - REMINDER_SHOWN_AFTER_SECONDS);
+    return next && next.atSeconds - clock <= REMINDER_SHOWN_BEFORE_SECONDS ? next : null;
+  });
   const stepAfterNext = $derived(build?.steps[currentIndex + 2] ?? null);
 
   async function load() {
     try {
-      view = await listBuilds();
+      [view, general] = await Promise.all([listBuilds(), generalReminders()]);
       loadError = null;
     } catch (error) {
       loadError = describeFailure("Could not read the build files.", error);
@@ -128,9 +141,9 @@
           checked={!cues.isMuted}
           onchange={(event) => saveCues(!event.currentTarget.checked, cues!.leadSeconds)}
         />
-        Speak steps
+        Speak cues
       </label>
-      <label class="cue" title="How many seconds before a step's time it is spoken">
+      <label class="cue" title="How many seconds before a step's time it is spoken (reminders come at their time)">
         <input
           type="number"
           min="0"
@@ -162,8 +175,20 @@
     <ErrorNote failure={{ summary: `Could not read ${error.path}.`, detail: error.message }} />
   {/each}
 
+  {#snippet reminderLine(next: { reminder: Reminder; atSeconds: number }, now: number)}
+    {@const seconds = Math.ceil(next.atSeconds - now)}
+    <div class="reminder" aria-live="polite">
+      <span class="chip">Reminder</span>
+      {next.reminder.text}
+      <span class="muted">{seconds <= 0 ? "now" : `in ${seconds}s`}</span>
+    </div>
+  {/snippet}
+
   {#if !build}
     <p class="muted">No builds for {matchup ?? "this matchup"} yet. Make one on the Builds tab.</p>
+    {#if upcomingReminder && clock !== null}
+      <section class="panel next">{@render reminderLine(upcomingReminder, clock)}</section>
+    {/if}
   {:else}
     {#if build.notes}<p class="muted">{build.notes}</p>{/if}
     {#if clock !== null}
@@ -182,6 +207,7 @@
         {:else}
           <div class="next-step">Build order done</div>
         {/if}
+        {#if upcomingReminder}{@render reminderLine(upcomingReminder, clock)}{/if}
       </section>
     {/if}
     <ol class="panel" bind:this={list}>
@@ -192,6 +218,22 @@
         </li>
       {/each}
     </ol>
+  {/if}
+  {#if (build?.reminders.length ?? 0) + general.length > 0}
+    <section class="panel reminder-list">
+      <span class="heading">Reminders</span>
+      <ul>
+        {#each build?.reminders ?? [] as reminder, index (index)}
+          <li><span class="schedule">{describeSchedule(reminder)}</span>{reminder.text}</li>
+        {/each}
+        {#each general as reminder, index (index)}
+          <li>
+            <span class="schedule">{describeSchedule(reminder)}</span>{reminder.text}
+            <span class="muted">· every game</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 </section>
 
@@ -269,6 +311,31 @@
   }
   .soon {
     color: var(--warn);
+  }
+  .reminder {
+    margin-top: var(--space-2);
+    font-size: 20px;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .reminder .chip {
+    font-size: 12px;
+    border-color: var(--accent);
+  }
+  .reminder-list {
+    padding: var(--space-2) var(--space-3);
+  }
+  .reminder-list ul {
+    list-style: none;
+    padding: 0;
+    margin: var(--space-1) 0 0;
+  }
+  .schedule {
+    display: inline-block;
+    min-width: 12em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .soon-tag {
     margin-left: 8px;

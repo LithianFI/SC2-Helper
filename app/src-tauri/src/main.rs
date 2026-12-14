@@ -6,6 +6,7 @@ mod commands;
 mod cues;
 mod detail;
 mod draft;
+mod export;
 mod library;
 mod live;
 mod live_record;
@@ -56,12 +57,17 @@ fn main() {
             builds::create_build,
             builds::delete_build,
             builds::known_build_units,
+            builds::general_reminders,
+            builds::save_general_reminders,
             cues::cue_settings,
             cues::set_cue_settings,
             settings::game_filters,
             settings::set_game_filters,
             settings::live_align,
             settings::set_live_align,
+            settings::tilt_streak,
+            settings::set_tilt_streak,
+            export::save_export,
             reference::add_reference_folder,
             reference::remove_reference_folder,
             reference::list_reference_games,

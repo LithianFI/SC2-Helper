@@ -5,6 +5,11 @@
   import BuildGuide from "./BuildGuide.svelte";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
+  import type { Session } from "./session";
+  import TiltNote from "./TiltNote.svelte";
+
+  /** The latest session, for its record and a break suggestion between games. */
+  let { session }: { session: Session | null } = $props();
 
   let view = $state<LiveView | null>(null);
   let align = $state<LiveAlign>("left");
@@ -21,6 +26,10 @@
   const opponentName = $derived(
     game && game.me !== null && game.players.length === 2 ? game.players[1 - game.me].name : null,
   );
+
+  /** Not while loading or playing: the note is for deciding whether to queue again. */
+  const isBetweenGames = $derived(!game || game.phase === "ended");
+  const ongoingSession = $derived(session?.isOngoing ? session : null);
 
   const PHASE_LABELS = { loading: "Loading", playing: "In game", ended: "Game over" } as const;
 
@@ -47,6 +56,17 @@
   </div>
 
   <aside>
+    {#if ongoingSession && isBetweenGames}
+      <p class="session">
+        <span class="muted">This session:</span>
+        {ongoingSession.games.length} games, <span class="win">{ongoingSession.wins}</span>–<span class="loss"
+          >{ongoingSession.losses}</span
+        >
+      </p>
+      {#if ongoingSession.shouldSuggestBreak && ongoingSession.streak}
+        <TiltNote losses={ongoingSession.streak.count} />
+      {/if}
+    {/if}
     {#if !view}
       <p class="muted">Connecting…</p>
     {:else if view.state === "offline"}
@@ -166,6 +186,9 @@
   }
   .labels {
     color: var(--warn);
+  }
+  .session {
+    margin: 0 0 var(--space-2);
   }
   .note {
     margin: 0;

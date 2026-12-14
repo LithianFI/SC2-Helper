@@ -4,6 +4,7 @@
 mod api;
 mod builds;
 mod cues;
+mod reminders;
 
 pub use builds::{
     BuildError, BuildFileError, BuildOrder, BuildOrderStep, NewBuild, NewBuildStep,
@@ -11,6 +12,10 @@ pub use builds::{
     save_new_build,
 };
 pub use cues::CueTracker;
+pub use reminders::{
+    MIN_EVERY_SECONDS, REMINDER_HORIZON_SECONDS, Reminder, load_general_reminders,
+    reminder_schedule, save_general_reminders,
+};
 
 use api::{ApiGame, ApiUi, LOADING_SCREEN, UNDECIDED, USER_PLAYER};
 use sc2_model::Race;

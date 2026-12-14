@@ -7,8 +7,9 @@ use crate::detail::shown_player;
 use crate::library::Library;
 use sc2_analysis::{PlannedStep, StepCheck, check_build, known_names};
 use sc2_live::{
-    BuildOrder, NewBuild, NewBuildStep, delete_build as delete_build_file, is_matchup, load_builds,
-    overwrite_build, save_new_build,
+    BuildOrder, NewBuild, NewBuildStep, Reminder, delete_build as delete_build_file, is_matchup,
+    load_builds, load_general_reminders, overwrite_build,
+    save_general_reminders as save_general_reminders_file, save_new_build,
 };
 use sc2_store::{PlannedBuild, Store, StoreResult};
 use serde::{Deserialize, Serialize};
@@ -75,6 +76,65 @@ pub struct BuildView {
     pub name: String,
     pub notes: Option<String>,
     pub steps: Vec<BuildStepView>,
+    pub reminders: Vec<ReminderView>,
+}
+
+/// A reminder as the UI shows and edits it, in a build or the general list.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderView {
+    pub at_seconds: f64,
+    pub every_seconds: Option<u32>,
+    pub until_seconds: Option<f64>,
+    pub text: String,
+    /// Empty or null: the text is spoken.
+    pub say: Option<String>,
+}
+
+impl From<Reminder> for ReminderView {
+    fn from(reminder: Reminder) -> Self {
+        Self {
+            at_seconds: reminder.at_seconds,
+            every_seconds: reminder.every_seconds,
+            until_seconds: reminder.until_seconds,
+            text: reminder.text,
+            say: reminder.say,
+        }
+    }
+}
+
+/// Checks the edited reminders and turns them into what the file holds.
+fn reminders_from_views(views: Vec<ReminderView>) -> Result<Vec<Reminder>, String> {
+    let mut reminders = Vec::with_capacity(views.len());
+    for (index, view) in views.into_iter().enumerate() {
+        let number = index + 1;
+        let times = [Some(view.at_seconds), view.until_seconds];
+        if times
+            .into_iter()
+            .flatten()
+            .any(|time| !(0.0..=MAX_STEP_SECONDS).contains(&time))
+        {
+            return Err(format!("reminder {number}: the time is out of range"));
+        }
+        let say = view
+            .say
+            .as_deref()
+            .map(str::trim)
+            .filter(|say| !say.is_empty());
+        let reminder = Reminder {
+            at_seconds: view.at_seconds,
+            every_seconds: view.every_seconds,
+            until_seconds: view.until_seconds,
+            text: view.text.trim().to_owned(),
+            say: say.map(str::to_owned),
+        };
+        if let Some(problem) = reminder.problem() {
+            return Err(format!("reminder {number}: {problem}"));
+        }
+        reminders.push(reminder);
+    }
+    reminders.sort_by(|a, b| a.at_seconds.total_cmp(&b.at_seconds));
+    Ok(reminders)
 }
 
 #[derive(Debug, Serialize)]
@@ -111,6 +171,11 @@ fn build_view(build: BuildOrder) -> BuildView {
                 unit: step.unit,
                 count: step.count,
             })
+            .collect(),
+        reminders: build
+            .reminders
+            .into_iter()
+            .map(ReminderView::from)
             .collect(),
     }
 }
@@ -172,6 +237,7 @@ pub struct BuildEdit {
     pub name: String,
     pub notes: String,
     pub steps: Vec<StepEdit>,
+    pub reminders: Vec<ReminderView>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -219,7 +285,27 @@ fn new_build(edit: BuildEdit) -> Result<NewBuild, String> {
         name: name.to_owned(),
         notes: (!notes.is_empty()).then(|| notes.to_owned()),
         steps,
+        reminders: reminders_from_views(edit.reminders)?,
     })
+}
+
+/// The reminders spoken in every game, whatever the build.
+#[tauri::command]
+pub fn general_reminders(folder: State<'_, BuildsFolder>) -> Result<Vec<ReminderView>, String> {
+    let reminders = load_general_reminders(&folder.0).map_err(|error| error.to_string())?;
+    Ok(reminders.into_iter().map(ReminderView::from).collect())
+}
+
+#[tauri::command]
+pub fn save_general_reminders(
+    folder: State<'_, BuildsFolder>,
+    cues: State<'_, Arc<CueControl>>,
+    reminders: Vec<ReminderView>,
+) -> Result<(), String> {
+    let reminders = reminders_from_views(reminders)?;
+    save_general_reminders_file(&folder.0, &reminders).map_err(|error| error.to_string())?;
+    cues.builds_changed();
+    Ok(())
 }
 
 /// Saves over an existing build; its id (file name) stays, so its selection does too.

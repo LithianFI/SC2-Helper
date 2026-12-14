@@ -3,7 +3,10 @@
 
 use crate::builds::selected_build;
 use crate::library::Library;
-use sc2_live::{BuildOrder, CueTracker, GamePhase, LiveGame};
+use sc2_live::{
+    BuildOrder, CueTracker, GamePhase, LiveGame, Reminder, load_general_reminders,
+    reminder_schedule,
+};
 use sc2_store::Store;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -115,8 +118,14 @@ pub struct Announcer {
     speech: Option<Tts>,
     tracker: CueTracker,
     build: Option<BuildOrder>,
-    /// The matchup and builds revision `build` was loaded for.
-    loaded_for: Option<(String, u64)>,
+    /// When the build's steps are due, for `tracker`.
+    step_times: Vec<f64>,
+    /// The build's and the general reminders, as (time, what to say), sorted by time.
+    reminders: Vec<(f64, String)>,
+    reminder_times: Vec<f64>,
+    reminder_tracker: CueTracker,
+    /// The matchup (none in team games) and builds revision the cues were loaded for.
+    loaded_for: Option<(Option<String>, u64)>,
 }
 
 impl Announcer {
@@ -136,36 +145,45 @@ impl Announcer {
             speech,
             tracker: CueTracker::default(),
             build: None,
+            step_times: Vec::new(),
+            reminders: Vec::new(),
+            reminder_times: Vec::new(),
+            reminder_tracker: CueTracker::default(),
             loaded_for: None,
         }
     }
 
-    /// Speaks the steps that are due. Called once per poll while a game is on screen.
+    /// Speaks the steps and reminders that are due. Called once per poll while a game is on screen.
     pub fn on_game(&mut self, game: &LiveGame, store: Option<&Store>) {
         if game.phase != GamePhase::Playing {
             return;
         }
-        let Some(matchup) = game.matchup() else {
-            return;
-        };
-        self.reload_if_changed(matchup, store);
-        let Some(build) = &self.build else {
-            return;
-        };
+        self.reload_if_changed(game.matchup(), store);
         let settings = self.control.settings();
         // Advance even when muted, so unmuting does not read out what was missed.
-        let due = self
-            .tracker
-            .due(&build.steps, game.display_time, settings.lead_seconds);
+        let due_steps =
+            self.tracker
+                .due(&self.step_times, game.display_time, settings.lead_seconds);
+        // Reminders come at their time: they say when to look, not what to start.
+        let due_reminders = self
+            .reminder_tracker
+            .due(&self.reminder_times, game.display_time, 0.0);
         if settings.is_muted {
             return;
         }
+        let steps = self.build.as_ref().map_or(&[][..], |build| &build.steps);
+        let texts = due_steps
+            .into_iter()
+            .map(|index| steps[index].say.as_deref().unwrap_or(&steps[index].text))
+            .chain(
+                due_reminders
+                    .into_iter()
+                    .map(|index| self.reminders[index].1.as_str()),
+            );
         let Some(speech) = &mut self.speech else {
             return;
         };
-        for index in due {
-            let step = &build.steps[index];
-            let text = step.say.as_deref().unwrap_or(&step.text);
+        for text in texts {
             if let Err(error) = speech.speak(text, false) {
                 eprintln!("speaking {text:?} failed: {error}");
             }
@@ -177,14 +195,38 @@ impl Announcer {
         self.build.as_ref().map(|build| build.id.as_str())
     }
 
-    fn reload_if_changed(&mut self, matchup: String, store: Option<&Store>) {
+    fn reload_if_changed(&mut self, matchup: Option<String>, store: Option<&Store>) {
         let key = (matchup, self.control.builds_revision());
         if self.loaded_for.as_ref() == Some(&key) {
             return;
         }
-        self.build = store.and_then(|store| selected_build(&self.builds_dir, store, &key.0));
-        // The tracker's stale-cue rule keeps a mid-game switch from reading out a backlog.
+        self.build = key.0.as_deref().and_then(|matchup| {
+            store.and_then(|store| selected_build(&self.builds_dir, store, matchup))
+        });
+        self.step_times = self.build.as_ref().map_or_else(Vec::new, |build| {
+            build.steps.iter().map(|step| step.at_seconds).collect()
+        });
+        let general = load_general_reminders(&self.builds_dir).unwrap_or_else(|error| {
+            eprintln!("could not read the general reminders: {error}");
+            Vec::new()
+        });
+        let build_reminders = self
+            .build
+            .as_ref()
+            .map_or(&[][..], |build| &build.reminders);
+        self.reminders = spoken_schedule(build_reminders.iter().chain(&general).cloned().collect());
+        self.reminder_times = self.reminders.iter().map(|(time, _)| *time).collect();
+        // The trackers' stale-cue rule keeps a mid-game switch from reading out a backlog.
         self.tracker = CueTracker::default();
+        self.reminder_tracker = CueTracker::default();
         self.loaded_for = Some(key);
     }
+}
+
+/// Every time a reminder is due, with what to say then, sorted by time.
+fn spoken_schedule(reminders: Vec<Reminder>) -> Vec<(f64, String)> {
+    reminder_schedule(&reminders)
+        .into_iter()
+        .map(|(time, index)| (time, reminders[index].spoken().to_owned()))
+        .collect()
 }
