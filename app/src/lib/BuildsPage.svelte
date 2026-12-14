@@ -27,7 +27,15 @@
   import { unitName } from "./format";
   import Info from "./Info.svelte";
 
-  const MATCHUPS = ["PvZ", "PvT", "PvP", "PvR"];
+  /** Builds are for 1v1s; R is a Random opponent. Protoss first, as the app started with it. */
+  const RACES = [
+    { letter: "P", name: "Protoss" },
+    { letter: "T", name: "Terran" },
+    { letter: "Z", name: "Zerg" },
+  ];
+  const OPPONENT_LETTERS = ["Z", "T", "P", "R"];
+  const matchupsFor = (letter: string) => OPPONENT_LETTERS.map((opponent) => `${letter}v${opponent}`);
+  const MATCHUPS = RACES.flatMap((race) => matchupsFor(race.letter));
   const UNCHECKED_NOTE = "Not checked against replays: not a unit, structure or upgrade the checker knows";
 
   let view = $state<BuildsView | null>(null);
@@ -175,7 +183,11 @@
   <aside class="panel">
     <div class="new">
       <select bind:value={newMatchup}>
-        {#each MATCHUPS as matchup (matchup)}<option value={matchup}>{matchup}</option>{/each}
+        {#each RACES as race (race.letter)}
+          <optgroup label={race.name}>
+            {#each matchupsFor(race.letter) as matchup (matchup)}<option value={matchup}>{matchup}</option>{/each}
+          </optgroup>
+        {/each}
       </select>
       <button onclick={() => leaveDraft(startNew)}>New build</button>
     </div>
@@ -232,8 +244,9 @@
         <label>Notes <textarea rows="2" bind:value={draft.notes}></textarea></label>
       </div>
 
+      <!-- Readable names as values: WebKitGTK shows only the value, and the checker ignores spaces and case. -->
       <datalist id="known-units">
-        {#each knownUnits as unit (unit)}<option value={unit}>{unitName(unit)}</option>{/each}
+        {#each knownUnits as unit (unit)}<option value={unitName(unit)}></option>{/each}
       </datalist>
 
       <div class="panel">

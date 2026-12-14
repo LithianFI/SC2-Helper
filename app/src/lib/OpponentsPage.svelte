@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export type SortOrder = "recent" | "games" | "name";
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
   import { listOpponents, opponentGames, type OpponentGameRow, type OpponentRow } from "./api";
@@ -7,18 +11,22 @@
   import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
 
-  /** `selectedToon` opens that opponent, e.g. when coming from a game page. */
+  /** `selectedToon` opens that opponent, e.g. when coming from a game page. It, `search` and
+   * `sortOrder` are bindable so the parent keeps them while a game page replaces this one. */
   let {
     selectedToon = $bindable(null),
+    search = $bindable(""),
+    sortOrder = $bindable("recent"),
     onOpenGame,
-  }: { selectedToon?: string | null; onOpenGame: (gameId: number) => void } = $props();
-
-  type SortOrder = "recent" | "games" | "name";
+  }: {
+    selectedToon?: string | null;
+    search?: string;
+    sortOrder?: SortOrder;
+    onOpenGame: (gameId: number) => void;
+  } = $props();
 
   let opponents = $state<OpponentRow[]>([]);
   let games = $state<OpponentGameRow[]>([]);
-  let search = $state("");
-  let sortOrder = $state<SortOrder>("recent");
   let isLoaded = $state(false);
   let error = $state<Failure | null>(null);
 

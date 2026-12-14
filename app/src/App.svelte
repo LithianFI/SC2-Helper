@@ -23,7 +23,7 @@
   import TrendsPage from "./lib/TrendsPage.svelte";
   import ProPage from "./lib/ProPage.svelte";
   import BuildsPage from "./lib/BuildsPage.svelte";
-  import OpponentsPage from "./lib/OpponentsPage.svelte";
+  import OpponentsPage, { type SortOrder } from "./lib/OpponentsPage.svelte";
 
   const ALL_MATCHUPS = "all";
   const ALL_OPENINGS = "all";
@@ -35,7 +35,10 @@
   let games = $state<GameRow[]>([]);
   /** Reference (pro) games, one row per player, for benchmarks. */
   let proRows = $state<GameRow[]>([]);
-  let loadError = $state<Failure | null>(null);
+  /** Loading the game lists failed: shown on the Games tab, which depends on them. */
+  let gamesError = $state<Failure | null>(null);
+  /** Settings or library status failed: shown on every tab, as the settings tab is where it happens. */
+  let appError = $state<Failure | null>(null);
   /** False until the first game list arrives, so an empty list isn't mistaken for no games. */
   let isLoaded = $state(false);
   let showOtherGames = $state(false);
@@ -57,6 +60,9 @@
   let buildsPage = $state<BuildsPage | undefined>();
   /** The player open on the Opponents tab. */
   let opponentToon = $state<string | null>(null);
+  /** The Opponents list's search and order, kept while a game page is open in its place. */
+  let opponentSearch = $state("");
+  let opponentSort = $state<SortOrder>("recent");
   let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [], recency: { kind: "all" } });
 
   // What the settings include; the Settings page itself sees every game.
@@ -91,10 +97,10 @@
   async function refresh() {
     try {
       [games, proRows] = await Promise.all([listGames(), listReferenceRows()]);
-      loadError = null;
+      gamesError = null;
       isLoaded = true;
     } catch (error) {
-      loadError = describeFailure("Could not load your games.", error);
+      gamesError = describeFailure("Could not load your games.", error);
     }
   }
 
@@ -118,13 +124,16 @@
 
   function changeFilters(next: GameFilters) {
     filters = next;
-    setGameFilters(next).catch((error) => (loadError = describeFailure("Could not save the settings.", error)));
+    setGameFilters(next).then(
+      () => (appError = null),
+      (error) => (appError = describeFailure("Could not save the settings.", error)),
+    );
   }
 
   onMount(() => {
     gameFilters().then(
       (saved) => (filters = saved),
-      (error) => (loadError = describeFailure("Could not load the settings.", error)),
+      (error) => (appError = describeFailure("Could not load the settings.", error)),
     );
     const unlisten = onLibraryChanged((next) => {
       status = next;
@@ -132,7 +141,7 @@
     });
     libraryStatus().then(
       (current) => (status = current),
-      (error) => (loadError = describeFailure("Could not read the replay library's status.", error)),
+      (error) => (appError = describeFailure("Could not read the replay library's status.", error)),
     );
     refresh();
     return () => {
@@ -158,6 +167,10 @@
   {/snippet}
 </StatusBar>
 
+{#if appError}
+  <div class="app-error"><ErrorNote failure={appError} /></div>
+{/if}
+
 {#snippet gamePage(gameId: number, backLabel: string)}
   {#key gameId}
     <GamePage
@@ -173,7 +186,7 @@
 
 {#snippet noGames()}
   {#if !isLoaded}
-    {loadError ? "Games could not be loaded." : "Loading games…"}
+    {gamesError ? "Games could not be loaded." : "Loading games…"}
   {:else if games.length === 0}
     {#if status?.isImporting}Importing replays…
     {:else if status && status.folders.length === 0}No StarCraft II replay folders found.
@@ -195,7 +208,12 @@
   {#if openGames.opponents !== undefined}
     {@render gamePage(openGames.opponents, "Opponents")}
   {:else}
-    <OpponentsPage bind:selectedToon={opponentToon} onOpenGame={(id) => (openGames.opponents = id)} />
+    <OpponentsPage
+      bind:selectedToon={opponentToon}
+      bind:search={opponentSearch}
+      bind:sortOrder={opponentSort}
+      onOpenGame={(id) => (openGames.opponents = id)}
+    />
   {/if}
 {:else if tab === "builds"}
   <BuildsPage bind:this={buildsPage} />
@@ -240,8 +258,8 @@
       </span>
     </div>
 
-    {#if loadError}
-      <ErrorNote failure={loadError} />
+    {#if gamesError}
+      <ErrorNote failure={gamesError} />
     {/if}
 
     <div class="panel">
@@ -264,6 +282,9 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  .app-error {
+    padding: 8px 16px 0;
   }
   .count {
     margin-left: auto;

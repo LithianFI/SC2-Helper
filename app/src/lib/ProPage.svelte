@@ -25,6 +25,8 @@
   let opening = $state(ALL_OPENINGS);
   let playerSearch = $state("");
   let selectedGameId = $state<number | null>(null);
+  /** False until the first list arrives, so an empty list isn't mistaken for no games. */
+  let isLoaded = $state(false);
 
   const folders = $derived(status?.referenceFolders ?? []);
   const matchups = $derived(
@@ -62,6 +64,7 @@
     try {
       games = await listReferenceGames();
       error = null;
+      isLoaded = true;
     } catch (failure) {
       error = describeFailure("Could not load the reference games.", failure);
     }
@@ -81,6 +84,12 @@
       () => (error = null),
       (failure) => (error = describeFailure("Could not remove the folder.", failure)),
     );
+  }
+
+  function clearFilters() {
+    matchup = ALL_MATCHUPS;
+    opening = ALL_OPENINGS;
+    playerSearch = "";
   }
 
   function openOnEnter(event: KeyboardEvent, id: number) {
@@ -187,7 +196,20 @@
               <td class="num">{gameTime(game.durationSeconds)}</td>
             </tr>
           {:else}
-            <tr><td colspan="5" class="empty">No reference games yet</td></tr>
+            <tr>
+              <td colspan="5" class="empty">
+                {#if !isLoaded}
+                  {error ? "Reference games could not be loaded." : "Loading reference games…"}
+                {:else if games.length === 0}
+                  {#if folders.length === 0}No reference folders yet. Add one above.
+                  {:else if status?.isImporting}Importing replays…
+                  {:else}No replays in these folders yet.{/if}
+                {:else}
+                  No games match these filters.
+                  <button class="link" onclick={clearFilters}>Clear filters</button>
+                {/if}
+              </td>
+            </tr>
           {/each}
         </tbody>
       </table>

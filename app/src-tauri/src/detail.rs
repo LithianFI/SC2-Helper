@@ -3,6 +3,7 @@
 use crate::commands::{TagRow, ratio_percent, tag_row};
 use sc2_analysis::{
     AnalysisSettings, INJECT_WINDOW_MINUTES, Period, PlayerAnalysis, analyse_player, opening_tags,
+    readable_name,
 };
 use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
 use serde::Serialize;
@@ -46,6 +47,7 @@ pub struct BuildStepRow {
     pub seconds: f64,
     /// "started", "produced" or "researched".
     pub kind: &'static str,
+    /// As the game shows it: "Metabolic Boost", "Cybernetics Core".
     pub name: String,
 }
 
@@ -188,7 +190,7 @@ fn build_step_row(step: &sc2_model::BuildStep) -> BuildStepRow {
             BuildStepKind::Produced => "produced",
             BuildStepKind::Researched => "researched",
         },
-        name: step.name.clone(),
+        name: readable_name(&step.name),
     }
 }
 

@@ -6,7 +6,7 @@
   import { describeFailure, type Failure } from "./errors";
   import SaveBuildPanel from "./SaveBuildPanel.svelte";
   import TagChips from "./TagChips.svelte";
-  import { endedAt, gameTime, unitName } from "./format";
+  import { endedAt, gameTime } from "./format";
   import TimeChart from "./TimeChart.svelte";
   import Timeline from "./Timeline.svelte";
   import PlanCheck from "./PlanCheck.svelte";
@@ -179,7 +179,7 @@
             {#each detail.build as step, index (index)}
               <tr class={step.kind}>
                 <td class="time">{gameTime(step.seconds)}</td>
-                <td>{unitName(step.name)}</td>
+                <td>{step.name}</td>
               </tr>
             {:else}
               <tr><td class="muted">No build recorded</td></tr>
