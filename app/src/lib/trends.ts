@@ -2,7 +2,20 @@
 import type { GameRow } from "./api";
 import { gameTime } from "./format";
 
+export type MetricKey =
+  | "supplyBlocked"
+  | "chronoUsed"
+  | "injectUptime"
+  | "nexusIdle"
+  | "spendingQuotient"
+  | "averageUnspent"
+  | "workersAt6"
+  | "incomeAt8"
+  | "secondBase"
+  | "thirdBase";
+
 export interface TrendMetric {
+  key: MetricKey;
   label: string;
   value: (game: GameRow) => number | null;
   format: (value: number) => string;
@@ -13,33 +26,84 @@ export interface TrendMetric {
 const checkpoint = (game: GameRow, minute: number) =>
   game.checkpoints.find((point) => point.minute === minute) ?? null;
 
-/** Its scale isn't calibrated, so it is also shown as a share of the pro average. */
-export const SPENDING_QUOTIENT_LABEL = "Spending quotient";
-
 const whole = (value: number) => String(Math.round(value));
+const PERCENT = 100;
 
-export const TREND_METRICS: TrendMetric[] = [
-  { label: "Supply blocked (s)", value: (game) => game.supplyBlockedSeconds, format: whole, isHigherBetter: false },
-  { label: "Chrono used (%)", value: (game) => game.chronoUsedPercent, format: whole, isHigherBetter: true },
-  { label: "Inject uptime (%)", value: (game) => game.injectUptimePercent, format: whole, isHigherBetter: true },
-  { label: "Nexus idle (%)", value: (game) => game.probeIdlePercent, format: whole, isHigherBetter: false },
-  { label: SPENDING_QUOTIENT_LABEL, value: (game) => game.spendingQuotient, format: whole, isHigherBetter: true },
-  { label: "Average unspent", value: (game) => game.averageUnspent, format: whole, isHigherBetter: false },
-  {
+/** Every metric by key; insertion order is the order they are shown in. */
+export const METRICS: Record<MetricKey, TrendMetric> = {
+  supplyBlocked: {
+    key: "supplyBlocked",
+    label: "Supply blocked (s)",
+    value: (game) => game.supplyBlockedSeconds,
+    format: whole,
+    isHigherBetter: false,
+  },
+  chronoUsed: {
+    key: "chronoUsed",
+    label: "Chrono used (%)",
+    value: (game) => game.chronoUsedPercent,
+    format: whole,
+    isHigherBetter: true,
+  },
+  injectUptime: {
+    key: "injectUptime",
+    label: "Inject uptime (%)",
+    value: (game) => game.injectUptimePercent,
+    format: whole,
+    isHigherBetter: true,
+  },
+  nexusIdle: {
+    key: "nexusIdle",
+    label: "Nexus idle (%)",
+    value: (game) => game.probeIdlePercent,
+    format: whole,
+    isHigherBetter: false,
+  },
+  spendingQuotient: {
+    key: "spendingQuotient",
+    label: "Spending quotient",
+    value: (game) => game.spendingQuotient,
+    format: whole,
+    isHigherBetter: true,
+  },
+  averageUnspent: {
+    key: "averageUnspent",
+    label: "Average unspent",
+    value: (game) => game.averageUnspent,
+    format: whole,
+    isHigherBetter: false,
+  },
+  workersAt6: {
+    key: "workersAt6",
     label: "Workers at 6:00",
     value: (game) => checkpoint(game, 6)?.workers ?? null,
     format: whole,
     isHigherBetter: true,
   },
-  {
+  incomeAt8: {
+    key: "incomeAt8",
     label: "Income at 8:00 (per min)",
     value: (game) => checkpoint(game, 8)?.income ?? null,
     format: whole,
     isHigherBetter: true,
   },
-  { label: "2nd base", value: (game) => game.secondBaseSeconds, format: gameTime, isHigherBetter: false },
-  { label: "3rd base", value: (game) => game.thirdBaseSeconds, format: gameTime, isHigherBetter: false },
-];
+  secondBase: {
+    key: "secondBase",
+    label: "2nd base",
+    value: (game) => game.secondBaseSeconds,
+    format: gameTime,
+    isHigherBetter: false,
+  },
+  thirdBase: {
+    key: "thirdBase",
+    label: "3rd base",
+    value: (game) => game.thirdBaseSeconds,
+    format: gameTime,
+    isHigherBetter: false,
+  },
+};
+
+export const TREND_METRICS: TrendMetric[] = Object.values(METRICS);
 
 /** Mean of the last `window` known values at each point; null until there is one. */
 export function rollingAverage(values: (number | null)[], window: number): (number | null)[] {
@@ -110,6 +174,29 @@ export function difference(metric: TrendMetric, value: number, reference: number
   if (compare(metric, value, reference) === "same") return `±${metric.format(0)}`;
   const delta = value - reference;
   return `${delta < 0 ? "−" : "+"}${metric.format(Math.abs(delta))}`;
+}
+
+/** How `value` reads against the pros' median: `+12`, or for spending quotient, whose scale isn't
+ * calibrated, `84% of pros`. */
+export function proDelta(metric: TrendMetric, value: number, median: number): string {
+  if (metric.key === "spendingQuotient") return `${Math.round((value / median) * PERCENT)}% of pros`;
+  return difference(metric, value, median);
+}
+
+/** Worse than three in four pro games: past the pros' middle half on the bad side. */
+export function isWorseThanMostPros(metric: TrendMetric, value: number, pro: Benchmark): boolean {
+  return metric.isHigherBetter ? value < pro.low : value > pro.high;
+}
+
+/** Looks up pro benchmarks by metric and a single matchup, computing each once. */
+export function benchmarkLookup(proRows: GameRow[]): (metric: TrendMetric, matchup: string | null) => Benchmark | null {
+  const cache = new Map<string, Benchmark | null>();
+  return (metric, matchup) => {
+    if (matchup === null) return null;
+    const key = `${metric.key}/${matchup}`;
+    if (!cache.has(key)) cache.set(key, benchmark(metric, proRows, new Set([matchup])));
+    return cache.get(key) ?? null;
+  };
 }
 
 /** `20–50`: the pros' middle half. */

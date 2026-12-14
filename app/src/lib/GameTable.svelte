@@ -2,27 +2,66 @@
   import type { Snippet } from "svelte";
   import type { GameRow } from "./api";
   import { endedAt, gameTime, percent, seconds } from "./format";
+  import Info from "./Info.svelte";
   import TagChips from "./TagChips.svelte";
+  import {
+    METRICS,
+    MIN_BENCHMARK_GAMES,
+    benchmarkLookup,
+    isWorseThanMostPros,
+    proRange,
+    type MetricKey,
+    type TrendMetric,
+  } from "./trends";
 
-  /** `empty`: what to say when there are no games, which depends on why. */
-  let { games, onSelect, empty }: { games: GameRow[]; onSelect: (id: number) => void; empty: Snippet } = $props();
+  /** `proRows` set what counts as worse than usual; `empty`: what to say when there are no games. */
+  let {
+    games,
+    proRows,
+    onSelect,
+    empty,
+  }: { games: GameRow[]; proRows: GameRow[]; onSelect: (id: number) => void; empty: Snippet } = $props();
 
   function openOnEnter(event: KeyboardEvent, id: number) {
     if (event.key === "Enter") onSelect(id);
   }
 
-  // Where a value starts to deserve attention. Rough guides, not benchmarks.
-  const SUPPLY_BLOCKED_WARN_SECONDS = 30;
-  const CHRONO_USED_WARN_PERCENT = 50;
-  const INJECT_UPTIME_WARN_PERCENT = 50;
+  // Rough guides for when there are too few pro games in the matchup to compare with.
+  const FALLBACK_LIMITS: Partial<Record<MetricKey, number>> = {
+    supplyBlocked: 30,
+    chronoUsed: 50,
+    injectUptime: 50,
+    nexusIdle: 25,
+  };
+  const FLAG_NOTE = "⚠ marks games worse than three in four pro games in the matchup.";
+
+  const proBenchmark = $derived(benchmarkLookup(proRows));
+
+  /** Why the game's value deserves attention, or null if it doesn't. */
+  function flagReason(game: GameRow, metric: TrendMetric): string | null {
+    const value = metric.value(game);
+    if (value === null) return null;
+    const pro = game.kind === "played" ? proBenchmark(metric, game.matchup) : null;
+    if (pro !== null) {
+      if (!isWorseThanMostPros(metric, value, pro)) return null;
+      return `Worse than three in four pro ${game.matchup} games (their middle half: ${proRange(metric, pro)})`;
+    }
+    const limit = FALLBACK_LIMITS[metric.key];
+    if (limit === undefined || (metric.isHigherBetter ? value >= limit : value <= limit)) return null;
+    const side = metric.isHigherBetter ? "Below" : "Above";
+    return `${side} a rough guide of ${limit}; fewer than ${MIN_BENCHMARK_GAMES} pro games to compare with`;
+  }
 
   /** Chrono for Protoss, inject for Zerg: one column, as there is no room for two. */
-  function macroWarning(game: GameRow): boolean {
-    if (game.chronoUsedPercent !== null) return game.chronoUsedPercent < CHRONO_USED_WARN_PERCENT;
-    return game.injectUptimePercent !== null && game.injectUptimePercent < INJECT_UPTIME_WARN_PERCENT;
-  }
-  const PROBE_IDLE_WARN_PERCENT = 25;
+  const macroMetric = (game: GameRow) =>
+    game.chronoUsedPercent !== null ? METRICS.chronoUsed : METRICS.injectUptime;
 </script>
+
+{#snippet figure(text: string, reason: string | null)}
+  <td class="num" class:warn={reason !== null} title={reason}>
+    {text}{#if reason}<span class="flag" role="img" aria-label={reason}>⚠&#xFE0E;</span>{/if}
+  </td>
+{/snippet}
 
 <table class="data-table">
   <thead>
@@ -31,11 +70,30 @@
       <th>Map</th>
       <th>Matchup</th>
       <th>Result</th>
-      <th title="Hover a tag for the evidence">Opponent opening</th>
+      <th>
+        Opponent <span class="nowrap">opening<Info
+          label="Opponent opening"
+          text="What the opponent opened with, read from the replay. Hover a tag for what it is based on."
+        /></span>
+      </th>
       <th class="num">Length</th>
-      <th class="num" title="Time at supply cap (below 200)">Supply blocked</th>
-      <th class="num" title="Protoss: Chrono Boosts used out of those available. Zerg: Hatchery time under inject, first 10 minutes">Chrono / inject</th>
-      <th class="num" title="Nexus time not making Probes, below 70 workers">Probe idle</th>
+      <th class="num">
+        Supply <span class="nowrap">blocked<Info label="Supply blocked" text="Time at the supply cap, below 200 supply. {FLAG_NOTE}" /></span>
+      </th>
+      <th class="num">
+        Chrono / <span class="nowrap">inject<Info
+          label="Chrono / inject"
+          text="Protoss: Chrono Boosts used out of those available. Zerg: Hatchery time under inject, first 10 minutes. {FLAG_NOTE}"
+          align="end"
+        /></span>
+      </th>
+      <th class="num">
+        Nexus <span class="nowrap">idle<Info
+          label="Nexus idle"
+          text="Nexus time not spent making Probes, while below 70 workers. {FLAG_NOTE}"
+          align="end"
+        /></span>
+      </th>
     </tr>
   </thead>
   <tbody>
@@ -58,15 +116,9 @@
         <td class={game.result?.toLowerCase()}>{game.result ?? "–"}</td>
         <td class="tags"><TagChips tags={game.tags.filter((tag) => !tag.isOwn)} /></td>
         <td class="num">{gameTime(game.durationSeconds)}</td>
-        <td class="num" class:warn={(game.supplyBlockedSeconds ?? 0) > SUPPLY_BLOCKED_WARN_SECONDS}>
-          {seconds(game.supplyBlockedSeconds)}
-        </td>
-        <td class="num" class:warn={macroWarning(game)}>
-          {percent(game.chronoUsedPercent ?? game.injectUptimePercent)}
-        </td>
-        <td class="num" class:warn={(game.probeIdlePercent ?? 0) > PROBE_IDLE_WARN_PERCENT}>
-          {percent(game.probeIdlePercent)}
-        </td>
+        {@render figure(seconds(game.supplyBlockedSeconds), flagReason(game, METRICS.supplyBlocked))}
+        {@render figure(percent(game.chronoUsedPercent ?? game.injectUptimePercent), flagReason(game, macroMetric(game)))}
+        {@render figure(percent(game.probeIdlePercent), flagReason(game, METRICS.nexusIdle))}
       </tr>
     {:else}
       <tr><td colspan="9" class="empty">{@render empty()}</td></tr>

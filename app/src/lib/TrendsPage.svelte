@@ -4,12 +4,11 @@
   import { endedAt } from "./format";
   import TrendChart from "./TrendChart.svelte";
   import {
-    SPENDING_QUOTIENT_LABEL,
     TREND_METRICS,
     average,
     benchmark,
     compare,
-    difference,
+    proDelta,
     proRange,
     rollingAverage,
   } from "./trends";
@@ -108,11 +107,7 @@
               pros {metric.format(pro.median)}
               {#if mean !== null}
                 <span class={compare(metric, mean, pro.median)}>
-                  {#if metric.label === SPENDING_QUOTIENT_LABEL}
-                    {Math.round((mean / pro.median) * PERCENT)}% of pros
-                  {:else}
-                    {difference(metric, mean, pro.median)}
-                  {/if}
+                  {proDelta(metric, mean, pro.median)}
                 </span>
               {/if}
             </span>

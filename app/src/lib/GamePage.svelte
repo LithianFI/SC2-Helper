@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { gameDetail, listOpponents, type GameDetail, type GameRow, type OpponentRow, type TimeRange } from "./api";
+  import { gameDetail, listOpponents, type GameDetail, type GameRow, type OpponentRow } from "./api";
   import OpponentNotes from "./OpponentNotes.svelte";
-  import ProComparison from "./ProComparison.svelte";
   import SaveBuildPanel from "./SaveBuildPanel.svelte";
   import TagChips from "./TagChips.svelte";
   import { endedAt, gameTime, unitName } from "./format";
@@ -10,6 +9,9 @@
   import Timeline from "./Timeline.svelte";
   import PlanCheck from "./PlanCheck.svelte";
   import { CHART } from "./theme";
+  import { gameTiles } from "./gameTiles";
+  import StatTile from "./StatTile.svelte";
+  import { MIN_BENCHMARK_GAMES, benchmarkLookup } from "./trends";
 
   /** `row` is given for the owner's own games, which are then compared with `proRows`.
    * `backLabel` names where `onBack` goes, e.g. "Opponents". */
@@ -29,15 +31,24 @@
     onOpenOpponent?: (toon: string) => void;
   } = $props();
 
-
   let detail = $state<GameDetail | null>(null);
   let isSavingBuild = $state(false);
   let loadError = $state<string | null>(null);
   /** This game's opponents as the opponent database knows them (own games only). */
   let opponents = $state<OpponentRow[]>([]);
 
-  const totalSeconds = (ranges: TimeRange[]) =>
-    Math.round(ranges.reduce((sum, range) => sum + range.endSeconds - range.startSeconds, 0));
+  /** Only the owner's played games are compared with pros. */
+  const comparedRow = $derived(row !== null && row.kind === "played" ? row : null);
+  const proBenchmark = $derived(benchmarkLookup(proRows));
+  const tiles = $derived(
+    detail === null
+      ? []
+      : gameTiles(detail, comparedRow).map((spec) => ({
+          ...spec,
+          pro: spec.metric === null || comparedRow === null ? null : proBenchmark(spec.metric, comparedRow.matchup),
+        })),
+  );
+  const hasProComparison = $derived(tiles.some((tile) => tile.pro !== null));
 
   function loadOpponents(toons: string[]) {
     listOpponents().then(
@@ -88,37 +99,20 @@
           {/each}
         </p>
       {/if}
-      <p class="facts">
-        <span>Supply blocked {totalSeconds(detail.supplyBlocks)}s ({detail.supplyBlocks.length}×)</span>
-        {#if detail.race === "Protoss"}<span title="Summed over Nexuses, while below 70 workers">Nexus idle {totalSeconds(detail.probeGaps)}s</span>{/if}
-        {#if detail.chrono}
-          <span>
-            Chrono {detail.chrono.casts} of {Math.floor(detail.chrono.castsAvailable)} available,
-            {Math.floor(detail.chrono.castsWasted)} wasted at full energy
-          </span>
-        {/if}
-        {#if detail.inject && detail.inject.uptimePercent !== null}
-          <span title="Share of Hatchery time under inject, from the first Queen until {detail.inject.windowMinutes}:00">
-            Inject uptime {Math.round(detail.inject.uptimePercent)}% ({detail.inject.injects} injects)
-          </span>
-        {/if}
-        <span>{detail.workersBuilt} workers built</span>
-        {#if detail.spendingQuotient !== null}
-          <span title="Spending quotient: spending relative to income; higher is better">
-            SQ {Math.round(detail.spendingQuotient)}
-          </span>
-        {/if}
-        {#if detail.averageUnspent !== null}
-          <span>Avg. unspent {Math.round(detail.averageUnspent)}</span>
-        {/if}
-        {#if detail.secondBaseSeconds !== null}
-          <span>
-            2nd base {gameTime(detail.secondBaseSeconds)}{#if detail.thirdBaseSeconds !== null}, 3rd
-              {gameTime(detail.thirdBaseSeconds)}{/if}
-          </span>
-        {/if}
-      </p>
     </header>
+
+    <section class="panel tiles" aria-label="Game figures">
+      {#each tiles as tile (tile.label)}
+        <StatTile {...tile} />
+      {/each}
+    </section>
+    {#if comparedRow !== null && !hasProComparison}
+      <p class="muted">
+        {proRows.length === 0
+          ? "Add reference replays on the Reference tab to compare with pros."
+          : `Fewer than ${MIN_BENCHMARK_GAMES} pro games in ${comparedRow.matchup} to compare with.`}
+      </p>
+    {/if}
 
     {#each opponents as opponent (opponent.toon)}
       <section class="panel opponent">
@@ -150,9 +144,6 @@
               : []),
           ]}
         />
-        {#if row !== null && row.kind === "played"}
-          <ProComparison {row} {proRows} />
-        {/if}
         <PlanCheck {gameId} matchup={detail.matchup} />
         <TimeChart
           title="Workers"
@@ -229,10 +220,12 @@
     flex-wrap: wrap;
     gap: 4px 24px;
   }
-  .facts {
+  .tiles {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 20px;
+    gap: 12px 28px;
+    padding: 10px 14px;
+    margin: 8px 0 12px;
   }
   .layout {
     display: grid;

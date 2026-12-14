@@ -49,6 +49,8 @@
   /* A chevron in --muted; data URIs can't use variables. */
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237d91ad' stroke-width='1.5'/%3E%3C/svg%3E");
 
+  --popover-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+
   --radius: 3px;
 
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -193,6 +195,9 @@ html[data-pointer] :is(button, select, [tabindex]):focus-visible {
 .warn {
   color: var(--warn);
 }
+.nowrap {
+  white-space: nowrap;
+}
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -241,6 +246,7 @@ html[data-pointer] :is(button, select, [tabindex]):focus-visible {
 }
 .data-table th {
   text-align: left;
+  vertical-align: bottom;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -265,4 +271,45 @@ html[data-pointer] :is(button, select, [tabindex]):focus-visible {
 }
 .data-table tr.clickable:focus-visible {
   outline-offset: -2px;
+}
+
+/* Explanations that open on hover or focus; a click focuses, so it opens them too. */
+.has-popover {
+  position: relative;
+}
+.popover {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 8px;
+  background: var(--panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--popover-shadow);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  white-space: normal;
+}
+/* For triggers near the right edge. */
+.popover.end {
+  left: auto;
+  right: 0;
+}
+.has-popover:hover > .popover,
+.has-popover:focus-within > .popover {
+  display: block;
+}
+
+/* Marks a value worse than most pros, so the warning colour isn't the only sign (WCAG 1.4.1). */
+.flag {
+  margin-left: 3px;
+  font-size: 0.85em;
 }

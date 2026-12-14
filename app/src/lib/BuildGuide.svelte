@@ -42,6 +42,7 @@
     return build.steps.filter((step) => step.atSeconds <= now).length - 1;
   });
   const nextStep = $derived(build?.steps[currentIndex + 1] ?? null);
+  const stepAfterNext = $derived(build?.steps[currentIndex + 2] ?? null);
 
   async function load() {
     try {
@@ -129,21 +130,32 @@
   {/each}
 
   {#if !build}
-    <p class="muted">
-      No builds for {matchup ?? "this matchup"}. Add TOML files under
-      <code>{view?.folder ?? "builds"}/{matchup ?? "PvZ"}/</code>.
-    </p>
+    <p class="muted">No builds for {matchup ?? "this matchup"} yet. Make one on the Builds tab.</p>
   {:else}
     {#if build.notes}<p class="muted">{build.notes}</p>{/if}
-    {#if nextStep && clock !== null}
-      <p class="next">
-        Next in {Math.max(0, Math.ceil(nextStep.atSeconds - clock))}s: <strong>{nextStep.text}</strong>
-      </p>
+    {#if clock !== null}
+      <!-- The one thing to read at a glance mid-game; stays in view while the list scrolls. -->
+      <section class="panel next">
+        {#if nextStep}
+          <span class="heading">Next</span>
+          <div class="next-step" aria-live="polite">{nextStep.text}</div>
+          <div>
+            <span class="next-in">in {Math.max(0, Math.ceil(nextStep.atSeconds - clock))}s</span>
+            <span class="muted">at {gameTime(nextStep.atSeconds)}</span>
+          </div>
+          {#if stepAfterNext}
+            <div class="muted">Then {stepAfterNext.text} at {gameTime(stepAfterNext.atSeconds)}</div>
+          {/if}
+        {:else}
+          <div class="next-step">Build order done</div>
+        {/if}
+      </section>
     {/if}
     <ol class="panel" bind:this={list}>
       {#each build.steps as step, index (index)}
         <li class={stepClass(index, step.atSeconds)}>
           <span class="time">{gameTime(step.atSeconds)}</span>{step.text}
+          {#if stepClass(index, step.atSeconds) === "soon"}<span class="chip soon-tag">soon</span>{/if}
         </li>
       {/each}
     </ol>
@@ -156,6 +168,7 @@
   }
   .controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
@@ -175,14 +188,31 @@
     width: 4em;
   }
   .next {
-    font-size: 18px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin-top: 12px;
+    padding: 10px 16px 12px;
+    background: var(--panel-solid);
   }
+  .next .heading {
+    margin: 0;
+  }
+  .next-step {
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .next-in {
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+    margin-right: 8px;
+  }
+  /* The page scrolls, so the current step can be centred while the Next card stays on top. */
   ol {
     list-style: none;
     padding: 6px 0;
     margin: 8px 0;
-    max-height: calc(100vh - 340px);
-    overflow-y: auto;
   }
   li {
     padding: 4px 8px;
@@ -203,5 +233,9 @@
   }
   .soon {
     color: var(--warn);
+  }
+  .soon-tag {
+    margin-left: 8px;
+    border-color: var(--warn);
   }
 </style>

@@ -221,7 +221,7 @@
     {/if}
 
     <div class="panel">
-      <GameTable games={visibleGames} onSelect={(id) => (openGames.games = id)} empty={noGames} />
+      <GameTable games={visibleGames} {proRows} onSelect={(id) => (openGames.games = id)} empty={noGames} />
     </div>
   </main>
 {/if}

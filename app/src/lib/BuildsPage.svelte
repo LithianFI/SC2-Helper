@@ -22,8 +22,10 @@
     type BuildDraft,
   } from "./buildEdit";
   import { unitName } from "./format";
+  import Info from "./Info.svelte";
 
   const MATCHUPS = ["PvZ", "PvT", "PvP", "PvR"];
+  const UNCHECKED_NOTE = "Not checked against replays: not a unit, structure or upgrade the checker knows";
 
   let view = $state<BuildsView | null>(null);
   let knownUnits = $state<string[]>([]);
@@ -232,30 +234,35 @@
             <tr>
               <th>Time</th>
               <th>Text</th>
-              <th title="Spoken instead of the text, if set">Say</th>
-              <th title="What the step is checked against in replays; empty: taken from the text">Unit</th>
-              <th title="Empty: from a ×N at the end of the text, else 1">Count</th>
+              <th><span class="nowrap">Say<Info label="Say" text="Spoken instead of the text, if set." /></span></th>
+              <th>
+                <span class="nowrap">Unit<Info
+                  label="Unit"
+                  text="What the step is checked against in replays. Empty: taken from the text. ⚠ marks names the checker doesn't know."
+                /></span>
+              </th>
+              <th><span class="nowrap">Count<Info label="Count" text="Empty: from a ×N at the end of the text, else 1." align="end" /></span></th>
               <th></th>
             </tr>
           </thead>
           <tbody>
             {#each draft.steps as step, index (index)}
               {@const isChecked = knownNames.has(normalizeName(effectiveUnit(step)))}
+              {@const isUnchecked = step.text.trim() !== "" && !isChecked}
               <tr class:invalid={stepProblem(step) !== null}>
                 <td><input bind:value={step.time} placeholder="m:ss" /></td>
                 <td><input bind:value={step.text} /></td>
                 <td><input bind:value={step.say} /></td>
-                <td>
+                <td class="unit-cell">
                   <!-- Marked rather than labelled, so rows keep one height. -->
                   <input
                     list="known-units"
                     bind:value={step.unit}
                     placeholder={splitCount(step.text)[0]}
-                    class:unchecked={step.text.trim() !== "" && !isChecked}
-                    title={step.text.trim() !== "" && !isChecked
-                      ? "Not checked against replays: not a unit, structure or upgrade the checker knows"
-                      : ""}
+                    class:unchecked={isUnchecked}
+                    title={isUnchecked ? UNCHECKED_NOTE : ""}
                   />
+                  {#if isUnchecked}<span class="flag warn unchecked-mark" aria-hidden="true">⚠&#xFE0E;</span>{/if}
                 </td>
                 <td><input bind:value={step.count} placeholder={String(splitCount(step.text)[1])} /></td>
                 <td class="row-actions">
@@ -357,6 +364,17 @@
   }
   input.unchecked {
     border-color: var(--warn);
+    padding-right: 22px;
+  }
+  .unit-cell {
+    position: relative;
+  }
+  .unchecked-mark {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
   }
   table {
     table-layout: fixed;
