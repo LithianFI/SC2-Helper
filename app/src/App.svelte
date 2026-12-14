@@ -11,7 +11,8 @@
     type GameRow,
     type LibraryStatus,
   } from "./lib/api";
-  import { includedGames as filterGames, recencyLabel } from "./lib/filters";
+  import { includedGames as filterGames, settingsFilterParts } from "./lib/filters";
+  import SettingsFilterNote from "./lib/SettingsFilterNote.svelte";
   import SettingsPage from "./lib/SettingsPage.svelte";
   import StatusBar from "./lib/StatusBar.svelte";
   import GameTable from "./lib/GameTable.svelte";
@@ -33,12 +34,15 @@
   /** Reference (pro) games, one row per player, for benchmarks. */
   let proRows = $state<GameRow[]>([]);
   let loadError = $state<string | null>(null);
+  /** False until the first game list arrives, so an empty list isn't mistaken for no games. */
+  let isLoaded = $state(false);
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
   let opening = $state(ALL_OPENINGS);
-  let selectedGameId = $state<number | null>(null);
   type Tab = "games" | "trends" | "opponents" | "pro" | "builds" | "live" | "settings";
   let tab = $state<Tab>("games");
+  /** The game page open on a tab, so Back returns to where it was opened from. */
+  let openGames = $state<Partial<Record<Tab, number>>>({});
   let buildsPage = $state<BuildsPage | undefined>();
   /** The player open on the Opponents tab. */
   let opponentToon = $state<string | null>(null);
@@ -47,7 +51,6 @@
   // What the settings include; the Settings page itself sees every game.
   // "Now" is read when games or settings change, which is often enough for a range in days.
   const includedGames = $derived(filterGames(games, filters, Date.now() / 1000));
-  const rangeLabel = $derived(recencyLabel(filters.recency));
   const matchups = $derived(
     [...new Set(includedGames.filter((game) => game.kind === "played").map((game) => game.matchup ?? ""))]
       .filter(Boolean)
@@ -78,6 +81,7 @@
     try {
       [games, proRows] = await Promise.all([listGames(), listReferenceRows()]);
       loadError = null;
+      isLoaded = true;
     } catch (error) {
       loadError = String(error);
     }
@@ -87,6 +91,18 @@
   function selectTab(next: Tab) {
     if (tab === "builds" && next !== "builds" && buildsPage) buildsPage.leaveDraft(() => (tab = next));
     else tab = next;
+  }
+
+  function clearListFilters() {
+    matchup = ALL_MATCHUPS;
+    opening = ALL_OPENINGS;
+    showOtherGames = true;
+  }
+
+  function openOpponent(toon: string) {
+    opponentToon = toon;
+    openGames.opponents = undefined;
+    selectTab("opponents");
   }
 
   function changeFilters(next: GameFilters) {
@@ -118,37 +134,53 @@
   <button class:active={tab === "settings"} onclick={() => selectTab("settings")}>Settings</button>
 </StatusBar>
 
+{#snippet gamePage(gameId: number, backLabel: string)}
+  {#key gameId}
+    <GamePage
+      {gameId}
+      {backLabel}
+      onBack={() => (openGames[tab] = undefined)}
+      row={games.find((game) => game.id === gameId) ?? null}
+      {proRows}
+      onOpenOpponent={openOpponent}
+    />
+  {/key}
+{/snippet}
+
+{#snippet noGames()}
+  {#if !isLoaded}
+    {loadError ? "Games could not be loaded." : "Loading games…"}
+  {:else if games.length === 0}
+    {#if status?.isImporting}Importing replays…
+    {:else if status && status.folders.length === 0}No StarCraft II replay folders found.
+    {:else}No replays in your replay folders yet.{/if}
+  {:else if includedGames.length === 0}
+    No games within your settings ({settingsFilterParts(filters).join(", ")}).
+    <button class="link" onclick={() => selectTab("settings")}>Change settings</button>
+  {:else}
+    No games match these filters.
+    <button class="link" onclick={clearListFilters}>Clear filters</button>
+  {/if}
+{/snippet}
+
 {#if tab === "live"}
   <LivePanel />
 {:else if tab === "trends"}
-  <TrendsPage games={includedGames} {proRows} {rangeLabel} />
+  <TrendsPage games={includedGames} {proRows} {filters} onEditFilters={() => selectTab("settings")} />
 {:else if tab === "opponents"}
-  <OpponentsPage
-    bind:selectedToon={opponentToon}
-    onOpenGame={(id) => {
-      selectedGameId = id;
-      tab = "games";
-    }}
-  />
+  {#if openGames.opponents !== undefined}
+    {@render gamePage(openGames.opponents, "Opponents")}
+  {:else}
+    <OpponentsPage bind:selectedToon={opponentToon} onOpenGame={(id) => (openGames.opponents = id)} />
+  {/if}
 {:else if tab === "builds"}
   <BuildsPage bind:this={buildsPage} />
 {:else if tab === "pro"}
   <ProPage {status} />
 {:else if tab === "settings"}
   <SettingsPage {games} {filters} onChange={changeFilters} />
-{:else if selectedGameId !== null}
-  {#key selectedGameId}
-    <GamePage
-      gameId={selectedGameId}
-      onBack={() => (selectedGameId = null)}
-      row={games.find((game) => game.id === selectedGameId) ?? null}
-      {proRows}
-      onOpenOpponent={(toon) => {
-        opponentToon = toon;
-        tab = "opponents";
-      }}
-    />
-  {/key}
+{:else if openGames.games !== undefined}
+  {@render gamePage(openGames.games, "Games")}
 {:else}
   <main>
     <div class="filters">
@@ -178,7 +210,10 @@
         <input type="checkbox" bind:checked={showOtherGames} />
         Show observed games, games vs AI and games without an opponent
       </label>
-      <span class="count">{visibleGames.length} games{#if rangeLabel}{" "}· {rangeLabel}{/if}</span>
+      <span class="count">
+        {visibleGames.length} games
+        <SettingsFilterNote {filters} onEdit={() => selectTab("settings")} />
+      </span>
     </div>
 
     {#if loadError}
@@ -186,7 +221,7 @@
     {/if}
 
     <div class="panel">
-      <GameTable games={visibleGames} onSelect={(id) => (selectedGameId = id)} />
+      <GameTable games={visibleGames} onSelect={(id) => (openGames.games = id)} empty={noGames} />
     </div>
   </main>
 {/if}
@@ -208,6 +243,8 @@
   }
   .count {
     margin-left: auto;
+    display: flex;
+    gap: 12px;
     color: var(--muted);
   }
 </style>

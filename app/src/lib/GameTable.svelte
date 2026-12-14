@@ -1,9 +1,11 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import type { GameRow } from "./api";
   import { endedAt, gameTime, percent, seconds } from "./format";
   import TagChips from "./TagChips.svelte";
 
-  let { games, onSelect }: { games: GameRow[]; onSelect: (id: number) => void } = $props();
+  /** `empty`: what to say when there are no games, which depends on why. */
+  let { games, onSelect, empty }: { games: GameRow[]; onSelect: (id: number) => void; empty: Snippet } = $props();
 
   function openOnEnter(event: KeyboardEvent, id: number) {
     if (event.key === "Enter") onSelect(id);
@@ -67,7 +69,7 @@
         </td>
       </tr>
     {:else}
-      <tr><td colspan="9" class="empty">No games yet</td></tr>
+      <tr><td colspan="9" class="empty">{@render empty()}</td></tr>
     {/each}
   </tbody>
 </table>

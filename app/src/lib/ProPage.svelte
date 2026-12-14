@@ -88,7 +88,7 @@
 
 {#if selectedGameId !== null}
   {#key selectedGameId}
-    <GamePage gameId={selectedGameId} onBack={() => (selectedGameId = null)} />
+    <GamePage gameId={selectedGameId} backLabel="Reference" onBack={() => (selectedGameId = null)} />
   {/key}
 {:else}
   <main>

@@ -17,6 +17,7 @@ Help a Protoss player (and later teammates, on Windows and Linux) improve at SC2
 - Styling: colour roles only in `app.css` `:root` (no raw colours in components; charts read them via
   `theme.ts` getters); shared `.muted/.win/.loss/.warn/.error/.num/.chip/.heading/.data-table/tr.clickable`;
   buttons `.primary` (one per area) / `.danger` / `.icon` (+aria-label). `app.css` is imported first in `main.ts`.
+- A game page opens inside the tab that opened it (App `openGames`, ProPage its own); Back returns there.
 - Window min 1024×640; tabs never shrink, status ellipsizes. Overflow check: headless Chromium + scratch
   Vite config mocking Tauri (`optimizeDeps.exclude: ["svelte"]`).
 - Done: parse, analysis, store/watch, list, game page, live (no second window: user decision), planned vs

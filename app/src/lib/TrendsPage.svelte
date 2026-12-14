@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { GameRow } from "./api";
+  import type { GameFilters, GameRow } from "./api";
+  import SettingsFilterNote from "./SettingsFilterNote.svelte";
   import { endedAt } from "./format";
   import TrendChart from "./TrendChart.svelte";
   import {
@@ -14,12 +15,13 @@
   } from "./trends";
 
   /** All games, newest first, as the Games tab has them; `proRows` are pro games, one per player. */
-  /** `rangeLabel` names the settings' time range, e.g. "last 30 days"; `null` for all time. */
+  /** `filters`: the settings that chose `games`; `onEditFilters` opens them. */
   let {
     games,
     proRows,
-    rangeLabel = null,
-  }: { games: GameRow[]; proRows: GameRow[]; rangeLabel?: string | null } = $props();
+    filters,
+    onEditFilters,
+  }: { games: GameRow[]; proRows: GameRow[]; filters: GameFilters; onEditFilters: () => void } = $props();
 
   const ALL = "all";
   const RANGES = [
@@ -80,7 +82,7 @@
         {#each RANGES as range (range.label)}<option value={range.count}>{range.label}</option>{/each}
       </select>
     </label>
-    {#if rangeLabel}<span class="muted" title="Set in Settings">Within the {rangeLabel}</span>{/if}
+    <SettingsFilterNote {filters} onEdit={onEditFilters} />
   </div>
 
   {#if selected.length === 0}

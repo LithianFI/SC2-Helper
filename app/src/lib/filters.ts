@@ -27,3 +27,13 @@ export function recencyLabel(recency: Recency): string | null {
   if (recency.kind === "all") return null;
   return `last ${recency.count} day${recency.count === 1 ? "" : "s"}`;
 }
+
+/** What the settings leave out, e.g. ["last 30 days", "PvT hidden"]; empty when they hold nothing back
+ * beyond the default of 1v1 only. */
+export function settingsFilterParts(filters: GameFilters): string[] {
+  const parts: string[] = [];
+  const range = recencyLabel(filters.recency);
+  if (range !== null) parts.push(range);
+  if (filters.hiddenMatchups.length > 0) parts.push(`${[...filters.hiddenMatchups].sort().join(", ")} hidden`);
+  return parts;
+}

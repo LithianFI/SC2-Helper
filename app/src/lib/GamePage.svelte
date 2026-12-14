@@ -11,16 +11,19 @@
   import PlanCheck from "./PlanCheck.svelte";
   import { CHART } from "./theme";
 
-  /** `row` is given for the owner's own games, which are then compared with `proRows`. */
+  /** `row` is given for the owner's own games, which are then compared with `proRows`.
+   * `backLabel` names where `onBack` goes, e.g. "Opponents". */
   let {
     gameId,
     onBack,
+    backLabel,
     row = null,
     proRows = [],
     onOpenOpponent = () => {},
   }: {
     gameId: number;
     onBack: () => void;
+    backLabel: string;
     row?: GameRow | null;
     proRows?: GameRow[];
     onOpenOpponent?: (toon: string) => void;
@@ -56,7 +59,7 @@
 
 <main>
   <div class="top">
-    <button onclick={onBack}>← Games</button>
+    <button onclick={onBack}>← {backLabel}</button>
     {#if detail && !isSavingBuild}
       <button onclick={() => (isSavingBuild = true)}>Save as build…</button>
     {/if}
