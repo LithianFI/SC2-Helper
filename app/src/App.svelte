@@ -40,6 +40,15 @@
   let matchup = $state(ALL_MATCHUPS);
   let opening = $state(ALL_OPENINGS);
   type Tab = "games" | "trends" | "opponents" | "pro" | "builds" | "live" | "settings";
+  /** In the order shown: Live first, as the in-game view; Settings sits apart at the end of the bar. */
+  const SECTIONS: { tab: Tab; label: string }[] = [
+    { tab: "live", label: "Live" },
+    { tab: "games", label: "Games" },
+    { tab: "trends", label: "Trends" },
+    { tab: "opponents", label: "Opponents" },
+    { tab: "builds", label: "Builds" },
+    { tab: "pro", label: "Reference" },
+  ];
   let tab = $state<Tab>("games");
   /** The game page open on a tab, so Back returns to where it was opened from. */
   let openGames = $state<Partial<Record<Tab, number>>>({});
@@ -124,14 +133,21 @@
   });
 </script>
 
+{#snippet sectionButton(target: Tab, label: string)}
+  <button
+    class:active={tab === target}
+    aria-current={tab === target ? "page" : undefined}
+    onclick={() => selectTab(target)}>{label}</button
+  >
+{/snippet}
+
 <StatusBar {status}>
-  <button class:active={tab === "games"} onclick={() => selectTab("games")}>Games</button>
-  <button class:active={tab === "trends"} onclick={() => selectTab("trends")}>Trends</button>
-  <button class:active={tab === "opponents"} onclick={() => selectTab("opponents")}>Opponents</button>
-  <button class:active={tab === "pro"} onclick={() => selectTab("pro")}>Reference</button>
-  <button class:active={tab === "builds"} onclick={() => selectTab("builds")}>Builds</button>
-  <button class:active={tab === "live"} onclick={() => selectTab("live")}>Live</button>
-  <button class:active={tab === "settings"} onclick={() => selectTab("settings")}>Settings</button>
+  {#snippet sections()}
+    {#each SECTIONS as section (section.tab)}{@render sectionButton(section.tab, section.label)}{/each}
+  {/snippet}
+  {#snippet end()}
+    {@render sectionButton("settings", "Settings")}
+  {/snippet}
 </StatusBar>
 
 {#snippet gamePage(gameId: number, backLabel: string)}

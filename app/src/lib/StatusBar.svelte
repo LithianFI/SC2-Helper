@@ -2,8 +2,8 @@
   import type { Snippet } from "svelte";
   import type { LibraryStatus } from "./api";
 
-  /** `children`: the navigation tabs, shown next to the title. */
-  let { status, children }: { status: LibraryStatus | null; children: Snippet } = $props();
+  /** `sections`: the main navigation, next to the title; `end`: navigation set apart at the far right. */
+  let { status, sections, end }: { status: LibraryStatus | null; sections: Snippet; end: Snippet } = $props();
 
   const state = $derived.by(() => {
     if (!status) return "Starting…";
@@ -15,7 +15,7 @@
 
 <header>
   <div class="title">SC2 Helper</div>
-  <nav>{@render children()}</nav>
+  <nav aria-label="Sections">{@render sections()}</nav>
   {#if status}
     <div class="item state" class:active={status.isImporting || status.isWatching} title={state}>{state}</div>
     <div class="item folders">
@@ -36,6 +36,7 @@
   {:else}
     <div class="item state">{state}</div>
   {/if}
+  <nav class="end" aria-label="App">{@render end()}</nav>
 </header>
 
 <style>
@@ -63,6 +64,10 @@
   nav {
     display: flex;
     flex: none;
+  }
+  nav.end {
+    padding-left: 8px;
+    border-left: 1px solid var(--border);
   }
   /* The title and tabs keep their size; these shrink with an ellipsis instead of
      pushing anything out of the window. */
