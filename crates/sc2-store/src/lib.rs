@@ -2,6 +2,7 @@
 //! timelines are re-read from the replay file when needed (~10 ms).
 
 mod opponents;
+mod planned_builds;
 mod schema;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -11,6 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub use opponents::{GameModes, OpponentGame, OpponentSummary};
+pub use planned_builds::{LiveBuild, PlannedBuild};
 pub use rusqlite::Error as StoreError;
 
 /// How long a write waits for another connection's write to finish.

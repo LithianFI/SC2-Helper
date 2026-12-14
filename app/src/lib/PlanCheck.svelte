@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { compareBuild, listBuilds, type Build, type StepCheck } from "./api";
+  import { compareBuild, listBuilds, pickGameBuild, plannedBuild, type Build, type StepCheck } from "./api";
   import { gameTime } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
@@ -12,8 +12,19 @@
   /** Later than this is clearly late. */
   const VERY_LATE_SECONDS = 20;
 
+  /** Where the shown build comes from: picked for this game, ran live, or the matchup's current one. */
+  type Source = "picked" | "live" | "current";
+  const SOURCE_NOTES: Record<Source, string> = {
+    picked: "picked for this game",
+    live: "ran in live mode",
+    current: "no live record: current build",
+  };
+
   let builds = $state<Build[]>([]);
   let buildId = $state<string | null>(null);
+  let source = $state<Source>("current");
+  /** The build recorded for this game, when its file is gone. */
+  let missingBuildId = $state<string | null>(null);
   let checks = $state<StepCheck[]>([]);
   let loadError = $state<Failure | null>(null);
 
@@ -27,12 +38,32 @@
     }
   }
 
+  /** Saves the choice for this game, then checks against it. */
+  async function pick(id: string) {
+    try {
+      await pickGameBuild(gameId, id);
+      source = "picked";
+      missingBuildId = null;
+    } catch (error) {
+      loadError = describeFailure("Could not save the build for this game.", error);
+      return;
+    }
+    await compare(id);
+  }
+
   onMount(async () => {
     try {
-      const view = await listBuilds();
+      const [view, planned] = await Promise.all([listBuilds(), plannedBuild(gameId, matchup)]);
       builds = view.builds.filter((build) => build.matchup === matchup);
-      const preferred = builds.find((build) => build.id === view.selected[matchup]) ?? builds[0];
-      if (preferred) await compare(preferred.id);
+      const recorded = builds.find((build) => build.id === planned.buildId);
+      if (planned.source !== "none" && recorded) {
+        source = planned.source;
+        await compare(recorded.id);
+        return;
+      }
+      missingBuildId = planned.buildId;
+      const current = builds.find((build) => build.id === view.selected[matchup]) ?? builds[0];
+      if (current) await compare(current.id);
     } catch (error) {
       loadError = describeFailure("Could not read the build files.", error);
     }
@@ -54,12 +85,13 @@
   <section class="panel">
     <div class="header">
       <h3 class="heading">Planned vs actual</h3>
-      {#if builds.length > 1}
-        <select value={buildId} onchange={(event) => compare(event.currentTarget.value)}>
+      {#if builds.length > 0}
+        <select value={buildId} onchange={(event) => pick(event.currentTarget.value)} aria-label="Planned build">
           {#each builds as build (build.id)}<option value={build.id}>{build.name}</option>{/each}
         </select>
-      {:else if builds.length === 1}
-        <span class="muted">{builds[0].name}</span>
+        <span class="muted">
+          {missingBuildId ? `${missingBuildId} no longer exists: current build` : SOURCE_NOTES[source]}
+        </span>
       {/if}
     </div>
     {#if loadError}<ErrorNote failure={loadError} />{/if}

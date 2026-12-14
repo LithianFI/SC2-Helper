@@ -252,6 +252,19 @@ export interface StepCheck {
 export const compareBuild = (gameId: number, buildId: string) =>
   invoke<StepCheck[]>("compare_build", { gameId, buildId });
 
+export interface PlannedBuild {
+  /** Null when neither picked nor recorded live. */
+  buildId: string | null;
+  /** Picked on the game page, ran in live mode, or unknown. */
+  source: "picked" | "live" | "none";
+}
+
+/** `matchup`: the game's, from the shown player's side. */
+export const plannedBuild = (gameId: number, matchup: string) =>
+  invoke<PlannedBuild>("planned_build", { gameId, matchup });
+export const pickGameBuild = (gameId: number, buildId: string) =>
+  invoke<void>("pick_game_build", { gameId, buildId });
+
 export interface GameFilters {
   /** 2v2 and larger. */
   includeTeamGames: boolean;

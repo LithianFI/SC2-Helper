@@ -4,6 +4,7 @@ use rusqlite::Connection;
 /// Add a step here when the schema changes.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
+    SCHEMA_V9,
 ];
 
 #[cfg(test)]
@@ -158,6 +159,23 @@ const SCHEMA_V8: &str = "
 ALTER TABLE player_metrics ADD COLUMN inject_count INTEGER;
 ALTER TABLE player_metrics ADD COLUMN inject_seconds REAL;
 ALTER TABLE player_metrics ADD COLUMN inject_possible_seconds REAL;
+";
+
+/// The build that ran in live games, matched to replays when a game page opens (the replay
+/// may be imported before the live record exists); and the build picked for a game, by
+/// game key so re-imports keep it.
+const SCHEMA_V9: &str = "
+CREATE TABLE live_builds (
+    ended_at_unix    INTEGER NOT NULL,
+    duration_seconds REAL NOT NULL,
+    matchup          TEXT NOT NULL,
+    build_id         TEXT NOT NULL
+);
+CREATE INDEX live_builds_by_time ON live_builds (ended_at_unix);
+CREATE TABLE game_builds (
+    game_key TEXT PRIMARY KEY,
+    build_id TEXT NOT NULL
+);
 ";
 
 /// Runs the steps the database has not had, in one transaction so a failing step leaves

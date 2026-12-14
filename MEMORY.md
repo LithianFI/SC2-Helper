@@ -17,32 +17,27 @@ self-hosted server to compare stats across the team (separate app).
   shared classes there (`.chip`, `.data-table`, `button.primary/.danger/.icon/.list-item/.link`, popovers);
   `app.css` imported first. Errors: `describeFailure` + `<ErrorNote>`, never raw `String(error)`.
   A game page opens inside the tab that opened it; Back returns there. Live first; Settings at the bar's end.
-- Window min 1024×640; tabs never shrink, status ellipsizes. Overflow check: headless Chromium + scratch
-  Vite config mocking Tauri (`optimizeDeps.exclude: ["svelte"]`).
-- Live has no second window (user decision). Windows installer CI: `v*` tag → draft release.
-  Next: win-rate breakdowns + rating trend (`scaled_rating`, unverified) → army/trades.
+- Games tab "Latest game" card (`recap.ts`): vs own average of previous 20 in matchup, ≥5 (user: not pros).
+  Game page tiles: Macro/Economy/Timings columns. Window min 1024×640; tabs never shrink, status ellipsizes.
+- Overflow check: headless Chromium + scratch Vite config mocking Tauri, `node_modules` symlinked in.
+- Live has no second window (user). Windows CI: `v*` tag → draft release. Next: win-rate breakdowns +
+  rating trend (`scaled_rating`, unverified) → army/trades.
 
 ## Opening tags (`sc2_analysis::opening_tags`, `openings.rs`)
-- Both players tagged (user choice); `UnitLife.position` (map cells). Main = first town hall. Rules and
-  thresholds documented in the module, from 70 own + 59 pro 1v1s. Proxy = production ≥70 from own main
-  and nearer the enemy; rushes (cannon/bunker/spine/hatch) also ≤45 from the enemy main. Lone forward
-  Pylons are not proxies (common pro warp-in Pylons). "One base" only if the game lasted past 4:00.
-- Stored in `player_tags` (schema v6), rewritten on re-import. List shows opponent tags only (two columns
-  overflow at 1024); own tags in the Opening filter and on the game page (from the re-read replay).
+- Both players tagged (user); rules/thresholds documented in the module (from 70 own + 59 pro 1v1s).
+  Lone forward Pylons aren't proxies (pro warp-in Pylons). `player_tags` (v6), rewritten on re-import.
+- List shows opponent tags only (two columns overflow at 1024); own tags in Opening filter and game page.
 
 ## Opponent database (`sc2-store/src/opponents.rs`, Opponents tab)
-- Opponent = human on the other team in own `played` games ≥60 s, by toon; team games only per setting
-  (`GameModes`, live lookup too). Notes/labels by toon (schema v7) survive re-imports. No per-game tags,
-  lookup shown not spoken (user decisions). Left 4v4s are "Undecided": counted in games, not W–L.
+- Opponent = human on the other team in own `played` games ≥60 s, by toon; team games per setting (`GameModes`).
+  Notes/labels by toon (v7). Lookup shown, not spoken (user). Left 4v4s "Undecided": in games, not W–L.
 - Live: `LiveGame::opponent()` (1v1) name → `opponents_named` (any name, case-insensitive, `<X>`/`[X]`
   clan prefix stripped, owners' regions) → `knownOpponents`. Client API clan tag in name: unverified.
 
 ## Reference (pro) replay library
-- Tab is named "Reference" ("Pro" sounded like a paid tier: user); code keeps `ProPage`/`reference`.
-  Shows each player's opening tags; Matchup + Opening filters must hold for the same player.
-- Setting `library.reference_folders` (newline-separated); recursive scan + watch; no overlap with own folders;
-  removing one deletes its games, not files. `games.source` own/reference (v5); reference games: empty
-  `owner_toon`, `reference:` game_key prefix (a game in both is kept twice). Game page shows player 1.
+- Tab "Reference" ("Pro" sounded paid: user); code keeps `ProPage`. Matchup + Opening filters: same player.
+- Setting `library.reference_folders` (newline-separated), recursive scan + watch, no overlap with own; removing
+  deletes games, not files. `games.source` (v5); empty `owner_toon`, `reference:` game_key prefix.
 - Benchmarks: `list_reference_rows` (one GameRow per pro player); `trends.ts` `benchmark()` = median +
   25–75 % band per matchup, ≥5 games (user chose a band); Trends, game page tiles. Games list flags a value
   (⚠) only when worse than the band (user choice), else fixed fallback limits.
@@ -76,13 +71,13 @@ self-hosted server to compare stats across the team (separate app).
 ## Store
 - `game_key` = end time + duration + sorted toons (copies stored once; revisit for the server).
 - Bump `ANALYSIS_VERSION` when a metric changes → re-import. Kinds played/observed/no_opponent/vs_ai; only played in Trends.
-- Settings keys `filter.include_team_games`, `filter.hidden_matchups`, `filter.recency` ("all"/"days:N";
-  days only: Trends' Last 20/50 picks within it). Filtering is frontend-only (`filters.ts`). Games under 60 s (`MIN_GAME_DURATION`) are stored but not listed (user decision).
+- Settings `filter.include_team_games`, `filter.hidden_matchups`, `filter.recency` ("all"/"days:N"; Trends'
+  Last 20/50 within it). Filtering frontend-only (`filters.ts`). Games < 60 s stored, not listed (user).
 - Game page re-parses (`Store::game_file`, `parse_replay`); payload in `detail.rs`. Charts: uPlot.
 
 ## Client API / live (`sc2-live`, ureq without TLS)
-- `:6119/game` works under Proton-GE; polled. Keeps the last game's players in menus; `/ui`
-  `activeScreens` empty in game, `ScreenLoading/…` while loading.
+- `:6119/game` works under Proton-GE; polled. Keeps last game's players in menus; `/ui` `activeScreens`
+  empty in game, `ScreenLoading/…` while loading.
 - No toon or supply: "me" = name in `Store::player_names(owner)`, else the only human. Clock-timed cues, 1v1 only.
 - Builds: `<data dir>/builds/<matchup, any race, e.g. TvZ>/*.toml` (name, notes, [[steps]] time "m:ss", text, say,
   unit, count), re-read on every `list_builds`; example seeded only when `builds/` is missing. Picked
@@ -92,14 +87,16 @@ self-hosted server to compare stats across the team (separate app).
 - Planned vs actual: `check_build`; units/morphs/research start = finish − build time (`build_times.rs`;
   T/Z measured on 175 replays, no Chrono → "≈"). Matches only within 60 s of the plan, else "missed".
   `DISPLAY_NAMES` map odd replay names (`zerglingmovementspeed` = Metabolic Boost); plans may use either.
+- Its build (v9): picked for the game (`game_builds`, by game_key) → ran live (`live_builds` via
+  `live_record.rs`; matched on open: matchup, length ±5 s, end ±10 min; unverified) → current selection.
 
 ## Known debt / open items
 - Placeholder icon. No navigation history; list scroll (not filters) lost on return from a game page.
 - Natural voice (Linux, no app code): `piper-tts-bin` (AUR) + speech-dispatcher `modules/piper-generic.conf`.
 - Spending quotient shown as % of pros, not recalibrated (ours runs high; pros ~115–125; user decision).
-- Protoss times re-measured 2026-12-14; Sentry 23, Shadow Stride 100, Tectonic Destabilizers 100 user-confirmed
-  (too rare to measure). Race names may be localized → `Race::Unknown`. Zergling pairs count as 2 in drafts.
+- Sentry 23, Shadow Stride 100, Tectonic Destabilizers 100 user-confirmed (too rare to measure). Localized
+  race names → `Race::Unknown`. Zergling pairs count 2 in drafts. Live Random race never matches a replay.
 - Finished morphs (Orbital/PF/Lair/Hive/Greater Spire/Baneling/Ravager/Lurker/Brood Lord/Overseer) are build
-  steps (user approved 2026-12-14, replacing "morphs stay out"); WarpGate, lift-off, siege stay out.
+  steps (user, 2026-12-14); WarpGate, lift-off, siege stay out.
 - A running `pnpm tauri dev` rebuilds on every edit and migrates/re-imports the real library mid-change.
 - "Nexus idle" sums per-Nexus gaps (overlapping when several idle at once), as the list's metric does.

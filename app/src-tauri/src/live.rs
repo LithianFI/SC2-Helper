@@ -2,14 +2,15 @@
 //! `live-changed` event whenever what it sees changes.
 
 use crate::cues::{Announcer, CueControl};
+use crate::live_record::BuildRecorder;
 use crate::opponents::{OpponentRow, opponent_row};
 use sc2_live::{ClientApi, GamePhase, LiveGame, LiveState};
 use sc2_model::ToonHandle;
-use sc2_store::Store;
+use sc2_store::{LiveBuild, Store};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 pub const LIVE_CHANGED_EVENT: &str = "live-changed";
@@ -91,6 +92,7 @@ impl Poller {
             Announcer::new(Arc::clone(&self.setup.cues), self.setup.builds_dir.clone());
         let mut my_names = Vec::new();
         let mut known_opponents = Vec::new();
+        let mut recorder = BuildRecorder::default();
         let mut was_in_game = false;
         loop {
             // Names only matter when a game appears; reloading then picks up newly imported games.
@@ -104,8 +106,15 @@ impl Poller {
                     _ => Vec::new(),
                 };
             }
-            if let Ok(LiveState::Game(game)) = &state {
+            let game = match &state {
+                Ok(LiveState::Game(game)) => Some(game),
+                _ => None,
+            };
+            if let Some(game) = game {
                 announcer.on_game(game, store.as_ref());
+            }
+            if let Some(record) = recorder.observe(game, announcer.build_id(), now_unix()) {
+                save_live_build(store.as_ref(), &record);
             }
             let view = match state {
                 Ok(state) => to_view(state, &known_opponents),
@@ -170,6 +179,21 @@ impl Poller {
             eprintln!("failed to notify the UI: {error}");
         }
     }
+}
+
+fn save_live_build(store: Option<&Store>, record: &LiveBuild) {
+    let Some(store) = store else {
+        return;
+    };
+    if let Err(error) = store.record_live_build(record) {
+        eprintln!("could not record the build of the live game: {error}");
+    }
+}
+
+fn now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 fn to_view(state: LiveState, known_opponents: &[OpponentRow]) -> LiveView {

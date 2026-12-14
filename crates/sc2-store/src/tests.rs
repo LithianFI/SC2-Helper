@@ -95,7 +95,8 @@ fn tag_view(tags: &[SummaryTag]) -> Vec<(bool, &str)> {
 }
 
 /// Takes a database back to before schema version 5 (and so before later ones), to test upgrades.
-const UNDO_VERSION_5: &str = "ALTER TABLE player_metrics DROP COLUMN inject_count;
+const UNDO_VERSION_5: &str = "DROP TABLE live_builds; DROP TABLE game_builds;
+    ALTER TABLE player_metrics DROP COLUMN inject_count;
     ALTER TABLE player_metrics DROP COLUMN inject_seconds;
     ALTER TABLE player_metrics DROP COLUMN inject_possible_seconds;
     DROP TABLE opponent_notes; DROP TABLE opponent_labels; DROP TABLE player_tags;
@@ -567,4 +568,61 @@ fn without_team_games_opponents_count_only_1v1s() {
             .len()
     };
     assert_eq!((found("Renamed"), found("p4")), (1, 0));
+}
+
+fn live_build(
+    ended_at_unix: i64,
+    duration_seconds: f64,
+    matchup: &str,
+    build_id: &str,
+) -> LiveBuild {
+    LiveBuild {
+        ended_at_unix,
+        duration_seconds,
+        matchup: matchup.into(),
+        build_id: build_id.into(),
+    }
+}
+
+#[test]
+fn live_builds_match_the_replay_by_matchup_length_and_end() {
+    let mut store = Store::open_in_memory().unwrap();
+    // 600 s long, saved at 1000.
+    let game = save(&mut store, &stamp("a.SC2Replay", 10), &replay(1000), 1);
+    assert_eq!(
+        store.planned_build(game, "PvZ").unwrap(),
+        PlannedBuild::Unknown
+    );
+
+    for record in [
+        live_build(990, 640.0, "PvZ", "PvZ/too-long.toml"),
+        live_build(990, 598.0, "PvT", "PvT/other-matchup.toml"),
+        live_build(300, 600.0, "PvZ", "PvZ/an-earlier-game.toml"),
+        live_build(950, 597.0, "PvZ", "PvZ/further-off.toml"),
+        live_build(980, 597.0, "PvZ", "PvZ/blink.toml"),
+    ] {
+        store.record_live_build(&record).unwrap();
+    }
+    assert_eq!(
+        store.planned_build(game, "PvZ").unwrap(),
+        PlannedBuild::Live("PvZ/blink.toml".into())
+    );
+}
+
+#[test]
+fn a_picked_build_wins_over_live_and_survives_reimports() {
+    let mut store = Store::open_in_memory().unwrap();
+    let game = save(&mut store, &stamp("a.SC2Replay", 10), &replay(1000), 1);
+    store
+        .record_live_build(&live_build(1000, 600.0, "PvZ", "PvZ/blink.toml"))
+        .unwrap();
+    store.pick_game_build(game, "PvZ/glaives.toml").unwrap();
+    store.pick_game_build(game, "PvZ/stalkers.toml").unwrap();
+    // Re-importing rewrites the game rows, with a new id.
+    let game = save(&mut store, &stamp("a.SC2Replay", 11), &replay(1000), 2);
+    assert_eq!(
+        store.planned_build(game, "PvZ").unwrap(),
+        PlannedBuild::Picked("PvZ/stalkers.toml".into())
+    );
+    assert!(store.pick_game_build(9999, "PvZ/blink.toml").is_err());
 }

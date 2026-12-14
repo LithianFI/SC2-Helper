@@ -172,6 +172,11 @@ impl Announcer {
         }
     }
 
+    /// The build loaded for the game on screen, if any.
+    pub fn build_id(&self) -> Option<&str> {
+        self.build.as_ref().map(|build| build.id.as_str())
+    }
+
     fn reload_if_changed(&mut self, matchup: String, store: Option<&Store>) {
         let key = (matchup, self.control.builds_revision());
         if self.loaded_for.as_ref() == Some(&key) {

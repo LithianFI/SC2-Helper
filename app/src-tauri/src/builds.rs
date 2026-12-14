@@ -10,7 +10,7 @@ use sc2_live::{
     BuildOrder, NewBuild, NewBuildStep, delete_build as delete_build_file, is_matchup, load_builds,
     overwrite_build, save_new_build,
 };
-use sc2_store::{Store, StoreResult};
+use sc2_store::{PlannedBuild, Store, StoreResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -318,6 +318,61 @@ pub fn compare_build(
         .zip(checks)
         .map(|(step, check)| step_check_view(step, check))
         .collect())
+}
+
+/// The build a game was played with, as far as is known.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannedBuildView {
+    /// Null when neither picked nor recorded live.
+    pub build_id: Option<String>,
+    /// "picked" (on the game page), "live" (ran in live mode) or "none".
+    pub source: &'static str,
+}
+
+/// `matchup` is the game's, from the shown player's side.
+#[tauri::command]
+pub fn planned_build(
+    library: State<'_, Library>,
+    game_id: i64,
+    matchup: String,
+) -> Result<PlannedBuildView, String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let planned = store
+        .planned_build(game_id, &matchup)
+        .map_err(|error| error.to_string())?;
+    Ok(match planned {
+        PlannedBuild::Picked(id) => PlannedBuildView {
+            build_id: Some(id),
+            source: "picked",
+        },
+        PlannedBuild::Live(id) => PlannedBuildView {
+            build_id: Some(id),
+            source: "live",
+        },
+        PlannedBuild::Unknown => PlannedBuildView {
+            build_id: None,
+            source: "none",
+        },
+    })
+}
+
+/// Remembers which build a game was played with; only builds that exist can be picked.
+#[tauri::command]
+pub fn pick_game_build(
+    folder: State<'_, BuildsFolder>,
+    library: State<'_, Library>,
+    game_id: i64,
+    build_id: String,
+) -> Result<(), String> {
+    let (builds, _) = load_builds(&folder.0);
+    if !builds.iter().any(|build| build.id == build_id) {
+        return Err(format!("build {build_id} not found"));
+    }
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    store
+        .pick_game_build(game_id, &build_id)
+        .map_err(|error| format!("game {game_id}: {error}"))
 }
 
 fn step_check_view(step: sc2_live::BuildOrderStep, check: StepCheck) -> StepCheckView {

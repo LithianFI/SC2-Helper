@@ -8,6 +8,7 @@ mod detail;
 mod draft;
 mod library;
 mod live;
+mod live_record;
 mod opponents;
 mod reference;
 mod settings;
@@ -49,6 +50,8 @@ fn main() {
             builds::list_builds,
             builds::select_build,
             builds::compare_build,
+            builds::planned_build,
+            builds::pick_game_build,
             builds::save_build,
             builds::create_build,
             builds::delete_build,
