@@ -5,7 +5,9 @@ use crate::builds::BuildsFolder;
 use crate::commands::load_game;
 use crate::detail::{opponent_names, shown_player};
 use crate::library::Library;
-use sc2_analysis::{DraftStep, draft_build};
+use sc2_analysis::{
+    DraftItem, DraftStep, chrono_casts, draft_build, research_commands, started_items,
+};
 use sc2_live::{NewBuild, NewBuildStep, save_new_build};
 use sc2_model::{Player, Race, Replay};
 use serde::Serialize;
@@ -15,8 +17,8 @@ use tauri::State;
 const MAX_CUTOFF_MINUTES: f64 = 20.0;
 const SECONDS_PER_MINUTE: f64 = 60.0;
 const MAX_NAME_CHARS: usize = 100;
-const ESTIMATE_NOTE: &str =
-    "Unit and research times are estimated from when they finished, without Chrono Boost.";
+const ESTIMATE_NOTE: &str = "Unit times (≈) are estimated from when they finished, without \
+     Chrono Boost; research times are when it was started.";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,10 +58,11 @@ pub fn draft_build_from_game(
     game_id: i64,
     player_id: Option<u8>,
     cutoff_seconds: f64,
+    include_chrono: bool,
 ) -> Result<BuildDraftView, String> {
     let (replay, owner) = load_game(&library, game_id)?;
-    let player = draft_player(&replay, player_id, shown_player(&replay, owner))?;
-    let steps = draft(&replay, player, cutoff_seconds)?;
+    let player = draft_player(&replay, player_id, shown_player(&replay, owner, None))?;
+    let steps = draft(&replay, player, cutoff_seconds, include_chrono)?;
     Ok(BuildDraftView {
         players: replay.players.iter().map(draft_player_view).collect(),
         player_id: player.player_id,
@@ -84,6 +87,7 @@ pub fn save_build_from_game(
     game_id: i64,
     player_id: u8,
     cutoff_seconds: f64,
+    include_chrono: bool,
     name: String,
 ) -> Result<String, String> {
     let name = name.trim();
@@ -92,7 +96,7 @@ pub fn save_build_from_game(
     }
     let (replay, _) = load_game(&library, game_id)?;
     let player = draft_player(&replay, Some(player_id), None)?;
-    let steps = draft(&replay, player, cutoff_seconds)?;
+    let steps = draft(&replay, player, cutoff_seconds, include_chrono)?;
     let build = NewBuild {
         name: name.to_owned(),
         notes: Some(notes(&replay, player)),
@@ -132,7 +136,12 @@ fn can_draft(player: &Player) -> bool {
     matches!(player.race, Race::Protoss | Race::Terran | Race::Zerg)
 }
 
-fn draft(replay: &Replay, player: &Player, cutoff_seconds: f64) -> Result<Vec<DraftStep>, String> {
+fn draft(
+    replay: &Replay,
+    player: &Player,
+    cutoff_seconds: f64,
+    include_chrono: bool,
+) -> Result<Vec<DraftStep>, String> {
     if !(cutoff_seconds > 0.0 && cutoff_seconds <= MAX_CUTOFF_MINUTES * SECONDS_PER_MINUTE) {
         return Err(format!(
             "the cut-off must be between 0:01 and {MAX_CUTOFF_MINUTES}:00"
@@ -141,7 +150,13 @@ fn draft(replay: &Replay, player: &Player, cutoff_seconds: f64) -> Result<Vec<Dr
     let build = replay
         .build_of(player.player_id)
         .ok_or_else(|| format!("no build recorded for {}", player.name))?;
-    Ok(draft_build(build, cutoff_seconds))
+    let chrono = if include_chrono {
+        chrono_casts(replay, player.player_id)
+    } else {
+        Vec::new()
+    };
+    let items = started_items(build, &research_commands(replay, player.player_id));
+    Ok(draft_build(&items, &chrono, cutoff_seconds))
 }
 
 fn notes(replay: &Replay, player: &Player) -> String {
@@ -174,8 +189,15 @@ fn new_build_step(step: &DraftStep) -> NewBuildStep {
         at_seconds: step.at_seconds,
         text: step.text(),
         say: None,
-        unit: Some(step.unit.to_owned()),
+        // Chrono steps have no unit, so planned-vs-actual leaves them unchecked.
+        unit: match step.item {
+            DraftItem::Unit(unit) => Some(unit.to_owned()),
+            DraftItem::Chrono(_) => None,
+        },
         // A count of one is the default; leaving it out keeps the file short.
-        count: (step.count > 1).then_some(step.count),
+        count: match step.item {
+            DraftItem::Unit(_) => (step.count > 1).then_some(step.count),
+            DraftItem::Chrono(_) => None,
+        },
     }
 }

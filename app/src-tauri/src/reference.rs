@@ -27,6 +27,8 @@ pub struct ReferenceGameRow {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReferencePlayerRow {
+    /// The replay's player id, for opening the game from this player's view.
+    pub player_id: u8,
     pub name: String,
     pub clan_tag: Option<String>,
     pub race: &'static str,
@@ -159,6 +161,7 @@ fn reference_game_row(game: ReferenceGame) -> ReferenceGameRow {
 
 fn reference_player_row(player: ReferencePlayer) -> ReferencePlayerRow {
     ReferencePlayerRow {
+        player_id: player.player_id,
         name: player.name,
         clan_tag: player.clan_tag,
         race: player.race.name(),

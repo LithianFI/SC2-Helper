@@ -15,10 +15,11 @@ mod timings;
 mod workers;
 
 pub use build_check::{
-    PlannedStep, StartedItem, StepCheck, check_build, known_name, known_names, started_items,
+    PlannedStep, ResearchCommand, StartedItem, StepCheck, StepStart, check_build, known_name,
+    known_names, started_items, step_start,
 };
-pub use build_draft::{DraftStep, draft_build, readable_name};
-pub use chrono::ChronoUsage;
+pub use build_draft::{DraftItem, DraftStep, chrono_text, draft_build, readable_name};
+pub use chrono::{ChronoCast, ChronoUsage};
 pub use economy::Economy;
 pub use inject::{INJECT_WINDOW_MINUTES, InjectUsage};
 pub use openings::{OpeningTag, opening_tags};
@@ -113,6 +114,55 @@ pub fn analyse_player(
     })
 }
 
+/// The player's Chrono Boost casts with their targets, in time order; empty for other races
+/// and for game versions whose Chrono ability id is unknown.
+pub fn chrono_casts(replay: &Replay, player_id: u8) -> Vec<ChronoCast> {
+    let is_protoss = replay
+        .players
+        .iter()
+        .any(|player| player.player_id == player_id && player.race == Race::Protoss);
+    if !is_protoss {
+        return Vec::new();
+    }
+    chrono::casts_with_targets(&chrono_commands(replay, player_id), &units_by_tag(replay))
+}
+
+/// The player's research commands, in time order, for exact research starts. Empty for game
+/// versions whose research ability ids are unknown.
+pub fn research_commands(replay: &Replay, player_id: u8) -> Vec<ResearchCommand> {
+    replay
+        .commands
+        .iter()
+        .filter(|command| command.player_id == player_id)
+        .filter_map(|command| {
+            let name = abilities::research(
+                replay.game_build,
+                command.ability_id,
+                command.ability_command,
+            )?;
+            Some(ResearchCommand {
+                at: command.at,
+                name,
+            })
+        })
+        .collect()
+}
+
+fn chrono_commands(replay: &Replay, player_id: u8) -> Vec<&Command> {
+    let Some(ability_id) = abilities::chrono_boost(replay.game_build) else {
+        return Vec::new();
+    };
+    replay
+        .commands
+        .iter()
+        .filter(|command| command.player_id == player_id && command.ability_id == ability_id)
+        .collect()
+}
+
+fn units_by_tag(replay: &Replay) -> HashMap<UnitTag, &UnitLife> {
+    replay.units.iter().map(|unit| (unit.tag, unit)).collect()
+}
+
 fn protoss_metrics(
     replay: &Replay,
     player_id: u8,
@@ -124,17 +174,9 @@ fn protoss_metrics(
         .iter()
         .filter(|unit| unit.owner == player_id && unit.unit_type == chrono::NEXUS)
         .collect();
-    let chrono_casts: Vec<&Command> = match abilities::chrono_boost(replay.game_build) {
-        Some(ability_id) => replay
-            .commands
-            .iter()
-            .filter(|command| command.player_id == player_id && command.ability_id == ability_id)
-            .collect(),
-        // Without the id, probe gaps are still useful; they just ignore Chrono speed-ups.
-        None => Vec::new(),
-    };
-    let units_by_tag: HashMap<UnitTag, &UnitLife> =
-        replay.units.iter().map(|unit| (unit.tag, unit)).collect();
+    // Without the ability id, probe gaps are still useful; they just ignore Chrono speed-ups.
+    let chrono_casts = chrono_commands(replay, player_id);
+    let units_by_tag = units_by_tag(replay);
 
     let chrono = abilities::chrono_boost(replay.game_build)
         .map(|_| chrono::chrono_usage(&nexuses, &chrono_casts, &units_by_tag, replay.duration));

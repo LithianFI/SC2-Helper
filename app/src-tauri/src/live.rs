@@ -5,6 +5,7 @@ use crate::accounts::SharedFolders;
 use crate::cues::{Announcer, CueControl};
 use crate::live_record::BuildRecorder;
 use crate::opponents::{OpponentRow, opponent_row};
+use crate::overlay::Overlay;
 use sc2_live::{ClientApi, GamePhase, LiveGame, LiveState};
 use sc2_model::ToonHandle;
 use sc2_store::{LiveBuild, Store};
@@ -61,6 +62,7 @@ pub struct LiveSetup {
     pub owners: SharedFolders,
     pub cues: Arc<CueControl>,
     pub builds_dir: PathBuf,
+    pub overlay: Arc<Overlay>,
 }
 
 pub fn start(app: &AppHandle, setup: LiveSetup) -> SharedLiveView {
@@ -115,6 +117,7 @@ impl Poller {
             if let Some(game) = game {
                 announcer.on_game(game, store.as_ref());
             }
+            self.setup.overlay.set_in_game(game.is_some_and(is_played));
             if let Some(record) = recorder.observe(game, announcer.build_id(), now_unix()) {
                 save_live_build(store.as_ref(), &record);
             }
@@ -189,6 +192,11 @@ impl Poller {
             eprintln!("failed to notify the UI: {error}");
         }
     }
+}
+
+/// A game being loaded or played, not a replay: when the overlay shows.
+fn is_played(game: &LiveGame) -> bool {
+    !game.is_replay && game.phase != GamePhase::Ended
 }
 
 fn save_live_build(store: Option<&Store>, record: &LiveBuild) {

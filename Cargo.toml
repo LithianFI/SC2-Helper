@@ -28,5 +28,9 @@ serde_json = "1.0.157"
 toml = "1.2.3"
 # Speech: speech-dispatcher on Linux (daemon needed at run time), WinRT on Windows.
 tts = "0.26.3"
+# The overlay window's GTK handle on Linux; the version Tauri itself uses.
+gtk = "0.19.0"
+# Loads gtk-layer-shell when present, so the app still starts without it.
+libloading = "0.8.9"
 # Plain HTTP to the local SC2 client only, so no TLS.
 ureq = { version = "3.6.0", default-features = false }

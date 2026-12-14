@@ -30,6 +30,14 @@ pub struct ChronoUsage {
     pub unexplained_casts: u32,
 }
 
+/// One cast: when, and its target's type at that moment (`WarpGate`, `Nexus`); `None` if
+/// the target is not in the replay's units.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChronoCast {
+    pub at: GameLoop,
+    pub target: Option<String>,
+}
+
 struct NexusEnergy {
     available_from: GameLoop,
     gone_at: Option<GameLoop>,
@@ -120,18 +128,29 @@ fn total_energy(nexuses: &[&UnitLife], game_end: GameLoop) -> f64 {
         .sum()
 }
 
+pub fn casts_with_targets(
+    casts: &[&Command],
+    units_by_tag: &HashMap<UnitTag, &UnitLife>,
+) -> Vec<ChronoCast> {
+    casts
+        .iter()
+        .map(|cast| ChronoCast {
+            at: cast.at,
+            target: cast
+                .target_unit
+                .and_then(|tag| units_by_tag.get(&tag))
+                .map(|unit| type_at(unit, cast.at).to_owned()),
+        })
+        .collect()
+}
+
 fn target_counts(
     casts: &[&Command],
     units_by_tag: &HashMap<UnitTag, &UnitLife>,
 ) -> Vec<(String, u32)> {
     let mut counts: BTreeMap<String, u32> = BTreeMap::new();
-    for cast in casts {
-        let target = cast
-            .target_unit
-            .and_then(|tag| units_by_tag.get(&tag))
-            .map_or("Unknown".to_owned(), |unit| {
-                type_at(unit, cast.at).to_owned()
-            });
+    for cast in casts_with_targets(casts, units_by_tag) {
+        let target = cast.target.unwrap_or_else(|| "Unknown".to_owned());
         *counts.entry(target).or_default() += 1;
     }
     let mut sorted: Vec<(String, u32)> = counts.into_iter().collect();

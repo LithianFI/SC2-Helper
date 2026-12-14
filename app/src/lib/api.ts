@@ -62,6 +62,8 @@ export const listGames = () => invoke<GameRow[]>("list_games");
 export const libraryStatus = () => invoke<LibraryStatus>("library_status");
 
 export interface ReferencePlayer {
+  /** The replay's player id, for opening the game from this player's view. */
+  playerId: number;
   name: string;
   clanTag: string | null;
   race: string;
@@ -127,8 +129,14 @@ export const onLibraryChanged = (handler: (status: LibraryStatus) => void): Prom
   listen<LibraryStatus>("library-changed", (event) => handler(event.payload));
 
 export interface BuildStepRow {
+  /** When it started (or the Chrono Boost was cast). */
   seconds: number;
-  kind: "started" | "produced" | "researched";
+  /** Worked out from the finish time rather than seen in the replay. */
+  isEstimated: boolean;
+  /** When trained units, morphs and research finished; null for the rest. */
+  finishedSeconds: number | null;
+  /** "chrono" is a Chrono Boost cast; its name says on what. */
+  kind: "started" | "produced" | "researched" | "chrono";
   name: string;
 }
 
@@ -165,7 +173,11 @@ export interface GameDetail {
   map: string;
   endedAtUnix: number;
   durationSeconds: number;
+  /** Whose view is shown: the requested player, else the owner, else the replay's first. */
+  playerId: number;
   playerName: string;
+  /** Everyone in the game, for switching the view where the owner did not play. */
+  players: { playerId: number; name: string; race: string }[];
   isOwner: boolean;
   race: string;
   result: "Win" | "Loss" | "Tie" | "Undecided";
@@ -187,7 +199,9 @@ export interface GameDetail {
   tags: OpeningTag[];
 }
 
-export const gameDetail = (id: number) => invoke<GameDetail>("game_detail", { id });
+/** From `playerId`'s view if given; see `GameDetail.playerId`. */
+export const gameDetail = (id: number, playerId: number | null = null) =>
+  invoke<GameDetail>("game_detail", { id, playerId });
 
 export type ExportKind = "png" | "json";
 /** Writes an export to a path from a save dialog; returns where it went (an extension may be added). */
@@ -304,8 +318,8 @@ export interface StepCheck {
   isEstimated: boolean;
 }
 
-export const compareBuild = (gameId: number, buildId: string) =>
-  invoke<StepCheck[]>("compare_build", { gameId, buildId });
+export const compareBuild = (gameId: number, buildId: string, playerId: number) =>
+  invoke<StepCheck[]>("compare_build", { gameId, buildId, playerId });
 
 export interface PlannedBuild {
   /** Null when neither picked nor recorded live. */
@@ -361,11 +375,20 @@ export interface BuildDraft {
 }
 
 /** `playerId` null: the page's player, else the first with a known race. */
-export const draftBuildFromGame = (gameId: number, playerId: number | null, cutoffSeconds: number) =>
-  invoke<BuildDraft>("draft_build_from_game", { gameId, playerId, cutoffSeconds });
+export const draftBuildFromGame = (
+  gameId: number,
+  playerId: number | null,
+  cutoffSeconds: number,
+  includeChrono: boolean,
+) => invoke<BuildDraft>("draft_build_from_game", { gameId, playerId, cutoffSeconds, includeChrono });
 /** Returns the new build's id, e.g. "PvT/hero-pvt-washout-le.toml". */
-export const saveBuildFromGame = (gameId: number, playerId: number, cutoffSeconds: number, name: string) =>
-  invoke<string>("save_build_from_game", { gameId, playerId, cutoffSeconds, name });
+export const saveBuildFromGame = (
+  gameId: number,
+  playerId: number,
+  cutoffSeconds: number,
+  includeChrono: boolean,
+  name: string,
+) => invoke<string>("save_build_from_game", { gameId, playerId, cutoffSeconds, includeChrono, name });
 
 export interface OpponentRow {
   /** Account id, the opponent's identity across name changes. */
@@ -407,3 +430,19 @@ export const setOpponentNote = (toon: string, note: string) => invoke<void>("set
 export const setOpponentLabels = (toon: string, labels: string[]) =>
   invoke<void>("set_opponent_labels", { toon, labels });
 export const opponentLabelsInUse = () => invoke<string[]>("opponent_labels_in_use");
+
+export type OverlayCorner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
+export interface OverlaySettings {
+  isEnabled: boolean;
+  corner: OverlayCorner;
+  /** Why the overlay may not show above a full-screen game, when it may not. */
+  placementNote: string | null;
+}
+export const overlaySettings = () => invoke<OverlaySettings>("overlay_settings");
+export const setOverlaySettings = (isEnabled: boolean, corner: OverlayCorner) =>
+  invoke<OverlaySettings>("set_overlay_settings", { isEnabled, corner });
+/** Shows the overlay for a few seconds; `matchup` is the build to show outside a game. */
+export const previewOverlay = (matchup: string | null) => invoke<void>("preview_overlay", { matchup });
+/** In the overlay window: it is being shown, so builds may have changed since it last was. */
+export const onOverlayShown = (handler: (previewMatchup: string | null) => void): Promise<UnlistenFn> =>
+  listen<{ previewMatchup: string | null }>("overlay-shown", (event) => handler(event.payload.previewMatchup));

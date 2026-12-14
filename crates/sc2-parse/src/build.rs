@@ -38,7 +38,12 @@ const NOISE_UNITS: &[&str] = &[
     "ParasiticBombDummy",
     "DisruptorPhased",
     "InvisibleTargetDummy",
+    "ForceField",
 ];
+
+/// Prefix of the creator ability of a Sentry's hallucinations (`HallucinationPhoenix`): units that
+/// cost nothing and expire, so not part of the build.
+const HALLUCINATION_ABILITY_PREFIX: &str = "Hallucination";
 
 /// Morphs that are build decisions, as `(from, into)`: the step is recorded when the
 /// unit turns into `into`, which is when the morph finishes. Requiring `from` leaves out
@@ -144,6 +149,11 @@ fn classify(event: &ReplayTrackerEvent) -> Option<(u8, Classified<'_>)> {
             unit.control_player_id,
             unit_step(BuildStepKind::Started, &unit.unit_type_name)?,
         )),
+        ReplayTrackerEvent::UnitBorn(unit)
+            if is_hallucination(unit.creator_ability_name.as_deref()) =>
+        {
+            None
+        }
         ReplayTrackerEvent::UnitBorn(unit) => Some((
             unit.control_player_id,
             unit_step(BuildStepKind::Produced, &unit.unit_type_name)?,
@@ -164,6 +174,10 @@ fn unit_step(kind: BuildStepKind, unit_type: &str) -> Option<Classified<'_>> {
         return None;
     }
     Some(Classified::Step(kind, unit_type))
+}
+
+fn is_hallucination(creator_ability: Option<&str>) -> bool {
+    creator_ability.is_some_and(|ability| ability.starts_with(HALLUCINATION_ABILITY_PREFIX))
 }
 
 fn is_cosmetic(upgrade: &str) -> bool {
@@ -303,6 +317,32 @@ mod tests {
                 (2310, BuildStepKind::Produced, "OrbitalCommand"),
             ]
         );
+    }
+
+    fn born_by(delta: u32, player: u8, unit: &str, ability: &str) -> TrackerEvent {
+        let mut event = born(delta, player, unit);
+        if let ReplayTrackerEvent::UnitBorn(born) = &mut event.event {
+            born.creator_ability_name = Some(ability.into());
+        }
+        event
+    }
+
+    #[test]
+    fn hallucinations_and_force_fields_are_not_steps() {
+        let events = vec![
+            born_by(100, 1, "Phoenix", "HallucinationPhoenix"),
+            born_by(10, 1, "Probe", "HallucinationProbe"),
+            born_by(10, 1, "ForceField", "ForceField"),
+            born_by(10, 1, "Phoenix", "StargateTrain"),
+        ];
+        let builds = player_builds(&events);
+        assert_eq!(builds[0].workers_built, 0);
+        let names: Vec<&str> = builds[0]
+            .steps
+            .iter()
+            .map(|step| step.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["Phoenix"]);
     }
 
     #[test]

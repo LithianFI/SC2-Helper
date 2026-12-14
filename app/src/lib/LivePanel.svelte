@@ -4,6 +4,7 @@
   import { endedAt, gameTime } from "./format";
   import BuildGuide from "./BuildGuide.svelte";
   import ErrorNote from "./ErrorNote.svelte";
+  import OverlayControls from "./OverlayControls.svelte";
   import { describeFailure, type Failure } from "./errors";
   import type { Session } from "./session";
   import TiltNote from "./TiltNote.svelte";
@@ -14,6 +15,8 @@
   let view = $state<LiveView | null>(null);
   let align = $state<LiveAlign>("left");
   let alignError = $state<Failure | null>(null);
+  /** The matchup the guide shows, for the overlay's preview. */
+  let guideMatchup = $state<string | null>(null);
 
   function changeAlign(next: LiveAlign) {
     align = next;
@@ -52,7 +55,7 @@
 <main class:right={align === "right"}>
   <div class="guide">
     {#if alignError}<ErrorNote failure={alignError} />{/if}
-    <BuildGuide liveMatchup={game?.matchup ?? null} {clock} {align} onAlignChange={changeAlign} />
+    <BuildGuide liveMatchup={game?.matchup ?? null} {clock} {align} onAlignChange={changeAlign} bind:shownMatchup={guideMatchup} />
   </div>
 
   <aside>
@@ -124,7 +127,7 @@
         {/if}
       {/if}
     {/if}
-
+    <OverlayControls matchup={guideMatchup} />
   </aside>
 </main>
 

@@ -6,38 +6,35 @@
     listBuilds,
     selectBuild,
     setCueSettings,
-    type Build,
     type BuildsView,
     type CueSettings,
     type LiveAlign,
     type Reminder,
   } from "./api";
-  import { describeSchedule, nextReminder } from "./reminders";
+  import { describeSchedule } from "./reminders";
+  import { SOON_SECONDS, chooseBuild, currentStepIndex, upcomingReminder as reminderAt } from "./buildProgress";
   import { gameTime } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
 
   /** `liveMatchup` and `clock` come from the running game; both null outside one. `align` is the Live
-   * tab's layout, chosen here with the other Live options (the page arranges itself by it). */
+   * tab's layout, chosen here with the other Live options (the page arranges itself by it).
+   * `shownMatchup` reports the matchup on screen, for the overlay's preview. */
   let {
     liveMatchup,
     clock,
     align,
     onAlignChange,
+    shownMatchup = $bindable(null),
   }: {
     liveMatchup: string | null;
     clock: number | null;
     align: LiveAlign;
     onAlignChange: (next: LiveAlign) => void;
+    shownMatchup?: string | null;
   } = $props();
 
-  /** Steps due within this many seconds are highlighted as coming up. */
-  const SOON_SECONDS = 20;
   const MAX_LEAD_SECONDS = 30;
-  /** The next reminder shows from this long before it is due… */
-  const REMINDER_SHOWN_BEFORE_SECONDS = 30;
-  /** …until this long after, as "now". */
-  const REMINDER_SHOWN_AFTER_SECONDS = 5;
 
   let cues = $state<CueSettings | null>(null);
 
@@ -51,24 +48,10 @@
   const matchups = $derived([...new Set(view?.builds.map((build) => build.matchup) ?? [])].sort());
   const matchup = $derived(liveMatchup ?? previewMatchup ?? matchups[0] ?? null);
   const choices = $derived(view?.builds.filter((build) => build.matchup === matchup) ?? []);
-  const build = $derived.by((): Build | null => {
-    if (!matchup || choices.length === 0) return null;
-    const id = pickedIds[matchup] ?? view?.selected[matchup];
-    return choices.find((choice) => choice.id === id) ?? choices[0];
-  });
-  // The step being done now: the last one whose time has come.
-  const currentIndex = $derived.by(() => {
-    if (!build || clock === null) return -1;
-    const now = clock;
-    // Steps are sorted by time, so the due ones are a prefix.
-    return build.steps.filter((step) => step.atSeconds <= now).length - 1;
-  });
+  const build = $derived(chooseBuild(view, matchup, matchup ? pickedIds[matchup] : undefined));
+  const currentIndex = $derived(currentStepIndex(build, clock));
   const nextStep = $derived(build?.steps[currentIndex + 1] ?? null);
-  const upcomingReminder = $derived.by(() => {
-    if (clock === null) return null;
-    const next = nextReminder([...(build?.reminders ?? []), ...general], clock - REMINDER_SHOWN_AFTER_SECONDS);
-    return next && next.atSeconds - clock <= REMINDER_SHOWN_BEFORE_SECONDS ? next : null;
-  });
+  const upcomingReminder = $derived(reminderAt([...(build?.reminders ?? []), ...general], clock));
   const stepAfterNext = $derived(build?.steps[currentIndex + 2] ?? null);
 
   async function load() {
@@ -105,6 +88,10 @@
     if (index === currentIndex) return "current";
     return atSeconds - clock <= SOON_SECONDS ? "soon" : "";
   }
+
+  $effect(() => {
+    shownMatchup = matchup;
+  });
 
   $effect(() => {
     if (currentIndex < 0 || !list) return;

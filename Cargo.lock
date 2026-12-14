@@ -2942,6 +2942,8 @@ dependencies = [
 name = "sc2-helper-app"
 version = "0.1.0"
 dependencies = [
+ "gtk",
+ "libloading 0.8.9",
  "sc2-analysis",
  "sc2-library",
  "sc2-live",

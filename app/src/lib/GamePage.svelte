@@ -27,9 +27,11 @@
   import { MIN_BENCHMARK_GAMES, benchmarkLookup } from "./trends";
 
   /** `row` is given for the owner's own games, which are then compared with `proRows`.
-   * `backLabel` names where `onBack` goes, e.g. "Opponents". */
+   * `backLabel` names where `onBack` goes, e.g. "Opponents". `playerId` picks whose view to show
+   * first (e.g. the player a reference filter matched); by default the owner's. */
   let {
     gameId,
+    playerId = null,
     onBack,
     backLabel,
     row = null,
@@ -37,6 +39,7 @@
     onOpenOpponent = () => {},
   }: {
     gameId: number;
+    playerId?: number | null;
     onBack: () => void;
     backLabel: string;
     row?: GameRow | null;
@@ -121,15 +124,17 @@
     );
   }
 
-  onMount(() => {
-    gameDetail(gameId).then(
+  function loadDetail(wantedPlayerId: number | null) {
+    gameDetail(gameId, wantedPlayerId).then(
       (loaded) => {
         detail = loaded;
         if (row !== null) loadOpponents(loaded.opponentToons);
       },
       (error) => (loadError = describeFailure("Could not load this game.", error)),
     );
-  });
+  }
+
+  onMount(() => loadDetail(playerId));
 </script>
 
 <main>
@@ -160,7 +165,16 @@
         {endedAt(detail.endedAtUnix)} · {gameTime(detail.durationSeconds)} ·
         {detail.playerName} vs {detail.opponents.join(", ") || "nobody"}
       </span>
-      {#if !detail.isOwner}<span class="chip">observed: showing {detail.playerName}</span>{/if}
+      {#if !detail.isOwner}
+        <label class="shown-player">
+          <span class="muted">Showing</span>
+          <select value={detail.playerId} onchange={(event) => loadDetail(Number(event.currentTarget.value))}>
+            {#each detail.players as player (player.playerId)}
+              <option value={player.playerId}>{player.name} ({player.race})</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
       {#each [{ label: detail.playerName, isOwn: true }, { label: "Opponent", isOwn: false }] as side (side.isOwn)}
         {@const tags = detail.tags.filter((tag) => tag.isOwn === side.isOwn)}
         {#if tags.length > 0}<span><span class="muted">{side.label}:</span> <TagChips {tags} showTimes /></span>{/if}
@@ -211,7 +225,9 @@
     {/if}
 
     {#if isSavingBuild}
-      <SaveBuildPanel {gameId} onClose={() => (isSavingBuild = false)} />
+      {#key detail.playerId}
+        <SaveBuildPanel {gameId} shownPlayerId={detail.playerId} onClose={() => (isSavingBuild = false)} />
+      {/key}
     {/if}
 
     <div class="layout">
@@ -225,7 +241,9 @@
               : []),
           ]}
         />
-        <PlanCheck {gameId} matchup={detail.matchup} />
+        {#key detail.playerId}
+          <PlanCheck {gameId} playerId={detail.playerId} matchup={detail.matchup} />
+        {/key}
         <div class="pair">
           <TimeChart
             title="Workers"
@@ -262,8 +280,13 @@
           <tbody>
             {#each detail.build as step, index (index)}
               <tr class={step.kind}>
-                <td class="time">{gameTime(step.seconds)}</td>
+                <td class="time" title={step.isEstimated ? "Estimated from when it finished" : "Started"}
+                  >{step.isEstimated ? "≈" : ""}{gameTime(step.seconds)}</td
+                >
                 <td>{step.name}</td>
+                <td class="done" title="Finished">
+                  {step.finishedSeconds === null ? "" : `done ${gameTime(step.finishedSeconds)}`}
+                </td>
               </tr>
             {:else}
               <tr><td class="muted">No build recorded</td></tr>
@@ -379,11 +402,26 @@
     padding: 2px 0;
   }
   .time {
-    width: 48px;
+    width: 52px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
   .researched td:last-child {
     color: var(--accent);
+  }
+  /* Casts are many; quieter than the build itself. */
+  .done {
+    text-align: right;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* Sits in the line of game facts, so no taller than its text. */
+  .shown-player select {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .chrono td:last-child {
+    color: var(--muted);
   }
 </style>

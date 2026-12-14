@@ -12,11 +12,15 @@ mod library;
 mod live;
 mod live_record;
 mod opponents;
+mod overlay;
 mod reference;
 mod settings;
 
 use std::sync::Arc;
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
+
+/// The window from tauri.conf.json; closing it quits, even with the overlay window open.
+const MAIN_WINDOW_LABEL: &str = "main";
 
 fn main() {
     tauri::Builder::default()
@@ -31,6 +35,10 @@ fn main() {
                 let store = library.store.lock().map_err(|error| error.to_string())?;
                 Arc::new(cues::CueControl::load(&store)?)
             };
+            let overlay = {
+                let store = library.store.lock().map_err(|error| error.to_string())?;
+                overlay::Overlay::start(app.handle(), &store)?
+            };
             let live = live::start(
                 app.handle(),
                 live::LiveSetup {
@@ -38,13 +46,20 @@ fn main() {
                     owners: Arc::clone(&library.folders),
                     cues: Arc::clone(&cues),
                     builds_dir: builds_folder.0.clone(),
+                    overlay: Arc::clone(&overlay),
                 },
             );
             app.manage(library);
             app.manage(live);
             app.manage(builds_folder);
             app.manage(cues);
+            app.manage(overlay);
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == MAIN_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_games,
@@ -70,6 +85,9 @@ fn main() {
             settings::set_live_align,
             settings::tilt_streak,
             settings::set_tilt_streak,
+            overlay::overlay_settings,
+            overlay::set_overlay_settings,
+            overlay::preview_overlay,
             export::save_export,
             accounts::list_accounts,
             accounts::set_account_included,

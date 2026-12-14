@@ -5,7 +5,8 @@
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
 
-  let { gameId, matchup }: { gameId: number; matchup: string } = $props();
+  /** `playerId`: whose build is checked, the player the game page shows. */
+  let { gameId, playerId, matchup }: { gameId: number; playerId: number; matchup: string } = $props();
 
   /** Within this many seconds of the plan counts as on time. */
   const ON_TIME_SECONDS = 5;
@@ -31,7 +32,7 @@
   async function compare(id: string) {
     buildId = id;
     try {
-      checks = await compareBuild(gameId, id);
+      checks = await compareBuild(gameId, id, playerId);
       loadError = null;
     } catch (error) {
       loadError = describeFailure("Could not check this game against the build.", error);

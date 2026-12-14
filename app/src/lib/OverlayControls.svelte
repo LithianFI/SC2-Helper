@@ -1,0 +1,98 @@
+<script lang="ts">
+  // The Live tab's overlay options: on or off, which corner, and a preview to check the corner.
+  import { onMount } from "svelte";
+  import { overlaySettings, previewOverlay, setOverlaySettings, type OverlayCorner, type OverlaySettings } from "./api";
+  import ErrorNote from "./ErrorNote.svelte";
+  import { describeFailure, type Failure } from "./errors";
+
+  /** The matchup the build guide shows, for the preview. */
+  let { matchup }: { matchup: string | null } = $props();
+
+  // Laid out as on screen: top row first.
+  const CORNERS: { corner: OverlayCorner; label: string }[] = [
+    { corner: "topLeft", label: "Top left" },
+    { corner: "topRight", label: "Top right" },
+    { corner: "bottomLeft", label: "Bottom left" },
+    { corner: "bottomRight", label: "Bottom right" },
+  ];
+
+  let settings = $state<OverlaySettings | null>(null);
+  let failure = $state<Failure | null>(null);
+
+  async function save(isEnabled: boolean, corner: OverlayCorner) {
+    try {
+      settings = await setOverlaySettings(isEnabled, corner);
+      failure = null;
+    } catch (error) {
+      failure = describeFailure("Could not change the overlay.", error);
+    }
+  }
+
+  function preview() {
+    previewOverlay(matchup).catch((error) => (failure = describeFailure("Could not show the overlay.", error)));
+  }
+
+  onMount(() => {
+    overlaySettings().then(
+      (current) => (settings = current),
+      (error) => (failure = describeFailure("Could not load the overlay settings.", error)),
+    );
+  });
+</script>
+
+<section class="panel">
+  <span class="heading">Overlay</span>
+  {#if settings}
+    {@const current = settings}
+    <label class="toggle">
+      <input
+        type="checkbox"
+        checked={current.isEnabled}
+        onchange={(event) => save(event.currentTarget.checked, current.corner)}
+      />
+      Show the next steps over the game
+    </label>
+    <div class="corners" role="group" aria-label="Overlay corner">
+      {#each CORNERS as option (option.corner)}
+        <button
+          class:chosen={option.corner === current.corner}
+          aria-pressed={option.corner === current.corner}
+          disabled={!current.isEnabled}
+          onclick={() => save(current.isEnabled, option.corner)}>{option.label}</button
+        >
+      {/each}
+    </div>
+    <button onclick={preview} disabled={!current.isEnabled} title="Shows the overlay for a few seconds">Preview</button>
+    {#if current.placementNote}<p class="muted note">{current.placementNote}</p>{/if}
+  {/if}
+  {#if failure}<ErrorNote {failure} />{/if}
+</section>
+
+<style>
+  section {
+    margin-top: var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .corners {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1);
+    width: 100%;
+  }
+  .chosen {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .note {
+    margin: 0;
+  }
+</style>

@@ -20,8 +20,16 @@ self-hosted server to compare stats across the team (separate app).
 - Games tab "Latest game" card (`recap.ts`): vs own average of previous 20 in matchup, ≥5 (user: not pros).
   Game page tiles: Macro/Economy/Timings columns. Window min 1024×640; tabs never shrink, status ellipsizes.
 - Overflow check: headless Chromium + scratch Vite config mocking Tauri, `node_modules` symlinked in.
-- Live has no second window (user). Windows CI: `v*` tag → draft release. Next: win-rate breakdowns +
+- Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release. Next: win-rate breakdowns +
   rating trend (`scaled_rating`, unverified) → army/trades.
+
+## In-game overlay (`overlay.rs`, Live tab controls)
+- Optional (off by default), shown only while a game (not replay) loads/plays, plus a 6 s Preview; corner setting.
+  Same page bundle (`main.ts` mounts `OverlayView` for window label `overlay`); step logic in `buildProgress.ts`.
+- Linux: `libgtk-layer-shell.so.0` loaded at run time (`libloading`; the crate needs older gtk-rs), overlay
+  layer, before first show, all GTK calls via `run_on_main_thread`. Missing lib → always-on-top + note.
+  Verified on KDE Wayland over SC2 in gamescope (user). Windows: always-on-top, Windowed (Fullscreen) only, untested.
+- Closing the main window quits the app (overlay window would keep it alive).
 
 ## Sessions, export
 - Session (`session.ts`): played games ≤1 h apart, ≥2; vs previous 50, all matchups. Break note on screen only
@@ -54,6 +62,9 @@ self-hosted server to compare stats across the team (separate app).
 - Benchmarks: `list_reference_rows` (one GameRow per pro player); `trends.ts` `benchmark()` = median +
   25–75 % band per matchup, ≥5 games (user chose a band); Trends, game page tiles. Games list flags a value
   (⚠) only when worse than the band (user choice), else fixed fallback limits.
+- Build lists skip hallucinations (creator ability `Hallucination*`) and ForceField. Chrono casts
+  (`chrono_casts`, target type at cast) are muted rows on the game page and draft steps behind
+  "Include Chrono Boosts" (on); they have no `unit`, so planned-vs-actual skips them (user).
 - Save as build: `draft_build` (estimated starts, ×N within 5 s, 6:00) → new `builds/<matchup>/<slug>.toml`; any race.
 - Builds tab: form editor (user choice; TOML comments lost on save); ids confined to `<matchup>/<file>.toml`.
   Empty unit/count = from the text (`buildEdit.ts`). Leaving the tab asks; closing the window does not yet.
@@ -69,6 +80,9 @@ self-hosted server to compare stats across the team (separate app).
   (index << 18) | recycle. `UnitBorn.creator` = producer. `UnitDied` includes morphs/cancels (no killer).
 - Warp-ins, structures, add-ons appear as `UnitInit` (Started); trained units as `UnitBorn` (Produced).
   Morphs are only `UnitTypeChange`, at the finish (`CommandCenter→OrbitalCommand`, `X→BanelingCocoon→Baneling`).
+- Research commands = (ability id, command index) per building, e.g. 239/1 = Blink (`abilities.rs`, verified
+  1896/1935 on 179 replays). Start = last such command in [finish − time − 3 s, finish − time/1.5 + 3 s];
+  else finish − time (≈). Units stay finish − train time (user chose commands over chrono modelling).
 - Larvae's `creator` is their Hatchery; an inject pops 3 larvae at once 29 s after the cast. Injects often have
   no command (autocast, presumably), so commands undercount (1436 vs 1878 larva-groups on 75 players).
 - "Me" = toon handle (`region-S2-realm-id`), the profile folder name above `Replays/`.

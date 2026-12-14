@@ -5,7 +5,9 @@ use crate::commands::load_game;
 use crate::cues::CueControl;
 use crate::detail::shown_player;
 use crate::library::Library;
-use sc2_analysis::{PlannedStep, StepCheck, check_build, known_names};
+use sc2_analysis::{
+    PlannedStep, StepCheck, check_build, known_names, research_commands, started_items,
+};
 use sc2_live::{
     BuildOrder, NewBuild, NewBuildStep, Reminder, delete_build as delete_build_file, is_matchup,
     load_builds, load_general_reminders, overwrite_build,
@@ -373,6 +375,7 @@ pub fn compare_build(
     library: State<'_, Library>,
     game_id: i64,
     build_id: String,
+    player_id: Option<u8>,
 ) -> Result<Vec<StepCheckView>, String> {
     let (builds, _) = load_builds(&folder.0);
     let build = builds
@@ -380,7 +383,7 @@ pub fn compare_build(
         .find(|build| build.id == build_id)
         .ok_or_else(|| format!("build {build_id} not found"))?;
     let (replay, owner) = load_game(&library, game_id)?;
-    let player = shown_player(&replay, owner)
+    let player = shown_player(&replay, owner, player_id)
         .ok_or_else(|| format!("game {game_id}: the replay has no players"))?;
     let empty = sc2_model::PlayerBuild {
         player_id: player.player_id,
@@ -397,7 +400,8 @@ pub fn compare_build(
             count: step.count,
         })
         .collect();
-    let checks = check_build(&planned, actual);
+    let research = research_commands(&replay, player.player_id);
+    let checks = check_build(&planned, &started_items(actual, &research));
     Ok(build
         .steps
         .into_iter()

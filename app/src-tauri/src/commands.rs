@@ -179,11 +179,15 @@ pub fn load_game(library: &Library, id: i64) -> Result<(Replay, Option<ToonHandl
     Ok((replay, owner))
 }
 
-/// Re-reads the game's replay for the single-game page.
+/// Re-reads the game's replay for the single-game page, from `player_id`'s view if given.
 #[tauri::command]
-pub fn game_detail(library: State<'_, Library>, id: i64) -> Result<GameDetail, String> {
+pub fn game_detail(
+    library: State<'_, Library>,
+    id: i64,
+    player_id: Option<u8>,
+) -> Result<GameDetail, String> {
     let (replay, owner) = load_game(&library, id)?;
-    crate::detail::game_detail(&replay, owner)
+    crate::detail::game_detail(&replay, owner, player_id)
         .ok_or_else(|| format!("game {id}: the replay has no players"))
 }
 

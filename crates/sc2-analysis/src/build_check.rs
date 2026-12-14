@@ -1,11 +1,34 @@
 //! Planned vs actual build: matches a build order's steps to what the replay shows.
 //!
 //! Replays record when structures and warp-ins *start*, but only when trained units, morphs
-//! and research *finish*. Those start times are estimated by subtracting the build time
-//! (without Chrono Boost, so a boosted item's estimate is a little early).
+//! and research *finish*. Research starts are taken from the player's research command; other
+//! start times are estimated by subtracting the build time (without Chrono Boost, so a boosted
+//! item's estimate is a little early).
 
 use crate::build_times::{ALIASES, build_seconds, display_name, known_replay_names};
-use sc2_model::{BuildStepKind, PlayerBuild};
+use sc2_model::{BuildStep, BuildStepKind, GameLoop, PlayerBuild};
+
+/// Chrono Boost makes work 50% faster, so research takes at least this share of its time.
+const FASTEST_RESEARCH_SHARE: f64 = 1.0 / 1.5;
+/// Leeway around the window a research command is looked for in: build times are whole seconds.
+const RESEARCH_SLACK_SECONDS: f64 = 3.0;
+
+/// A research command the player gave, e.g. Blink at the Twilight Council. Commands also come
+/// from clicks that failed (too few resources), so not every one started the research.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResearchCommand {
+    pub at: GameLoop,
+    /// The replay name, e.g. `BlinkTech`.
+    pub name: &'static str,
+}
+
+/// When a build step started on the game clock.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StepStart {
+    pub seconds: f64,
+    /// Worked out from the finish time rather than seen in the replay.
+    pub is_estimated: bool,
+}
 
 /// A step of the plan, as far as checking it needs.
 #[derive(Debug, Clone, PartialEq)]
@@ -70,26 +93,19 @@ pub struct StartedItem {
     pub is_estimated: bool,
 }
 
-/// The items of the build this module knows, by start time.
-pub fn started_items(build: &PlayerBuild) -> Vec<StartedItem> {
+/// The items of the build this module knows, by start time. `research` is the player's research
+/// commands (see [`crate::research_commands`]), for exact research starts.
+pub fn started_items(build: &PlayerBuild, research: &[ResearchCommand]) -> Vec<StartedItem> {
     let mut items: Vec<StartedItem> = build
         .steps
         .iter()
         .filter_map(|step| {
-            let replay_name = ALIASES
-                .iter()
-                .find(|(alias, _)| *alias == step.name)
-                .map_or(step.name.as_str(), |(_, name)| name);
-            let name = known_name(replay_name)?;
-            let at = step.at.as_seconds();
-            let build_seconds = match step.kind {
-                BuildStepKind::Started => None,
-                BuildStepKind::Produced | BuildStepKind::Researched => build_seconds(name),
-            };
+            let name = known_name(replay_name(step))?;
+            let start = step_start(step, research);
             Some(StartedItem {
                 name,
-                start_seconds: (at - build_seconds.unwrap_or(0.0)).max(0.0),
-                is_estimated: build_seconds.is_some(),
+                start_seconds: start.seconds,
+                is_estimated: start.is_estimated,
             })
         })
         .collect();
@@ -97,10 +113,60 @@ pub fn started_items(build: &PlayerBuild) -> Vec<StartedItem> {
     items
 }
 
+/// When `step` started: as recorded for structures and warp-ins; from the research command for
+/// research; otherwise its finish less its build time. Unknown items keep their recorded time.
+pub fn step_start(step: &BuildStep, research: &[ResearchCommand]) -> StepStart {
+    let at = step.at.as_seconds();
+    let recorded = StepStart {
+        seconds: at,
+        is_estimated: false,
+    };
+    let Some(duration) = known_name(replay_name(step)).and_then(build_seconds) else {
+        return recorded;
+    };
+    match step.kind {
+        BuildStepKind::Started => recorded,
+        BuildStepKind::Researched
+            if let Some(seconds) = research_start(step, duration, research) =>
+        {
+            StepStart {
+                seconds,
+                is_estimated: false,
+            }
+        }
+        BuildStepKind::Produced | BuildStepKind::Researched => StepStart {
+            seconds: (at - duration).max(0.0),
+            is_estimated: true,
+        },
+    }
+}
+
+/// The last command for this research between the earliest it could have started (its full time
+/// before the finish) and the latest (fully boosted); earlier ones in that span were failed clicks.
+fn research_start(step: &BuildStep, duration: f64, research: &[ResearchCommand]) -> Option<f64> {
+    let finish = step.at.as_seconds();
+    let earliest = finish - duration - RESEARCH_SLACK_SECONDS;
+    let latest = finish - duration * FASTEST_RESEARCH_SHARE + RESEARCH_SLACK_SECONDS;
+    research
+        .iter()
+        .filter(|command| command.name == step.name)
+        .map(|command| command.at.as_seconds())
+        .filter(|&seconds| earliest <= seconds && seconds <= latest)
+        .reduce(f64::max)
+}
+
+/// The step's name with aliases resolved (a gas on a rich geyser is still a gas).
+fn replay_name(step: &BuildStep) -> &str {
+    ALIASES
+        .iter()
+        .find(|(alias, _)| *alias == step.name)
+        .map_or(step.name.as_str(), |(_, name)| name)
+}
+
 /// Each planned step is matched, in plan order, to the earliest actual items of its kind
-/// within [`MATCH_WINDOW_SECONDS`] of it that no earlier step took.
-pub fn check_build(planned: &[PlannedStep], actual: &PlayerBuild) -> Vec<StepCheck> {
-    let items = started_items(actual);
+/// within [`MATCH_WINDOW_SECONDS`] of it that no earlier step took. `items` are the game's
+/// [`started_items`].
+pub fn check_build(planned: &[PlannedStep], items: &[StartedItem]) -> Vec<StepCheck> {
     let mut is_used = vec![false; items.len()];
     planned
         .iter()
@@ -133,9 +199,13 @@ pub fn check_build(planned: &[PlannedStep], actual: &PlayerBuild) -> Vec<StepChe
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sc2_model::{BuildStep, GameLoop};
 
-    fn actual(steps: &[(f64, BuildStepKind, &str)]) -> PlayerBuild {
+    /// The game's started items, without research commands.
+    fn actual(steps: &[(f64, BuildStepKind, &str)]) -> Vec<StartedItem> {
+        started_items(&build(steps), &[])
+    }
+
+    fn build(steps: &[(f64, BuildStepKind, &str)]) -> PlayerBuild {
         PlayerBuild {
             player_id: 1,
             steps: steps
@@ -292,5 +362,39 @@ mod tests {
         assert_eq!(checks, vec![StepCheck::NotChecked]);
         scouting.unit = None;
         assert_eq!(check_build(&[scouting], &game), vec![StepCheck::NotChecked]);
+    }
+
+    fn command(seconds: f64, name: &'static str) -> ResearchCommand {
+        ResearchCommand {
+            at: GameLoop::from_seconds(seconds),
+            name,
+        }
+    }
+
+    #[test]
+    fn research_starts_at_the_last_command_it_could_have_started_at() {
+        // Blink takes 121 s; it finished at 4:54 after Chrono Boosts shortened it.
+        let blink = build(&[(294.0, BuildStepKind::Researched, "BlinkTech")]);
+        let commands = [
+            // Too early to be this Blink: it would have taken longer than 121 s.
+            command(150.0, "BlinkTech"),
+            // A failed click, then the one that started it.
+            command(180.0, "BlinkTech"),
+            command(183.0, "BlinkTech"),
+            command(183.0, "Charge"),
+        ];
+        let start = step_start(&blink.steps[0], &commands);
+        assert_eq!(
+            start,
+            StepStart {
+                seconds: GameLoop::from_seconds(183.0).as_seconds(),
+                is_estimated: false
+            }
+        );
+
+        // Without a command the finish less the research time is used.
+        let estimated = step_start(&blink.steps[0], &[command(150.0, "BlinkTech")]);
+        assert!(estimated.is_estimated);
+        assert!((estimated.seconds - 173.0).abs() < 0.1);
     }
 }

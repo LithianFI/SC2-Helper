@@ -4,14 +4,21 @@
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
 
-  /** Drafts a build order from one player's opening in the game and saves it as a build file. */
-  let { gameId, onClose }: { gameId: number; onClose: () => void } = $props();
+  /** Drafts a build order from one player's opening in the game and saves it as a build file,
+   * starting with `shownPlayerId`, the player the game page shows. */
+  let {
+    gameId,
+    shownPlayerId,
+    onClose,
+  }: { gameId: number; shownPlayerId: number; onClose: () => void } = $props();
 
   // Past the opening it is no longer a build order (user decision); adjustable per build.
   const DEFAULT_CUTOFF = "6:00";
 
+  /** Null until a draft arrives: the first one is for the shown player. */
   let playerId = $state<number | null>(null);
   let cutoffText = $state(DEFAULT_CUTOFF);
+  let includeChrono = $state(true);
   let draft = $state<BuildDraft | null>(null);
   let name = $state("");
   /** Once the user types a name, a new draft no longer replaces it. */
@@ -25,11 +32,12 @@
   let latestRequest = 0;
 
   $effect(() => {
-    const wanted = playerId;
+    const wanted = playerId ?? shownPlayerId;
     const cutoff = cutoffSeconds;
+    const withChrono = includeChrono;
     if (cutoff === null) return;
     const request = ++latestRequest;
-    draftBuildFromGame(gameId, wanted, cutoff).then(
+    draftBuildFromGame(gameId, wanted, cutoff, withChrono).then(
       (loaded) => {
         if (request !== latestRequest) return;
         draft = loaded;
@@ -47,7 +55,7 @@
     if (draft === null || cutoffSeconds === null) return;
     isSaving = true;
     try {
-      savedId = await saveBuildFromGame(gameId, draft.playerId, cutoffSeconds, name);
+      savedId = await saveBuildFromGame(gameId, draft.playerId, cutoffSeconds, includeChrono, name);
       error = null;
     } catch (failure) {
       error = describeFailure("Could not save the build.", failure);
@@ -80,6 +88,10 @@
       <label>
         Up to
         <input class="cutoff" bind:value={cutoffText} class:invalid={cutoffSeconds === null} title="Game time, m:ss" />
+      </label>
+      <label title="Adds each Chrono Boost and the building it went on">
+        <input type="checkbox" bind:checked={includeChrono} />
+        Include Chrono Boosts
       </label>
       <label class="name">
         Name

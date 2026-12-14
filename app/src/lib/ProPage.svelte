@@ -22,7 +22,8 @@
   let matchup = $state(ALL_MATCHUPS);
   let opening = $state(ALL_OPENINGS);
   let playerSearch = $state("");
-  let selectedGameId = $state<number | null>(null);
+  /** The open game and whose view it shows. */
+  let selected = $state<{ gameId: number; playerId: number | null } | null>(null);
   /** False until the first list arrives, so an empty list isn't mistaken for no games. */
   let isLoaded = $state(false);
 
@@ -36,11 +37,20 @@
   const visibleGames = $derived(games.filter(isShown));
 
   function isShown(game: ReferenceGame): boolean {
+    return game.players.some((player) => isMatchingPlayer(player)) && game.players.some(isSearchedPlayer);
+  }
+
+  function isSearchedPlayer(player: ReferencePlayer): boolean {
     const search = playerSearch.trim().toLowerCase();
-    return (
-      game.players.some((player) => isMatchingPlayer(player)) &&
-      (search === "" || game.players.some((player) => player.name.toLowerCase().includes(search)))
-    );
+    return search === "" || player.name.toLowerCase().includes(search);
+  }
+
+  /** Opens the game from the view of the player the filters are about: "PvT" shows the Protoss. */
+  function openGame(game: ReferenceGame) {
+    const player =
+      game.players.find((candidate) => isMatchingPlayer(candidate) && isSearchedPlayer(candidate)) ??
+      game.players.find(isMatchingPlayer);
+    selected = { gameId: game.id, playerId: player?.playerId ?? null };
   }
 
   /** Matchup and opening must hold for the same player: "PvT + Blink" is a Protoss who went Blink. */
@@ -74,8 +84,8 @@
     playerSearch = "";
   }
 
-  function openOnEnter(event: KeyboardEvent, id: number) {
-    if (event.key === "Enter") selectedGameId = id;
+  function openOnEnter(event: KeyboardEvent, game: ReferenceGame) {
+    if (event.key === "Enter") openGame(game);
   }
 
   // Reload whenever the library reports a change (imports, folders added or removed).
@@ -85,9 +95,14 @@
   });
 </script>
 
-{#if selectedGameId !== null}
-  {#key selectedGameId}
-    <GamePage gameId={selectedGameId} backLabel="Reference" onBack={() => (selectedGameId = null)} />
+{#if selected !== null}
+  {#key selected}
+    <GamePage
+      gameId={selected.gameId}
+      playerId={selected.playerId}
+      backLabel="Reference"
+      onBack={() => (selected = null)}
+    />
   {/key}
 {:else}
   <main>
@@ -137,7 +152,7 @@
         </thead>
         <tbody>
           {#each visibleGames as game (game.id)}
-            <tr class="clickable" tabindex="0" onclick={() => (selectedGameId = game.id)} onkeydown={(event) => openOnEnter(event, game.id)}>
+            <tr class="clickable" tabindex="0" onclick={() => openGame(game)} onkeydown={(event) => openOnEnter(event, game)}>
               <td>{endedAt(game.endedAtUnix)}</td>
               <td>{game.map}</td>
               <td>
