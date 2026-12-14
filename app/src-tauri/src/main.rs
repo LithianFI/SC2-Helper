@@ -1,6 +1,7 @@
 // Hide the console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accounts;
 mod builds;
 mod commands;
 mod cues;
@@ -22,7 +23,9 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
-            let library = library::start(app.handle(), &data_dir)?;
+            // Windows can move Documents to another drive or into OneDrive under another name.
+            let documents_dir = app.path().document_dir().ok();
+            let library = library::start(app.handle(), &data_dir, documents_dir)?;
             let builds_folder = builds::prepare(&data_dir)?;
             let cues = {
                 let store = library.store.lock().map_err(|error| error.to_string())?;
@@ -32,7 +35,7 @@ fn main() {
                 app.handle(),
                 live::LiveSetup {
                     database: library::database_path(&data_dir),
-                    owners: library.folders.iter().map(|folder| folder.toon).collect(),
+                    owners: Arc::clone(&library.folders),
                     cues: Arc::clone(&cues),
                     builds_dir: builds_folder.0.clone(),
                 },
@@ -68,6 +71,10 @@ fn main() {
             settings::tilt_streak,
             settings::set_tilt_streak,
             export::save_export,
+            accounts::list_accounts,
+            accounts::set_account_included,
+            accounts::add_starcraft_folder,
+            accounts::remove_starcraft_folder,
             reference::add_reference_folder,
             reference::remove_reference_folder,
             reference::list_reference_games,

@@ -315,6 +315,45 @@ fn removing_a_reference_folder_keeps_games_other_folders_hold() {
 }
 
 #[test]
+fn removing_an_own_folder_keeps_reference_games_and_other_folders() {
+    let mut store = Store::open_in_memory().unwrap();
+    let separator = std::path::MAIN_SEPARATOR;
+    let path = |folder: &str, file: &str| format!("{folder}{separator}{file}");
+    save(
+        &mut store,
+        &stamp(&path("mine", "a.SC2Replay"), 10),
+        &replay(100),
+        1,
+    );
+    save(
+        &mut store,
+        &stamp(&path("mine2", "b.SC2Replay"), 10),
+        &replay(200),
+        1,
+    );
+    save_reference(&mut store, &path("mine", "pro.SC2Replay"), &replay(300));
+
+    assert_eq!(store.remove_own_folder(Path::new("mine")).unwrap(), 1);
+    let left: Vec<i64> = store
+        .games(OWNER)
+        .unwrap()
+        .iter()
+        .map(|game| game.ended_at_unix)
+        .collect();
+    assert_eq!(left, vec![200]);
+    assert_eq!(
+        store.reference_games().unwrap().len(),
+        1,
+        "reference games stay"
+    );
+    assert!(
+        store
+            .needs_import(&stamp(&path("mine", "a.SC2Replay"), 10), 1)
+            .unwrap()
+    );
+}
+
+#[test]
 fn upgrade_to_version_5_keeps_games_as_own() {
     let mut store = Store::open_in_memory().unwrap();
     let id = save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);

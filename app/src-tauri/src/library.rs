@@ -1,12 +1,13 @@
 //! Keeps the replay library current: imports all folders at startup, then imports new
-//! replays as the watcher reports them, and follows changes to the reference folders.
+//! replays as the watcher reports them, and follows changes to the own and reference folders.
 //! Runs on its own thread with its own database connection, and tells the UI through
 //! the `library-changed` event.
 
+use crate::accounts::SharedFolders;
 use sc2_analysis::AnalysisSettings;
 use sc2_library::{
-    ImportOutcome, LibraryFolder, NewReplay, ReplayFolder, ReplayWatcher, default_starcraft_dirs,
-    import_file, import_folder, replay_folders,
+    ImportOutcome, LibraryFolder, NewReplay, ReplayFolder, ReplayWatcher, import_file,
+    import_folder,
 };
 use sc2_store::Store;
 use serde::Serialize;
@@ -28,6 +29,7 @@ pub struct FolderInfo {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryStatus {
+    /// The included profiles' replay folders.
     pub folders: Vec<FolderInfo>,
     /// Folders of reference games, such as pro replay packs.
     pub reference_folders: Vec<String>,
@@ -43,25 +45,33 @@ pub enum WorkerEvent {
     Replay(NewReplay),
     /// The full new list; the worker imports added folders and forgets removed ones.
     ReferenceFoldersChanged(Vec<PathBuf>),
+    /// The included profiles' folders, after an account or StarCraft II folder setting changed.
+    OwnFoldersChanged(Vec<ReplayFolder>),
 }
 
 /// Shared with commands; the store here is the UI's read connection.
 pub struct Library {
     pub store: Mutex<Store>,
     pub status: Arc<Mutex<LibraryStatus>>,
-    /// The profiles' own replay folders, found at startup.
-    pub folders: Vec<ReplayFolder>,
+    /// The included profiles' replay folders.
+    pub folders: SharedFolders,
+    /// Every profile found, included or not, so reference folders cannot overlap any of them.
+    pub found: Mutex<Vec<ReplayFolder>>,
+    /// The system's Documents folder, searched for the game's folder.
+    pub documents_dir: Option<PathBuf>,
     pub worker: Sender<WorkerEvent>,
 }
 
-pub fn start(app: &AppHandle, data_dir: &Path) -> Result<Library, Box<dyn std::error::Error>> {
+pub fn start(
+    app: &AppHandle,
+    data_dir: &Path,
+    documents_dir: Option<PathBuf>,
+) -> Result<Library, Box<dyn std::error::Error>> {
     std::fs::create_dir_all(data_dir)?;
     let database = database_path(data_dir);
     let store = Store::open(&database)?;
-    let folders: Vec<ReplayFolder> = default_starcraft_dirs()
-        .iter()
-        .flat_map(|dir| replay_folders(dir))
-        .collect();
+    let found = crate::accounts::find(&store, documents_dir.as_deref())?;
+    let folders = crate::accounts::included(&store, &found)?;
     let reference_folders = crate::reference::saved_folders(&store)?;
     let status = Arc::new(Mutex::new(LibraryStatus {
         folders: folders.iter().map(folder_info).collect(),
@@ -75,7 +85,7 @@ pub fn start(app: &AppHandle, data_dir: &Path) -> Result<Library, Box<dyn std::e
         app: app.clone(),
         status: Arc::clone(&status),
         database,
-        own_folders: folders.iter().map(LibraryFolder::from).collect(),
+        own_folders: folders.clone(),
         reference_folders,
         events: sender.clone(),
     };
@@ -83,7 +93,9 @@ pub fn start(app: &AppHandle, data_dir: &Path) -> Result<Library, Box<dyn std::e
     Ok(Library {
         store: Mutex::new(store),
         status,
-        folders,
+        folders: Arc::new(Mutex::new(folders)),
+        found: Mutex::new(found.profiles),
+        documents_dir,
         worker: sender,
     })
 }
@@ -110,7 +122,7 @@ struct Worker {
     app: AppHandle,
     status: Arc<Mutex<LibraryStatus>>,
     database: PathBuf,
-    own_folders: Vec<LibraryFolder>,
+    own_folders: Vec<ReplayFolder>,
     reference_folders: Vec<PathBuf>,
     /// Handed to the watcher, so new replays queue up with the other events.
     events: Sender<WorkerEvent>,
@@ -134,6 +146,11 @@ impl Worker {
                     self.change_reference_folders(&mut store, folders, &settings);
                     watcher = self.watch();
                 }
+                WorkerEvent::OwnFoldersChanged(folders) => {
+                    drop(watcher.take());
+                    self.change_own_folders(&mut store, folders, &settings);
+                    watcher = self.watch();
+                }
             }
         }
     }
@@ -143,7 +160,11 @@ impl Worker {
             .reference_folders
             .iter()
             .map(|path| LibraryFolder::reference(path.clone()));
-        self.own_folders.iter().cloned().chain(reference).collect()
+        self.own_folders
+            .iter()
+            .map(LibraryFolder::from)
+            .chain(reference)
+            .collect()
     }
 
     fn import_folders(
@@ -197,6 +218,29 @@ impl Worker {
         self.reference_folders = folders;
         let texts = path_texts(&self.reference_folders);
         self.update(|status| status.reference_folders = texts);
+        self.import_folders(store, &added, settings);
+    }
+
+    /// Forgets the games of folders left out (the files stay) and imports the newly included.
+    fn change_own_folders(
+        &mut self,
+        store: &mut Store,
+        folders: Vec<ReplayFolder>,
+        settings: &AnalysisSettings,
+    ) {
+        for removed in self.own_folders.iter().filter(|old| !folders.contains(old)) {
+            if let Err(error) = store.remove_own_folder(&removed.path) {
+                self.update(|status| status.last_error = Some(error.to_string()));
+            }
+        }
+        let added: Vec<LibraryFolder> = folders
+            .iter()
+            .filter(|new| !self.own_folders.contains(new))
+            .map(LibraryFolder::from)
+            .collect();
+        self.own_folders = folders;
+        let infos = self.own_folders.iter().map(folder_info).collect();
+        self.update(|status| status.folders = infos);
         self.import_folders(store, &added, settings);
     }
 

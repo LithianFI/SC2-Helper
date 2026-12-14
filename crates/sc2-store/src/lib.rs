@@ -517,6 +517,16 @@ impl Store {
     /// Forgets the files under `folder`, and the reference games no other file holds.
     /// Returns how many games were removed.
     pub fn remove_reference_folder(&mut self, folder: &Path) -> StoreResult<usize> {
+        self.remove_folder(folder, REFERENCE_SOURCE)
+    }
+
+    /// Forgets the files under a profile's replay folder, and the own games no other file holds
+    /// (a game two owners played together stays while the other's copy is there).
+    pub fn remove_own_folder(&mut self, folder: &Path) -> StoreResult<usize> {
+        self.remove_folder(folder, OWN_SOURCE)
+    }
+
+    fn remove_folder(&mut self, folder: &Path, source: &str) -> StoreResult<usize> {
         let mut prefix = path_text(folder);
         if !prefix.ends_with(std::path::MAIN_SEPARATOR) {
             prefix.push(std::path::MAIN_SEPARATOR);
@@ -530,7 +540,7 @@ impl Store {
         let removed = transaction.execute(
             "DELETE FROM games WHERE source = ?1
              AND NOT EXISTS (SELECT 1 FROM files f WHERE f.game_id = games.id)",
-            [REFERENCE_SOURCE],
+            [source],
         )?;
         transaction.commit()?;
         Ok(removed)

@@ -134,12 +134,17 @@ pub fn ratio_percent(part: f64, whole: f64) -> Option<f64> {
     (whole > 0.0).then(|| part / whole * PERCENT)
 }
 
-/// All games of every found profile, newest first.
+/// All games of every included profile, newest first.
 #[tauri::command]
 pub fn list_games(library: State<'_, Library>) -> Result<Vec<GameRow>, String> {
     let store = library.store.lock().map_err(|error| error.to_string())?;
     let mut rows = Vec::new();
-    for folder in &library.folders {
+    let folders = library
+        .folders
+        .lock()
+        .map_err(|error| error.to_string())?
+        .clone();
+    for folder in &folders {
         let owner = folder.toon.to_string();
         let games = store
             .games(folder.toon)

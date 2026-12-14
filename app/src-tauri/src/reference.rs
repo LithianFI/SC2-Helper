@@ -58,7 +58,9 @@ pub fn add_reference_folder(library: State<'_, Library>, path: String) -> Result
         return Err(format!("{path} is not a folder"));
     }
     let own_folders: Vec<PathBuf> = library
-        .folders
+        .found
+        .lock()
+        .map_err(|error| error.to_string())?
         .iter()
         .map(|own| own.path.canonicalize().unwrap_or_else(|_| own.path.clone()))
         .collect();
@@ -113,7 +115,7 @@ pub fn list_reference_rows(library: State<'_, Library>) -> Result<Vec<GameRow>, 
 }
 
 /// One folder inside the other, or the same: a file would belong to both.
-fn overlaps(first: &Path, second: &Path) -> bool {
+pub fn overlaps(first: &Path, second: &Path) -> bool {
     first.starts_with(second) || second.starts_with(first)
 }
 

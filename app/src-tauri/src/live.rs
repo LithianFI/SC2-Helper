@@ -1,6 +1,7 @@
 //! Polls the SC2 Client API on its own thread and tells the UI through the
 //! `live-changed` event whenever what it sees changes.
 
+use crate::accounts::SharedFolders;
 use crate::cues::{Announcer, CueControl};
 use crate::live_record::BuildRecorder;
 use crate::opponents::{OpponentRow, opponent_row};
@@ -56,7 +57,8 @@ pub type SharedLiveView = Arc<Mutex<LiveView>>;
 
 pub struct LiveSetup {
     pub database: PathBuf,
-    pub owners: Vec<ToonHandle>,
+    /// The included profiles; read when needed, as the accounts setting can change them.
+    pub owners: SharedFolders,
     pub cues: Arc<CueControl>,
     pub builds_dir: PathBuf,
 }
@@ -128,13 +130,21 @@ impl Poller {
         }
     }
 
+    fn owners(&self) -> Vec<ToonHandle> {
+        let folders = self
+            .setup
+            .owners
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        folders.iter().map(|folder| folder.toon).collect()
+    }
+
     fn load_my_names(&self, store: Option<&Store>) -> Vec<String> {
         let Some(store) = store else {
             return Vec::new();
         };
         let names = self
-            .setup
-            .owners
+            .owners()
             .iter()
             .map(|owner| store.player_names(*owner))
             .collect::<Result<Vec<_>, _>>();
@@ -152,7 +162,7 @@ impl Poller {
         let (Some(store), Some(opponent)) = (store, game.opponent()) else {
             return Vec::new();
         };
-        let regions: Vec<u8> = self.setup.owners.iter().map(|owner| owner.region).collect();
+        let regions: Vec<u8> = self.owners().iter().map(|owner| owner.region).collect();
         let found = crate::settings::game_modes(store)
             .and_then(|modes| store.opponents_named(&opponent.name, &regions, modes));
         match found {

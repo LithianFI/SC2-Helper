@@ -1,9 +1,6 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
   import {
-    addReferenceFolder,
     listReferenceGames,
-    removeReferenceFolder,
     type LibraryStatus,
     type ReferenceGame,
     type ReferencePlayer,
@@ -14,7 +11,8 @@
   import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
 
-  let { status }: { status: LibraryStatus | null } = $props();
+  /** `onOpenSettings`: the reference folders are chosen there. */
+  let { status, onOpenSettings }: { status: LibraryStatus | null; onOpenSettings: () => void } = $props();
 
   const ALL_MATCHUPS = "all";
   const ALL_OPENINGS = "all";
@@ -70,22 +68,6 @@
     }
   }
 
-  async function addFolder() {
-    const picked = await open({ directory: true, title: "Choose a folder of replays to compare against, e.g. a pro replay pack" });
-    if (typeof picked !== "string") return;
-    addReferenceFolder(picked).then(
-      () => (error = null),
-      (failure) => (error = describeFailure("Could not add the folder.", failure)),
-    );
-  }
-
-  function removeFolder(path: string) {
-    removeReferenceFolder(path).then(
-      () => (error = null),
-      (failure) => (error = describeFailure("Could not remove the folder.", failure)),
-    );
-  }
-
   function clearFilters() {
     matchup = ALL_MATCHUPS;
     opening = ALL_OPENINGS;
@@ -109,21 +91,6 @@
   {/key}
 {:else}
   <main>
-    <section class="panel folders">
-      <h3 class="heading">Reference replay folders</h3>
-      {#each folders as folder (folder)}
-        <div class="folder">
-          <span class="path">{folder}</span>
-          <button class="danger" onclick={() => removeFolder(folder)} title="Removes its games from the library; the files stay">
-            Remove
-          </button>
-        </div>
-      {:else}
-        <p class="muted">No folders yet. Subfolders are included, so a whole replay pack can be added at once.</p>
-      {/each}
-      <div><button class="primary" onclick={addFolder}>Add folder…</button></div>
-    </section>
-
     <div class="filters">
       <label>
         Matchup
@@ -201,7 +168,8 @@
                 {#if !isLoaded}
                   {error ? "Reference games could not be loaded." : "Loading reference games…"}
                 {:else if games.length === 0}
-                  {#if folders.length === 0}No reference folders yet. Add one above.
+                  {#if folders.length === 0}No reference folders yet.
+                    <button class="link" onclick={onOpenSettings}>Add one in Settings</button>
                   {:else if status?.isImporting}Importing replays…
                   {:else}No replays in these folders yet.{/if}
                 {:else}
@@ -220,22 +188,6 @@
 <style>
   main {
     padding: var(--space-3) var(--space-4);
-  }
-  .folders {
-    padding: var(--space-3) var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    margin-bottom: var(--space-3);
-  }
-  .folder {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .path {
-    font-family: monospace;
-    overflow-wrap: anywhere;
   }
   .filters {
     display: flex;

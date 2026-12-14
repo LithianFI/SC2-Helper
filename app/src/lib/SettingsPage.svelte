@@ -1,21 +1,24 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { GameFilters, GameRow } from "./api";
+  import type { GameFilters, GameRow, LibraryStatus } from "./api";
 
   const DEFAULT_DAYS = 30;
   const MAX_DAYS = 3650;
   import { isOneVsOne } from "./filters";
   import GeneralReminders from "./GeneralReminders.svelte";
+  import ReplayFolderSettings from "./ReplayFolderSettings.svelte";
   import { MAX_TILT_STREAK } from "./session";
 
   /** `games`: every game, unfiltered, so all played matchups can be listed. */
   let {
+    status,
     games,
     filters,
     onChange,
     tiltStreak,
     onTiltStreakChange,
   }: {
+    status: LibraryStatus | null;
     games: GameRow[];
     filters: GameFilters;
     onChange: (next: GameFilters) => void;
@@ -59,6 +62,8 @@
 </script>
 
 <main>
+  <ReplayFolderSettings {status} />
+
   <section class="panel">
     <h3 class="heading">Game modes</h3>
     <label><input type="checkbox" checked disabled /> 1v1</label>

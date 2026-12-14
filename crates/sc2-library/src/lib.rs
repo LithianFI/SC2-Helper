@@ -5,7 +5,9 @@ mod discovery;
 mod import;
 mod watch;
 
-pub use discovery::{ReplayFolder, default_starcraft_dirs, replay_folders};
+pub use discovery::{
+    ReplayFolder, default_starcraft_dirs, is_starcraft_dir, profile_name, replay_folders,
+};
 pub use import::{
     ImportOutcome, ImportSummary, LibraryFolder, classify, import_file, import_folder,
     is_replay_file,

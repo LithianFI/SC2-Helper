@@ -1,16 +1,21 @@
 //! Finds replay folders: `<StarCraft II>/Accounts/<account>/<toon>/Replays/Multiplayer`.
 
+use crate::import::is_replay_file;
 use sc2_model::ToonHandle;
+use sc2_parse::parse_replay;
 use std::path::{Path, PathBuf};
 
 /// One profile's ladder/custom replays. The toon handle tells whose games they are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplayFolder {
+    /// The Battle.net account folder's name (a number); one per person, holding a profile per region.
+    pub account: String,
     pub toon: ToonHandle,
     pub path: PathBuf,
 }
 
 const STARCRAFT_DIR: &str = "StarCraft II";
+const ACCOUNTS_DIR: &str = "Accounts";
 const DOCUMENTS_DIR: &str = "Documents";
 const WINE_DRIVE_DIR: &str = "drive_c";
 const WINE_USERS_DIR: &str = "users";
@@ -32,7 +37,10 @@ const WINE_SEARCH_DEPTH: usize = 5;
 /// Every replay folder under a `StarCraft II` documents directory, one per profile.
 pub fn replay_folders(starcraft_dir: &Path) -> Vec<ReplayFolder> {
     let mut folders = Vec::new();
-    for account in subdirectories(&starcraft_dir.join("Accounts")) {
+    for account in subdirectories(&starcraft_dir.join(ACCOUNTS_DIR)) {
+        let Some(account_name) = account.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
         for profile in subdirectories(&account) {
             let Some(toon) = profile
                 .file_name()
@@ -43,7 +51,11 @@ pub fn replay_folders(starcraft_dir: &Path) -> Vec<ReplayFolder> {
             };
             let path = profile.join("Replays").join("Multiplayer");
             if path.is_dir() {
-                folders.push(ReplayFolder { toon, path });
+                folders.push(ReplayFolder {
+                    account: account_name.to_owned(),
+                    toon,
+                    path,
+                });
             }
         }
     }
@@ -51,12 +63,36 @@ pub fn replay_folders(starcraft_dir: &Path) -> Vec<ReplayFolder> {
     folders
 }
 
+/// Whether `dir` looks like the game's documents folder, i.e. holds the account folders.
+pub fn is_starcraft_dir(dir: &Path) -> bool {
+    dir.join(ACCOUNTS_DIR).is_dir()
+}
+
 /// Where the game keeps its documents on this platform, including inside Wine/Proton
-/// prefixes on Linux. Only existing directories are returned.
-pub fn default_starcraft_dirs() -> Vec<PathBuf> {
-    let Some(home) = home_dir() else {
-        return Vec::new();
-    };
+/// prefixes on Linux. `documents_dir` is the system's own Documents folder, which on
+/// Windows may be moved to another drive or into a renamed OneDrive folder; the usual
+/// places are checked too. Only existing directories are returned, each once.
+pub fn default_starcraft_dirs(documents_dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut candidates: Vec<PathBuf> = documents_dir
+        .map(|documents| documents.join(STARCRAFT_DIR))
+        .into_iter()
+        .collect();
+    if let Some(home) = home_dir() {
+        candidates.extend(usual_starcraft_dirs(&home));
+    }
+    candidates.retain(|dir| dir.is_dir());
+    let mut seen = Vec::new();
+    candidates.retain(|dir| {
+        let real = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+        let is_new = !seen.contains(&real);
+        seen.push(real);
+        is_new
+    });
+    candidates
+}
+
+fn usual_starcraft_dirs(home: &Path) -> Vec<PathBuf> {
+    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
     let mut candidates = vec![
         home.join(DOCUMENTS_DIR).join(STARCRAFT_DIR),
         // Windows with Documents synced to OneDrive.
@@ -68,10 +104,26 @@ pub fn default_starcraft_dirs() -> Vec<PathBuf> {
             .join(STARCRAFT_DIR),
     ];
     #[cfg(target_os = "linux")]
-    candidates.extend(wine_starcraft_dirs(&home));
-    candidates.retain(|dir| dir.is_dir());
-    candidates.dedup();
+    candidates.extend(wine_starcraft_dirs(home));
     candidates
+}
+
+/// The profile's in-game name, from its newest replay (one parse, ~10 ms). `None` when the
+/// folder has no readable replay with that profile in it.
+pub fn profile_name(folder: &ReplayFolder) -> Option<String> {
+    let newest = std::fs::read_dir(&folder.path)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| is_replay_file(&entry.path()))
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+        .max()?
+        .1;
+    let replay = parse_replay(&newest).ok()?;
+    replay
+        .players
+        .into_iter()
+        .find(|player| player.toon == folder.toon)
+        .map(|player| player.name)
 }
 
 fn home_dir() -> Option<PathBuf> {
@@ -151,6 +203,7 @@ mod tests {
         assert_eq!(
             folders,
             vec![ReplayFolder {
+                account: "948824".to_owned(),
                 toon: "2-S2-1-978970".parse().unwrap(),
                 path: replays
             }]

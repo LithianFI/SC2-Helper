@@ -39,6 +39,14 @@ self-hosted server to compare stats across the team (separate app).
 - Live: `LiveGame::opponent()` (1v1) name → `opponents_named` (any name, case-insensitive, `<X>`/`[X]`
   clan prefix stripped, owners' regions) → `knownOpponents`. Client API clan tag in name: unverified.
 
+## Own replay folders (`accounts.rs`, Settings "Your accounts")
+- Found: OS Documents (`app.path().document_dir()`, Windows known folder) + usual places + Wine/Proton,
+  plus `library.starcraft_folders` added by hand (StarCraft II dir or Documents holding it).
+- Per Battle.net account (shared PCs): `library.excluded_accounts`; unticking removes its games
+  (`remove_own_folder`), re-ticking re-imports (user OK). New accounts default to included.
+- `Library.folders` (included, shared with Live owners) / `found` (all, for reference overlap) change at runtime.
+- All folder settings live in Settings (user); Live tab keeps cues/align controls (user).
+
 ## Reference (pro) replay library
 - Tab "Reference" ("Pro" sounded paid: user); code keeps `ProPage`. Matchup + Opening filters: same player.
 - Setting `library.reference_folders` (newline-separated), recursive scan + watch, no overlap with own; removing

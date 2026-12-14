@@ -88,6 +88,41 @@ export const addReferenceFolder = (path: string) => invoke<void>("add_reference_
 /** Also removes the folder's games from the library; the files stay. */
 export const removeReferenceFolder = (path: string) => invoke<void>("remove_reference_folder", { path });
 
+export interface ProfileRow {
+  toon: string;
+  /** 1 Americas, 2 Europe, 3 Korea, 5 China. */
+  region: number;
+  /** From the profile's newest replay; null when it has none readable. */
+  name: string | null;
+  path: string;
+}
+
+/** A Battle.net account: one person, with a profile per region. */
+export interface AccountRow {
+  id: string;
+  isIncluded: boolean;
+  profiles: ProfileRow[];
+}
+
+export interface StarcraftFolderRow {
+  path: string;
+  /** Added by hand, so it can be removed; found ones cannot. */
+  isAdded: boolean;
+}
+
+export interface AccountsView {
+  starcraftFolders: StarcraftFolderRow[];
+  accounts: AccountRow[];
+}
+
+export const listAccounts = () => invoke<AccountsView>("list_accounts");
+/** Leaving an account out removes its games from the library (the files stay); including it re-imports them. */
+export const setAccountIncluded = (account: string, isIncluded: boolean) =>
+  invoke<void>("set_account_included", { account, isIncluded });
+/** The StarCraft II folder, or the Documents folder holding it. */
+export const addStarcraftFolder = (path: string) => invoke<void>("add_starcraft_folder", { path });
+export const removeStarcraftFolder = (path: string) => invoke<void>("remove_starcraft_folder", { path });
+
 export const onLibraryChanged = (handler: (status: LibraryStatus) => void): Promise<UnlistenFn> =>
   listen<LibraryStatus>("library-changed", (event) => handler(event.payload));
 

@@ -218,6 +218,7 @@
   {:else if games.length === 0}
     {#if status?.isImporting}Importing replays…
     {:else if status && status.folders.length === 0}No StarCraft II replay folders found.
+      <button class="link" onclick={() => selectTab("settings")}>Choose folders</button>
     {:else}No replays in your replay folders yet.{/if}
   {:else if includedGames.length === 0}
     No games within your settings ({settingsFilterParts(filters).join(", ")}).
@@ -246,9 +247,9 @@
 {:else if tab === "builds"}
   <BuildsPage bind:this={buildsPage} />
 {:else if tab === "pro"}
-  <ProPage {status} />
+  <ProPage {status} onOpenSettings={() => selectTab("settings")} />
 {:else if tab === "settings"}
-  <SettingsPage {games} {filters} onChange={changeFilters} {tiltStreak} onTiltStreakChange={changeTiltStreak} />
+  <SettingsPage {status} {games} {filters} onChange={changeFilters} {tiltStreak} onTiltStreakChange={changeTiltStreak} />
 {:else if openGames.games !== undefined}
   {@render gamePage(openGames.games, "Games")}
 {:else}
