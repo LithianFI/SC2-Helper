@@ -331,47 +331,47 @@
 
 <style>
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
     display: grid;
     grid-template-columns: 260px minmax(0, 1fr);
-    gap: 16px;
+    gap: var(--space-4);
     align-items: start;
   }
   aside {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     display: flex;
     flex-direction: column;
     gap: 2px;
   }
   .new {
     display: flex;
-    gap: 6px;
-    margin-bottom: 6px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
   }
   .editor {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-3);
   }
   .fields {
-    padding: 10px 14px;
+    padding: var(--space-3) var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .title {
     display: flex;
-    gap: 10px;
+    gap: var(--space-3);
     align-items: center;
   }
   label {
     display: grid;
     grid-template-columns: 60px 1fr;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .panel:has(table) {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
   }
   th {
     padding: 4px;
@@ -424,28 +424,28 @@
     width: 5.5em;
   }
   .add {
-    margin-top: 6px;
+    margin-top: var(--space-2);
   }
   /* Stays in view at the bottom while scrolling a long build. */
   .actions {
     position: sticky;
-    bottom: 8px;
-    padding: 8px 12px;
+    bottom: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     background: var(--panel-solid);
   }
   .actions,
   .confirm {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
     flex-wrap: wrap;
   }
   .confirm {
     /* Sticky so a tab switch from a scrolled-down editor still shows the question. */
     position: sticky;
-    top: 8px;
+    top: var(--space-2);
     z-index: 1;
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
     background: var(--panel-solid);
   }
   .file-error {
@@ -456,7 +456,7 @@
   }
   .folder {
     font-size: 12px;
-    margin-top: 10px;
+    margin-top: var(--space-3);
     overflow-wrap: anywhere;
   }
   p {

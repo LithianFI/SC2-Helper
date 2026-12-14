@@ -219,19 +219,19 @@
 
 <style>
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
   }
   .folders {
-    padding: 10px 14px;
+    padding: var(--space-3) var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-bottom: 12px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
   }
   .folder {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
   }
   .path {
     font-family: monospace;
@@ -240,13 +240,13 @@
   .filters {
     display: flex;
     align-items: center;
-    gap: 20px;
-    margin-bottom: 12px;
+    gap: var(--space-5);
+    margin-bottom: var(--space-3);
   }
   label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .count {
     margin-left: auto;
@@ -276,6 +276,6 @@
   .empty {
     text-align: center;
     color: var(--muted);
-    padding: 32px;
+    padding: var(--space-6);
   }
 </style>

@@ -101,6 +101,6 @@
 
 <style>
   section {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
   }
 </style>

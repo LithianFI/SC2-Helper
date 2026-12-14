@@ -150,6 +150,6 @@
   .empty {
     text-align: center;
     color: var(--muted);
-    padding: 32px;
+    padding: var(--space-6);
   }
 </style>

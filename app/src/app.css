@@ -51,6 +51,16 @@
 
   --popover-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 
+  /* Spacing scale for layout: gaps, page and panel padding, space between blocks, sticky offsets.
+     Inside components (control, chip and table-cell padding, nudges of 3px or less) sizes stay
+     literal: they set each component's density. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
   --radius: 3px;
 
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -205,7 +215,7 @@ html[data-pointer] :is(button, select, [tabindex]):focus-visible {
 
 /* Small uppercase section headings, used across panels. */
 .heading {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;

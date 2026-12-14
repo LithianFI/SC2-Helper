@@ -121,11 +121,11 @@
 
 <style>
   section {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
     min-width: 0;
   }
   .readout {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     height: 1.4em;
     white-space: nowrap;
     overflow: hidden;

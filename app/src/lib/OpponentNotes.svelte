@@ -103,13 +103,13 @@
   .notes {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .labels {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .label {
     display: inline-flex;
@@ -139,6 +139,6 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
 </style>

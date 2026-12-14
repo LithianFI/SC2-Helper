@@ -193,56 +193,56 @@
 
 <style>
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
   }
   .top {
     display: flex;
     justify-content: space-between;
   }
   header h2 {
-    margin: 12px 0 4px;
+    margin: var(--space-3) 0 var(--space-1);
     font-size: 18px;
     font-weight: 500;
   }
   header p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
   }
   .opponent {
-    padding: 8px 12px;
-    margin-bottom: 12px;
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
   }
   .opponent-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .openings {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 24px;
+    gap: var(--space-1) var(--space-5);
   }
   .tiles {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 28px;
-    padding: 10px 14px;
-    margin: 8px 0 12px;
+    gap: var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--space-4);
+    margin: var(--space-2) 0 var(--space-3);
   }
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 260px;
-    gap: 16px;
-    margin-top: 12px;
+    gap: var(--space-4);
+    margin-top: var(--space-3);
     align-items: start;
   }
   .charts {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-3);
   }
   .build {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
     max-height: calc(100vh - 160px);
     overflow-y: auto;
   }

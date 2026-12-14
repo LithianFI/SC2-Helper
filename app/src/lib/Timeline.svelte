@@ -54,7 +54,7 @@
 
 <style>
   section {
-    padding: 10px 12px;
+    padding: var(--space-3);
   }
   .lane {
     display: flex;

@@ -109,22 +109,22 @@
 
 <style>
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
     max-width: 560px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-3);
   }
   section {
-    padding: 10px 14px;
+    padding: var(--space-3) var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
   }
   label {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .days {
     width: 5em;

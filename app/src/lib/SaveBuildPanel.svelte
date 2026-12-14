@@ -117,20 +117,20 @@
 
 <style>
   section {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .form {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 20px;
+    gap: var(--space-2) var(--space-5);
   }
   label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .name {
     flex: 1;
@@ -150,7 +150,7 @@
     padding: 0;
     list-style: none;
     columns: 3 200px;
-    column-gap: 24px;
+    column-gap: var(--space-5);
   }
   li {
     padding: 1px 0;
@@ -164,7 +164,7 @@
   }
   .actions {
     display: flex;
-    gap: 8px;
+    gap: var(--space-2);
   }
   p {
     margin: 0;

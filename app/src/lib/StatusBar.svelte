@@ -47,8 +47,8 @@
   header {
     display: flex;
     align-items: stretch;
-    gap: 16px;
-    padding: 0 16px;
+    gap: var(--space-4);
+    padding: 0 var(--space-4);
     background: var(--header-bg);
     border-bottom: 1px solid var(--border-strong);
     box-shadow: var(--header-shadow);
@@ -61,7 +61,7 @@
     font-size: 15px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    padding-right: 16px;
+    padding-right: var(--space-4);
     border-right: 1px solid var(--border);
     white-space: nowrap;
   }
@@ -114,7 +114,7 @@
   }
   .state.active::before {
     content: "●";
-    margin-right: 6px;
+    margin-right: var(--space-2);
     color: var(--accent);
     text-shadow: var(--accent-glow);
   }
@@ -124,7 +124,7 @@
     flex-shrink: 4;
   }
   .folders span + span {
-    margin-left: 8px;
+    margin-left: var(--space-2);
   }
   .warn {
     color: var(--warn);

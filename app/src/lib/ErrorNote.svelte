@@ -12,7 +12,7 @@
 
 <style>
   .note {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-2);
   }
   .detail {
     font-size: 12px;

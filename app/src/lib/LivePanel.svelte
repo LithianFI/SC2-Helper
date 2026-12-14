@@ -111,10 +111,10 @@
 <style>
   /* The build guide gets the room; game facts sit beside it. */
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
-    gap: 16px;
+    gap: var(--space-4);
     align-items: start;
   }
   /* The guide on the right, nearer a main screen to the right of this one. */
@@ -126,15 +126,15 @@
   }
   aside {
     position: sticky;
-    top: 12px;
-    margin-top: 16px;
+    top: var(--space-3);
+    margin-top: var(--space-4);
     max-height: calc(100vh - 24px);
     overflow-y: auto;
   }
   .game {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-4);
   }
   .clock {
     font-size: 36px;
@@ -149,7 +149,7 @@
   .players {
     list-style: none;
     padding: 0;
-    margin: 16px 0;
+    margin: var(--space-4) 0;
   }
   .players li {
     padding: 2px 0;
@@ -158,11 +158,11 @@
     color: var(--accent);
   }
   .known {
-    padding: 8px 12px;
-    margin-bottom: 12px;
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .labels {
     color: var(--warn);

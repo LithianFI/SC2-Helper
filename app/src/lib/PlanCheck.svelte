@@ -91,13 +91,13 @@
 
 <style>
   section {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
   }
   .header {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 4px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-1);
   }
   .header .heading {
     margin: 0;

@@ -270,26 +270,26 @@
 
 <style>
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
   }
   .filters {
     display: flex;
     align-items: center;
-    gap: 20px;
-    margin-bottom: 12px;
+    gap: var(--space-5);
+    margin-bottom: var(--space-3);
   }
   label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .app-error {
-    padding: 8px 16px 0;
+    padding: var(--space-2) var(--space-4) 0;
   }
   .count {
     margin-left: auto;
     display: flex;
-    gap: 12px;
+    gap: var(--space-3);
     color: var(--muted);
   }
 </style>

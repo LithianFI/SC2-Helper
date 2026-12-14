@@ -137,24 +137,24 @@
 
 <style>
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
   }
   .filters {
     display: flex;
-    gap: 20px;
-    margin-bottom: 12px;
+    gap: var(--space-5);
+    margin-bottom: var(--space-3);
   }
   label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .summary {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 28px;
-    padding: 10px 14px;
-    margin-bottom: 12px;
+    gap: var(--space-3) var(--space-5);
+    padding: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-3);
   }
   .summary div {
     display: flex;
@@ -171,7 +171,7 @@
   .charts {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-    gap: 12px;
+    gap: var(--space-3);
   }
   .pro {
     font-size: 12px;

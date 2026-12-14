@@ -169,27 +169,27 @@
 
 <style>
   main {
-    padding: 12px 16px;
+    padding: var(--space-3) var(--space-4);
     display: grid;
     grid-template-columns: 260px minmax(0, 1fr);
-    gap: 16px;
+    gap: var(--space-4);
     align-items: start;
   }
   aside {
-    padding: 8px 10px;
+    padding: var(--space-2) var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
     /* The list scrolls inside the window instead of stretching the page. */
     position: sticky;
-    top: 8px;
+    top: var(--space-2);
     max-height: calc(100vh - 90px);
     box-sizing: border-box;
   }
   .sort {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .count {
     margin: 0;
@@ -204,7 +204,7 @@
   .opponent {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 8px;
+    gap: 0 var(--space-2);
   }
   .name,
   .labels {
@@ -220,26 +220,26 @@
   .detail {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-3);
     min-width: 0;
   }
   .card {
-    padding: 10px 14px;
+    padding: var(--space-3) var(--space-4);
   }
   h2 {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-1);
     font-size: 18px;
     font-weight: 500;
   }
   .record {
-    margin-left: 8px;
+    margin-left: var(--space-2);
     font-size: 15px;
   }
   .card p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-2);
   }
   .games {
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-3);
   }
   .date-column {
     width: 11em;

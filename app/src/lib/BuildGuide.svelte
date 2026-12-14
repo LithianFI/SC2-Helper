@@ -197,13 +197,13 @@
 
 <style>
   section {
-    margin-top: 16px;
+    margin-top: var(--space-4);
   }
   .controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .controls button {
     margin-left: auto;
@@ -214,8 +214,8 @@
   .cue {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-left: 12px;
+    gap: var(--space-1);
+    margin-left: var(--space-3);
   }
   .cue input[type="number"] {
     width: 4em;
@@ -227,8 +227,8 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    margin-top: 12px;
-    padding: 10px 16px 12px;
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4) var(--space-3);
     background: var(--panel-solid);
   }
   .next .heading {
@@ -242,13 +242,13 @@
   .next-in {
     font-size: 24px;
     font-variant-numeric: tabular-nums;
-    margin-right: 8px;
+    margin-right: var(--space-2);
   }
   /* The page scrolls, so the current step can be centred while the Next card stays on top. */
   ol {
     list-style: none;
-    padding: 6px 0;
-    margin: 8px 0;
+    padding: var(--space-2) 0;
+    margin: var(--space-2) 0;
   }
   li {
     padding: 4px 8px;
