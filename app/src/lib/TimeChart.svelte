@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  const DEFAULT_HEIGHT = 200;
+
   export interface ChartLine {
     label: string;
     values: number[];
@@ -25,9 +27,9 @@
     seconds,
     lines,
     bands = null,
-  }: { title: string; seconds: number[]; lines: ChartLine[]; bands?: ChartBands | null } = $props();
+    height = DEFAULT_HEIGHT,
+  }: { title: string; seconds: number[]; lines: ChartLine[]; bands?: ChartBands | null; height?: number } = $props();
 
-  const HEIGHT = 200;
   const DASH = [6, 4];
   /** Time-axis tick steps in seconds, so ticks land on whole minutes. */
   const TIME_TICK_STEPS = [30, 60, 120, 300, 600];
@@ -60,7 +62,7 @@
   function options(width: number): uPlot.Options {
     return {
       width,
-      height: HEIGHT,
+      height,
       cursor: { drag: { x: false, y: false } },
       scales: { x: { time: false } },
       axes: [
@@ -84,7 +86,7 @@
     const data: uPlot.AlignedData = [seconds, ...lines.map((line) => line.values)];
     const plot = new uPlot(options(container.clientWidth), data, container);
     const observer = new ResizeObserver(() =>
-      plot.setSize({ width: container.clientWidth, height: HEIGHT }),
+      plot.setSize({ width: container.clientWidth, height }),
     );
     observer.observe(container);
     return () => {

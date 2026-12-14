@@ -24,6 +24,8 @@
   import ProPage from "./lib/ProPage.svelte";
   import BuildsPage from "./lib/BuildsPage.svelte";
   import OpponentsPage, { type SortOrder } from "./lib/OpponentsPage.svelte";
+  import LatestGameCard from "./lib/LatestGameCard.svelte";
+  import { latestGameRecap } from "./lib/recap";
 
   const ALL_MATCHUPS = "all";
   const ALL_OPENINGS = "all";
@@ -85,6 +87,8 @@
       ].sort(),
     })),
   );
+  // From what the settings include, not the list's filters: always the game just played.
+  const recap = $derived(latestGameRecap(includedGames));
   const visibleGames = $derived(
     includedGames.filter(
       (game) =>
@@ -225,6 +229,9 @@
   {@render gamePage(openGames.games, "Games")}
 {:else}
   <main>
+    {#if recap}
+      <LatestGameCard {recap} onOpen={(id) => (openGames.games = id)} />
+    {/if}
     <div class="filters">
       <label>
         Matchup

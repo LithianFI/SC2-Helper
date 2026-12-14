@@ -35,36 +35,49 @@
 </script>
 
 <div class="tile">
-  <span class="heading">{label}{#if info}<Info {label} text={info} />{/if}</span>
+  <span class="label">{label}{#if info}<Info {label} text={info} />{/if}</span>
   <strong class:warn={comparison?.isFlagged}>
     {value}{#if comparison?.isFlagged}<span class="flag" aria-label="worse than most pros">⚠&#xFE0E;</span>{/if}
   </strong>
-  {#if detail}<span class="muted small">{detail}</span>{/if}
-  {#if comparison}
-    <span class="small">
-      <span class="pro">pros {comparison.median}</span>
-      <span class="muted">({comparison.range})</span>
-      <span class={comparison.verdict}>{comparison.delta}</span>
+  {#if detail || comparison}
+    <span class="sub">
+      {#if detail}<span class="muted">{detail}</span>{/if}
+      {#if comparison}
+        <span class="nowrap">
+          <span class="pro">pros {comparison.median}</span>
+          <span class="muted">({comparison.range})</span>
+          <span class={comparison.verdict}>{comparison.delta}</span>
+        </span>
+      {/if}
     </span>
   {/if}
 </div>
 
 <style>
+  /* One row per figure: label and value on a line, the detail and pro comparison under them. */
   .tile {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--space-3);
     min-width: 0;
   }
-  .heading {
-    margin: 0 0 2px;
+  .label {
+    color: var(--muted);
+    /* No overflow clipping: it would cut off the ⓘ popover. */
     white-space: nowrap;
   }
   strong {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+    text-align: right;
   }
-  .small {
+  .sub {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-2);
     font-size: 12px;
   }
   .pro {

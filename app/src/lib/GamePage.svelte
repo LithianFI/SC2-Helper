@@ -11,7 +11,7 @@
   import Timeline from "./Timeline.svelte";
   import PlanCheck from "./PlanCheck.svelte";
   import { CHART } from "./theme";
-  import { gameTiles } from "./gameTiles";
+  import { TILE_GROUPS, gameTiles } from "./gameTiles";
   import StatTile from "./StatTile.svelte";
   import { MIN_BENCHMARK_GAMES, benchmarkLookup } from "./trends";
 
@@ -38,6 +38,10 @@
   let loadError = $state<Failure | null>(null);
   /** This game's opponents as the opponent database knows them (own games only). */
   let opponents = $state<OpponentRow[]>([]);
+  /** Opponents whose note editor is open. */
+  let editingToons = $state<string[]>([]);
+
+  const CHART_HEIGHT = 160;
 
   /** Only the owner's played games are compared with pros. */
   const comparedRow = $derived(row !== null && row.kind === "played" ? row : null);
@@ -51,6 +55,23 @@
         })),
   );
   const hasProComparison = $derived(tiles.some((tile) => tile.pro !== null));
+  const tileGroups = $derived(
+    TILE_GROUPS.map((name) => ({
+      name,
+      tiles: tiles.filter((tile) => tile.group === name).map(({ group, ...tile }) => tile),
+    })).filter((group) => group.tiles.length > 0),
+  );
+
+  function toggleNotes(toon: string) {
+    editingToons = editingToons.includes(toon)
+      ? editingToons.filter((open) => open !== toon)
+      : [...editingToons, toon];
+  }
+
+  /** Keeps the one-line summary in step with what the editor saved. */
+  function updateOpponent(toon: string, note: string, labels: string[]) {
+    opponents = opponents.map((opponent) => (opponent.toon === toon ? { ...opponent, note, labels } : opponent));
+  }
 
   function loadOpponents(toons: string[]) {
     listOpponents().then(
@@ -73,8 +94,12 @@
 <main>
   <div class="top">
     <button onclick={onBack}>← {backLabel}</button>
-    {#if detail && !isSavingBuild}
-      <button onclick={() => (isSavingBuild = true)}>Save as build…</button>
+    {#if detail}
+      <h2>
+        {detail.map} · {detail.matchup}
+        <span class={detail.result.toLowerCase()}>{detail.result}</span>
+      </h2>
+      {#if !isSavingBuild}<button class="save" onclick={() => (isSavingBuild = true)}>Save as build…</button>{/if}
     {/if}
   </div>
 
@@ -83,29 +108,51 @@
   {:else if !detail}
     <p class="muted">Loading…</p>
   {:else}
-    <header>
-      <h2>
-        {detail.map} · {detail.matchup}
-        <span class={detail.result.toLowerCase()}>{detail.result}</span>
-      </h2>
-      <p class="muted">
+    <p class="meta">
+      <span class="muted">
         {endedAt(detail.endedAtUnix)} · {gameTime(detail.durationSeconds)} ·
         {detail.playerName} vs {detail.opponents.join(", ") || "nobody"}
-        {#if !detail.isOwner}<span class="chip">observed: showing {detail.playerName}</span>{/if}
-      </p>
-      {#if detail.tags.length > 0}
-        <p class="openings">
-          {#each [{ label: detail.playerName, isOwn: true }, { label: "Opponent", isOwn: false }] as side (side.isOwn)}
-            {@const tags = detail.tags.filter((tag) => tag.isOwn === side.isOwn)}
-            {#if tags.length > 0}<span><span class="muted">{side.label}:</span> <TagChips {tags} showTimes /></span>{/if}
-          {/each}
-        </p>
-      {/if}
-    </header>
+      </span>
+      {#if !detail.isOwner}<span class="chip">observed: showing {detail.playerName}</span>{/if}
+      {#each [{ label: detail.playerName, isOwn: true }, { label: "Opponent", isOwn: false }] as side (side.isOwn)}
+        {@const tags = detail.tags.filter((tag) => tag.isOwn === side.isOwn)}
+        {#if tags.length > 0}<span><span class="muted">{side.label}:</span> <TagChips {tags} showTimes /></span>{/if}
+      {/each}
+    </p>
+
+    {#each opponents as opponent (opponent.toon)}
+      {@const isEditing = editingToons.includes(opponent.toon)}
+      <section class="panel opponent">
+        <div class="opponent-head">
+          <strong>{opponent.name}</strong>
+          <span class="muted nowrap">
+            played {opponent.games} {opponent.games === 1 ? "time" : "times"} ({opponent.wins}–{opponent.losses})
+          </span>
+          {#each opponent.labels as label (label)}<span class="chip">{label}</span>{/each}
+          <span class="note muted" title={opponent.note}>{isEditing ? "" : opponent.note}</span>
+          <button onclick={() => toggleNotes(opponent.toon)} aria-expanded={isEditing}>
+            {isEditing ? "Close notes" : opponent.note || opponent.labels.length > 0 ? "Edit notes" : "Add notes"}
+          </button>
+          <button onclick={() => onOpenOpponent(opponent.toon)}>Open in Opponents</button>
+        </div>
+        {#if isEditing}
+          <div class="opponent-notes">
+            <OpponentNotes {opponent} onChange={(note, labels) => updateOpponent(opponent.toon, note, labels)} />
+          </div>
+        {/if}
+      </section>
+    {/each}
 
     <section class="panel tiles" aria-label="Game figures">
-      {#each tiles as tile (tile.label)}
-        <StatTile {...tile} />
+      {#each tileGroups as group (group.name)}
+        <div class="group">
+          <h3 class="heading">{group.name}</h3>
+          <div class="group-tiles">
+            {#each group.tiles as tile (tile.label)}
+              <StatTile {...tile} />
+            {/each}
+          </div>
+        </div>
       {/each}
     </section>
     {#if comparedRow !== null && !hasProComparison}
@@ -115,21 +162,6 @@
           : `Fewer than ${MIN_BENCHMARK_GAMES} pro games in ${comparedRow.matchup} to compare with.`}
       </p>
     {/if}
-
-    {#each opponents as opponent (opponent.toon)}
-      <section class="panel opponent">
-        <div class="opponent-head">
-          <span>
-            <strong>{opponent.name}</strong>
-            <span class="muted">
-              played {opponent.games} {opponent.games === 1 ? "time" : "times"} ({opponent.wins}–{opponent.losses})
-            </span>
-          </span>
-          <button onclick={() => onOpenOpponent(opponent.toon)}>Open in Opponents</button>
-        </div>
-        <OpponentNotes {opponent} />
-      </section>
-    {/each}
 
     {#if isSavingBuild}
       <SaveBuildPanel {gameId} onClose={() => (isSavingBuild = false)} />
@@ -147,23 +179,28 @@
           ]}
         />
         <PlanCheck {gameId} matchup={detail.matchup} />
-        <TimeChart
-          title="Workers"
-          seconds={detail.series.seconds}
-          lines={[{ label: "Workers", values: detail.series.workers, color: CHART.accent }]}
-          bands={{ ranges: detail.probeGaps, color: CHART.probeGapBand }}
-        />
-        <TimeChart
-          title="Supply"
-          seconds={detail.series.seconds}
-          lines={[
-            { label: "Used", values: detail.series.supplyUsed, color: CHART.accent },
-            { label: "Cap", values: detail.series.supplyCap, color: CHART.muted, isDashed: true },
-          ]}
-          bands={{ ranges: detail.supplyBlocks, color: CHART.supplyBlockBand }}
-        />
+        <div class="pair">
+          <TimeChart
+            title="Workers"
+            height={CHART_HEIGHT}
+            seconds={detail.series.seconds}
+            lines={[{ label: "Workers", values: detail.series.workers, color: CHART.accent }]}
+            bands={{ ranges: detail.probeGaps, color: CHART.probeGapBand }}
+          />
+          <TimeChart
+            title="Supply"
+            height={CHART_HEIGHT}
+            seconds={detail.series.seconds}
+            lines={[
+              { label: "Used", values: detail.series.supplyUsed, color: CHART.accent },
+              { label: "Cap", values: detail.series.supplyCap, color: CHART.muted, isDashed: true },
+            ]}
+            bands={{ ranges: detail.supplyBlocks, color: CHART.supplyBlockBand }}
+          />
+        </div>
         <TimeChart
           title="Bank (unspent)"
+          height={CHART_HEIGHT}
           seconds={detail.series.seconds}
           lines={[
             { label: "Minerals", values: detail.series.minerals, color: CHART.minerals },
@@ -197,15 +234,23 @@
   }
   .top {
     display: flex;
-    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-4);
   }
-  header h2 {
-    margin: var(--space-3) 0 var(--space-1);
+  .top h2 {
+    margin: 0;
     font-size: 18px;
     font-weight: 500;
   }
-  header p {
-    margin: 0 0 var(--space-2);
+  .save {
+    margin-left: auto;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-5);
+    margin: var(--space-2) 0 var(--space-3);
   }
   .opponent {
     padding: var(--space-2) var(--space-3);
@@ -213,27 +258,46 @@
   }
   .opponent-head {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    margin-bottom: var(--space-2);
+    gap: var(--space-3);
   }
-  .openings {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-5);
+  /* The note's first line; the whole note is in its tooltip and the editor. */
+  .note {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .opponent-notes {
+    margin-top: var(--space-2);
   }
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3) var(--space-5);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: var(--space-3) var(--space-4);
-    margin: var(--space-2) 0 var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .group {
+    padding: 0 var(--space-4);
+    border-left: 1px solid var(--border);
+  }
+  .group:first-child {
+    padding-left: 0;
+    border-left: none;
+  }
+  .group:last-child {
+    padding-right: 0;
+  }
+  .group-tiles {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
   .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 260px;
     gap: var(--space-4);
-    margin-top: var(--space-3);
     align-items: start;
   }
   .charts {
@@ -241,9 +305,17 @@
     flex-direction: column;
     gap: var(--space-3);
   }
+  .pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  /* Stays in view while the charts scroll past. */
   .build {
+    position: sticky;
+    top: var(--space-3);
     padding: var(--space-2) var(--space-3);
-    max-height: calc(100vh - 160px);
+    max-height: calc(100vh - 2 * var(--space-3));
     overflow-y: auto;
   }
   table {
