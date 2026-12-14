@@ -126,7 +126,7 @@ mod tests {
 
     /// The game's started items, without research commands.
     fn build(steps: &[(f64, BuildStepKind, &str)]) -> Vec<StartedItem> {
-        started_items(&player_build(steps), &[])
+        started_items(&player_build(steps), &crate::StartEvidence::default())
     }
 
     fn player_build(steps: &[(f64, BuildStepKind, &str)]) -> PlayerBuild {
@@ -138,6 +138,7 @@ mod tests {
                     at: GameLoop::from_seconds(seconds),
                     kind,
                     name: name.to_owned(),
+                    producer: None,
                 })
                 .collect(),
             workers_built: 0,
@@ -178,7 +179,7 @@ mod tests {
                 (20, "Pylon".to_owned(), false),
                 (40, "Gateway".to_owned(), false),
                 (52, "Assimilator".to_owned(), false),
-                (100, "Adept".to_owned(), true),
+                (100, "Adept".to_owned(), false),
                 (140, "Warp Gate Research".to_owned(), true),
                 // Within 5 s of the first: grouped; the third is 6 s after it.
                 (200, "Gateway ×2".to_owned(), false),

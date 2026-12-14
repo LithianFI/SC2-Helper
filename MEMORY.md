@@ -82,7 +82,10 @@ self-hosted server to compare stats across the team (separate app).
   Morphs are only `UnitTypeChange`, at the finish (`CommandCenter→OrbitalCommand`, `X→BanelingCocoon→Baneling`).
 - Research commands = (ability id, command index) per building, e.g. 239/1 = Blink (`abilities.rs`, verified
   1896/1935 on 179 replays). Start = last such command in [finish − time − 3 s, finish − time/1.5 + 3 s];
-  else finish − time (≈). Units stay finish − train time (user chose commands over chrono modelling).
+  else finish − time (≈). Trained units: worked back from finish through the producer's (`BuildStep.producer`)
+  Chrono windows (×1.5) and, for Gateway units, ×2 after own WarpGateResearch; exact (6/2441 overlaps <1 s).
+- Rapid-fire casts are `CmdUpdateTargetUnit` events (no ability): parsed as the user's last Cmd ability.
+  ~20% of Chrono casts; Nexus energy model still affords 3451/3458.
 - Larvae's `creator` is their Hatchery; an inject pops 3 larvae at once 29 s after the cast. Injects often have
   no command (autocast, presumably), so commands undercount (1436 vs 1878 larva-groups on 75 players).
 - "Me" = toon handle (`region-S2-realm-id`), the profile folder name above `Replays/`.

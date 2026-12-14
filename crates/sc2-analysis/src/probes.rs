@@ -4,14 +4,13 @@
 //! Only births are recorded, so each Probe's training is reconstructed backwards from its
 //! birth, running faster while its Nexus was under Chrono Boost.
 
-use crate::chrono::boosted_windows;
+use crate::chrono::{boosted_windows, work_start};
 use crate::period::{Period, intersect, merge, subtract, total_seconds};
 use sc2_model::{Command, GameLoop, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 const PROBE: &str = "Probe";
 const PROBE_TRAIN_SECONDS: f64 = 12.0;
-const CHRONO_SPEED_MULTIPLIER: f64 = 1.5;
 /// Gaps shorter than this come from rounding in the reconstruction, not from the player.
 const MIN_IDLE_SECONDS: f64 = 0.5;
 
@@ -109,34 +108,9 @@ fn below_worker_target(
     merge(periods)
 }
 
-/// When a Probe born at `born` started training, given its Nexus's (merged) Chrono windows.
+/// When a Probe born at `born` was training, given its Nexus's (merged) Chrono windows.
 fn training_period(born: GameLoop, chrono: &[Period]) -> Period {
-    let mut remaining = f64::from(GameLoop::from_seconds(PROBE_TRAIN_SECONDS).0);
-    let mut cursor = f64::from(born.0);
-    for window in chrono.iter().rev() {
-        if f64::from(window.start.0) >= cursor {
-            continue;
-        }
-        let window_end = f64::from(window.end.0).min(cursor);
-        let normal = cursor - window_end;
-        if normal >= remaining {
-            return period_back_from(born, cursor - remaining);
-        }
-        remaining -= normal;
-        cursor = window_end;
-
-        let boosted_work = (cursor - f64::from(window.start.0)) * CHRONO_SPEED_MULTIPLIER;
-        if boosted_work >= remaining {
-            return period_back_from(born, cursor - remaining / CHRONO_SPEED_MULTIPLIER);
-        }
-        remaining -= boosted_work;
-        cursor = f64::from(window.start.0);
-    }
-    period_back_from(born, cursor - remaining)
-}
-
-fn period_back_from(born: GameLoop, start: f64) -> Period {
-    Period::new(GameLoop(start.max(0.0).round() as u32), born)
+    Period::new(work_start(born, PROBE_TRAIN_SECONDS, chrono, None), born)
 }
 
 #[cfg(test)]

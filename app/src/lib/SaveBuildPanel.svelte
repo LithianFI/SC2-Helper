@@ -105,8 +105,8 @@
 
     {#if draft}
       <p class="muted">
-        {draft.steps.length} steps into <code>{draft.matchup}/</code>. Times marked ≈ are estimated without Chrono Boost,
-        so may be a little early.
+        {draft.steps.length} steps into <code>{draft.matchup}/</code>. Times marked ≈ are research estimated from
+        when it finished, so may be a little early.
       </p>
       <ol>
         {#each draft.steps as step, index (index)}

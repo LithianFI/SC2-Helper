@@ -2,9 +2,8 @@
 
 use crate::commands::{TagRow, ratio_percent, tag_row};
 use sc2_analysis::{
-    AnalysisSettings, INJECT_WINDOW_MINUTES, Period, PlayerAnalysis, ResearchCommand,
-    analyse_player, chrono_casts, chrono_text, opening_tags, readable_name, research_commands,
-    step_start,
+    AnalysisSettings, INJECT_WINDOW_MINUTES, Period, PlayerAnalysis, StartEvidence, analyse_player,
+    chrono_casts, chrono_text, opening_tags, readable_name, start_evidence, step_start,
 };
 use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
 use serde::Serialize;
@@ -219,12 +218,12 @@ pub fn opponent_names(replay: &Replay, player: &Player) -> Vec<String> {
 
 /// The build's steps by start time, with the player's Chrono Boost casts among them.
 fn build_rows(replay: &Replay, player_id: u8) -> Vec<BuildStepRow> {
-    let research = research_commands(replay, player_id);
+    let evidence = start_evidence(replay, player_id);
     let steps = replay
         .build_of(player_id)
         .map_or(&[][..], |build| &build.steps[..])
         .iter()
-        .map(|step| build_step_row(step, &research));
+        .map(|step| build_step_row(step, &evidence));
     let casts = chrono_casts(replay, player_id)
         .into_iter()
         .map(|cast| BuildStepRow {
@@ -240,8 +239,8 @@ fn build_rows(replay: &Replay, player_id: u8) -> Vec<BuildStepRow> {
     rows
 }
 
-fn build_step_row(step: &sc2_model::BuildStep, research: &[ResearchCommand]) -> BuildStepRow {
-    let start = step_start(step, research);
+fn build_step_row(step: &sc2_model::BuildStep, evidence: &StartEvidence) -> BuildStepRow {
+    let start = step_start(step, evidence);
     let is_finish_recorded = step.kind != BuildStepKind::Started;
     BuildStepRow {
         seconds: start.seconds,

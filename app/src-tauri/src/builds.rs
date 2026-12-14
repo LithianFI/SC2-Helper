@@ -6,7 +6,7 @@ use crate::cues::CueControl;
 use crate::detail::shown_player;
 use crate::library::Library;
 use sc2_analysis::{
-    PlannedStep, StepCheck, check_build, known_names, research_commands, started_items,
+    PlannedStep, StepCheck, check_build, known_names, start_evidence, started_items,
 };
 use sc2_live::{
     BuildOrder, NewBuild, NewBuildStep, Reminder, delete_build as delete_build_file, is_matchup,
@@ -400,8 +400,8 @@ pub fn compare_build(
             count: step.count,
         })
         .collect();
-    let research = research_commands(&replay, player.player_id);
-    let checks = check_build(&planned, &started_items(actual, &research));
+    let evidence = start_evidence(&replay, player.player_id);
+    let checks = check_build(&planned, &started_items(actual, &evidence));
     Ok(build
         .steps
         .into_iter()

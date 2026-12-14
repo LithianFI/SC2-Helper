@@ -6,7 +6,7 @@ use crate::commands::load_game;
 use crate::detail::{opponent_names, shown_player};
 use crate::library::Library;
 use sc2_analysis::{
-    DraftItem, DraftStep, chrono_casts, draft_build, research_commands, started_items,
+    DraftItem, DraftStep, chrono_casts, draft_build, start_evidence, started_items,
 };
 use sc2_live::{NewBuild, NewBuildStep, save_new_build};
 use sc2_model::{Player, Race, Replay};
@@ -17,8 +17,8 @@ use tauri::State;
 const MAX_CUTOFF_MINUTES: f64 = 20.0;
 const SECONDS_PER_MINUTE: f64 = 60.0;
 const MAX_NAME_CHARS: usize = 100;
-const ESTIMATE_NOTE: &str = "Unit times (≈) are estimated from when they finished, without \
-     Chrono Boost; research times are when it was started.";
+const ESTIMATE_NOTE: &str =
+    "Times are when each step started; research with no command in the replay is estimated.";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -155,7 +155,7 @@ fn draft(
     } else {
         Vec::new()
     };
-    let items = started_items(build, &research_commands(replay, player.player_id));
+    let items = started_items(build, &start_evidence(replay, player.player_id));
     Ok(draft_build(&items, &chrono, cutoff_seconds))
 }
 

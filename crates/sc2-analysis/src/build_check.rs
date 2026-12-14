@@ -1,17 +1,29 @@
 //! Planned vs actual build: matches a build order's steps to what the replay shows.
 //!
 //! Replays record when structures and warp-ins *start*, but only when trained units, morphs
-//! and research *finish*. Research starts are taken from the player's research command; other
-//! start times are estimated by subtracting the build time (without Chrono Boost, so a boosted
-//! item's estimate is a little early).
+//! and research *finish*. Research starts are taken from the player's research command. A trained
+//! unit's start is its finish less its training time, worked back through its building's Chrono
+//! Boosts; only research without a command is estimated (finish less research time).
 
 use crate::build_times::{ALIASES, build_seconds, display_name, known_replay_names};
-use sc2_model::{BuildStep, BuildStepKind, GameLoop, PlayerBuild};
+use crate::chrono::{CHRONO_SPEED_MULTIPLIER, work_start};
+use crate::period::Period;
+use sc2_model::{BuildStep, BuildStepKind, GameLoop, PlayerBuild, UnitTag};
+use std::collections::HashMap;
 
-/// Chrono Boost makes work 50% faster, so research takes at least this share of its time.
-const FASTEST_RESEARCH_SHARE: f64 = 1.0 / 1.5;
+/// Chrono Boost is the only speed-up, so research takes at least this share of its time.
+const FASTEST_RESEARCH_SHARE: f64 = 1.0 / CHRONO_SPEED_MULTIPLIER;
 /// Leeway around the window a research command is looked for in: build times are whole seconds.
 const RESEARCH_SLACK_SECONDS: f64 = 3.0;
+/// Units a Gateway trains; it trains them twice as fast once Warp Gate research is done.
+const GATEWAY_UNITS: &[&str] = &[
+    "Zealot",
+    "Stalker",
+    "Adept",
+    "Sentry",
+    "HighTemplar",
+    "DarkTemplar",
+];
 
 /// A research command the player gave, e.g. Blink at the Twilight Council. Commands also come
 /// from clicks that failed (too few resources), so not every one started the research.
@@ -20,6 +32,18 @@ pub struct ResearchCommand {
     pub at: GameLoop,
     /// The replay name, e.g. `BlinkTech`.
     pub name: &'static str,
+}
+
+/// What the replay shows about when things started, beyond the build steps themselves; see
+/// [`crate::start_evidence`]. The default (none) estimates research from its finish.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StartEvidence {
+    /// The player's research commands, for exact research starts.
+    pub research: Vec<ResearchCommand>,
+    /// Each building's Chrono Boost windows, merged and in time order, for training starts.
+    pub boosts: HashMap<UnitTag, Vec<Period>>,
+    /// When the player's Warp Gate research finished, after which Gateways train faster.
+    pub warp_gate_done: Option<GameLoop>,
 }
 
 /// When a build step started on the game clock.
@@ -93,15 +117,14 @@ pub struct StartedItem {
     pub is_estimated: bool,
 }
 
-/// The items of the build this module knows, by start time. `research` is the player's research
-/// commands (see [`crate::research_commands`]), for exact research starts.
-pub fn started_items(build: &PlayerBuild, research: &[ResearchCommand]) -> Vec<StartedItem> {
+/// The items of the build this module knows, by start time.
+pub fn started_items(build: &PlayerBuild, evidence: &StartEvidence) -> Vec<StartedItem> {
     let mut items: Vec<StartedItem> = build
         .steps
         .iter()
         .filter_map(|step| {
             let name = known_name(replay_name(step))?;
-            let start = step_start(step, research);
+            let start = step_start(step, evidence);
             Some(StartedItem {
                 name,
                 start_seconds: start.seconds,
@@ -114,8 +137,10 @@ pub fn started_items(build: &PlayerBuild, research: &[ResearchCommand]) -> Vec<S
 }
 
 /// When `step` started: as recorded for structures and warp-ins; from the research command for
-/// research; otherwise its finish less its build time. Unknown items keep their recorded time.
-pub fn step_start(step: &BuildStep, research: &[ResearchCommand]) -> StepStart {
+/// research; worked back from the finish for trained units and morphs (exact: training runs at a
+/// fixed speed apart from Chrono Boost, and a supply-blocked unit has not started yet); for research
+/// without a command, its finish less its research time. Unknown items keep their recorded time.
+pub fn step_start(step: &BuildStep, evidence: &StartEvidence) -> StepStart {
     let at = step.at.as_seconds();
     let recorded = StepStart {
         seconds: at,
@@ -126,17 +151,28 @@ pub fn step_start(step: &BuildStep, research: &[ResearchCommand]) -> StepStart {
     };
     match step.kind {
         BuildStepKind::Started => recorded,
-        BuildStepKind::Researched
-            if let Some(seconds) = research_start(step, duration, research) =>
-        {
+        BuildStepKind::Produced => {
+            let boosts = step
+                .producer
+                .and_then(|producer| evidence.boosts.get(&producer))
+                .map_or(&[][..], Vec::as_slice);
+            let doubled_from = evidence
+                .warp_gate_done
+                .filter(|_| GATEWAY_UNITS.contains(&step.name.as_str()));
             StepStart {
-                seconds,
+                seconds: work_start(step.at, duration, boosts, doubled_from).as_seconds(),
                 is_estimated: false,
             }
         }
-        BuildStepKind::Produced | BuildStepKind::Researched => StepStart {
-            seconds: (at - duration).max(0.0),
-            is_estimated: true,
+        BuildStepKind::Researched => match research_start(step, duration, &evidence.research) {
+            Some(seconds) => StepStart {
+                seconds,
+                is_estimated: false,
+            },
+            None => StepStart {
+                seconds: (at - duration).max(0.0),
+                is_estimated: true,
+            },
         },
     }
 }
@@ -202,7 +238,7 @@ mod tests {
 
     /// The game's started items, without research commands.
     fn actual(steps: &[(f64, BuildStepKind, &str)]) -> Vec<StartedItem> {
-        started_items(&build(steps), &[])
+        started_items(&build(steps), &StartEvidence::default())
     }
 
     fn build(steps: &[(f64, BuildStepKind, &str)]) -> PlayerBuild {
@@ -214,6 +250,7 @@ mod tests {
                     at: GameLoop::from_seconds(seconds),
                     kind,
                     name: name.to_owned(),
+                    producer: None,
                 })
                 .collect(),
             workers_built: 0,
@@ -257,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn finish_times_become_estimated_starts() {
+    fn finish_times_become_starts_estimated_only_for_research_without_a_command() {
         let game = actual(&[
             (156.0, BuildStepKind::Produced, "Adept"),
             (237.0, BuildStepKind::Researched, "WarpGateResearch"),
@@ -273,6 +310,13 @@ mod tests {
         assert!((start(&checks[1]) - 137.0).abs() < 0.1);
         assert!(matches!(
             checks[0],
+            StepCheck::Checked {
+                is_estimated: false,
+                ..
+            }
+        ));
+        assert!(matches!(
+            checks[1],
             StepCheck::Checked {
                 is_estimated: true,
                 ..
@@ -383,7 +427,11 @@ mod tests {
             command(183.0, "BlinkTech"),
             command(183.0, "Charge"),
         ];
-        let start = step_start(&blink.steps[0], &commands);
+        let evidence = StartEvidence {
+            research: commands.to_vec(),
+            ..StartEvidence::default()
+        };
+        let start = step_start(&blink.steps[0], &evidence);
         assert_eq!(
             start,
             StepStart {
@@ -393,8 +441,46 @@ mod tests {
         );
 
         // Without a command the finish less the research time is used.
-        let estimated = step_start(&blink.steps[0], &[command(150.0, "BlinkTech")]);
+        let early_only = StartEvidence {
+            research: vec![command(150.0, "BlinkTech")],
+            ..StartEvidence::default()
+        };
+        let estimated = step_start(&blink.steps[0], &early_only);
         assert!(estimated.is_estimated);
         assert!((estimated.seconds - 173.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_boosted_unit_started_later_than_its_plain_training_time() {
+        // A 27 s Stalker from Gateway 5, finished at 3:00, boosted from 2:45 to 3:05: its last
+        // 15 s did 22.5 s of work, so it started 4.5 s before 2:45.
+        let gateway = UnitTag(5);
+        let mut stalker = build(&[(180.0, BuildStepKind::Produced, "Stalker")]);
+        stalker.steps[0].producer = Some(gateway);
+        let boost = Period::new(GameLoop::from_seconds(165.0), GameLoop::from_seconds(185.0));
+        let evidence = StartEvidence {
+            boosts: HashMap::from([(gateway, vec![boost])]),
+            ..StartEvidence::default()
+        };
+        let boosted = step_start(&stalker.steps[0], &evidence);
+        assert!((boosted.seconds - 160.5).abs() < 0.1, "{boosted:?}");
+        assert!(!boosted.is_estimated);
+
+        let plain = step_start(&stalker.steps[0], &StartEvidence::default());
+        assert!((plain.seconds - 153.0).abs() < 0.1, "{plain:?}");
+    }
+
+    #[test]
+    fn gateways_train_twice_as_fast_after_warp_gate() {
+        // A 27 s Zealot finished at 5:00; Warp Gate was done at 4:50, so its last 10 s did 20 s
+        // of work and it started 7 s before 4:50.
+        let mut zealot = build(&[(300.0, BuildStepKind::Produced, "Zealot")]);
+        zealot.steps[0].producer = Some(UnitTag(7));
+        let evidence = StartEvidence {
+            warp_gate_done: Some(GameLoop::from_seconds(290.0)),
+            ..StartEvidence::default()
+        };
+        let start = step_start(&zealot.steps[0], &evidence);
+        assert!((start.seconds - 283.0).abs() < 0.1, "{start:?}");
     }
 }

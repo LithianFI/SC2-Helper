@@ -52,6 +52,7 @@ mod tests {
             at: GameLoop(at),
             kind: BuildStepKind::Started,
             name: name.to_owned(),
+            producer: None,
         }
     }
 

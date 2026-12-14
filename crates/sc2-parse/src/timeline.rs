@@ -152,24 +152,41 @@ pub fn commands(game: &[GameEvent], players: &[Player]) -> Vec<Command> {
         .collect();
     let mut now: i64 = 0;
     let mut commands = Vec::new();
+    // Each user's last command ability: a repeat of it on another unit (rapid-fire casting, e.g.
+    // Chrono Boost on several buildings) is recorded as a target update without the ability.
+    let mut last_ability: HashMap<i64, (u16, i64)> = HashMap::new();
     for event in game {
         now += event.delta;
-        let ReplayGameEvent::Cmd(cmd) = &event.event else {
+        let Some(&player_id) = player_by_user.get(&event.user_id) else {
             continue;
         };
-        let (Some(ability), Some(&player_id)) = (&cmd.m_abil, player_by_user.get(&event.user_id))
-        else {
-            continue;
-        };
-        let target_unit = match &cmd.m_data {
-            GameSCmdData::TargetUnit(target) => Some(UnitTag(target.m_tag)),
-            _ => None,
+        let (ability, target_unit) = match &event.event {
+            ReplayGameEvent::Cmd(cmd) => {
+                let Some(ability) = &cmd.m_abil else {
+                    last_ability.remove(&event.user_id);
+                    continue;
+                };
+                let ability = (ability.m_abil_link, ability.m_abil_cmd_index);
+                last_ability.insert(event.user_id, ability);
+                let target_unit = match &cmd.m_data {
+                    GameSCmdData::TargetUnit(target) => Some(UnitTag(target.m_tag)),
+                    _ => None,
+                };
+                (ability, target_unit)
+            }
+            ReplayGameEvent::CmdUpdateTargetUnit(update) => {
+                let Some(&ability) = last_ability.get(&event.user_id) else {
+                    continue;
+                };
+                (ability, Some(UnitTag(update.m_target.m_tag)))
+            }
+            _ => continue,
         };
         commands.push(Command {
             at: GameLoop(now as u32),
             player_id,
-            ability_id: ability.m_abil_link,
-            ability_command: ability.m_abil_cmd_index,
+            ability_id: ability.0,
+            ability_command: ability.1,
             target_unit,
         });
     }

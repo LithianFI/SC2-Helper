@@ -1,7 +1,7 @@
 //! Extracts each player's build order from tracker events.
 
 use s2protocol::tracker_events::{ReplayTrackerEvent, TrackerEvent};
-use sc2_model::{BuildStep, BuildStepKind, GameLoop, PlayerBuild};
+use sc2_model::{BuildStep, BuildStepKind, GameLoop, PlayerBuild, UnitTag};
 use std::collections::{BTreeMap, HashMap};
 
 const WORKERS: &[&str] = &["Probe", "SCV", "Drone"];
@@ -89,6 +89,7 @@ pub fn player_builds(tracker: &[TrackerEvent]) -> Vec<PlayerBuild> {
                 at: GameLoop(now),
                 kind,
                 name: name.to_owned(),
+                producer: producer(&event.event),
             }),
         }
     }
@@ -174,6 +175,16 @@ fn unit_step(kind: BuildStepKind, unit_type: &str) -> Option<Classified<'_>> {
         return None;
     }
     Some(Classified::Step(kind, unit_type))
+}
+
+/// The building that trained a unit; morphs and structures have none.
+fn producer(event: &ReplayTrackerEvent) -> Option<UnitTag> {
+    let ReplayTrackerEvent::UnitBorn(unit) = event else {
+        return None;
+    };
+    unit.creator_unit_tag_index
+        .zip(unit.creator_unit_tag_recycle)
+        .map(|(index, recycle)| UnitTag::from_parts(index, recycle))
 }
 
 fn is_hallucination(creator_ability: Option<&str>) -> bool {

@@ -1,4 +1,4 @@
-use crate::{Command, GameLoop, Player, StatsSnapshot, ToonHandle, UnitLife};
+use crate::{Command, GameLoop, Player, StatsSnapshot, ToonHandle, UnitLife, UnitTag};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildStepKind {
@@ -17,6 +17,8 @@ pub struct BuildStep {
     pub kind: BuildStepKind,
     /// The game's internal name, e.g. `CyberneticsCore`, `WarpGateResearch`.
     pub name: String,
+    /// The building that trained a produced unit (a Gateway, a Nexus); `None` for other steps.
+    pub producer: Option<UnitTag>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

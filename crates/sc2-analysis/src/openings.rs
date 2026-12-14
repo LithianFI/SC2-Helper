@@ -594,6 +594,7 @@ mod tests {
             ],
         );
         let researched = |seconds, name: &str| BuildStep {
+            producer: None,
             at: GameLoop::from_seconds(seconds),
             kind: BuildStepKind::Researched,
             name: name.into(),

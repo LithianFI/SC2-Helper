@@ -15,8 +15,8 @@ mod timings;
 mod workers;
 
 pub use build_check::{
-    PlannedStep, ResearchCommand, StartedItem, StepCheck, StepStart, check_build, known_name,
-    known_names, started_items, step_start,
+    PlannedStep, ResearchCommand, StartEvidence, StartedItem, StepCheck, StepStart, check_build,
+    known_name, known_names, started_items, step_start,
 };
 pub use build_draft::{DraftItem, DraftStep, chrono_text, draft_build, readable_name};
 pub use chrono::{ChronoCast, ChronoUsage};
@@ -32,7 +32,7 @@ use sc2_model::{Command, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 5;
+pub const ANALYSIS_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -127,9 +127,32 @@ pub fn chrono_casts(replay: &Replay, player_id: u8) -> Vec<ChronoCast> {
     chrono::casts_with_targets(&chrono_commands(replay, player_id), &units_by_tag(replay))
 }
 
-/// The player's research commands, in time order, for exact research starts. Empty for game
-/// versions whose research ability ids are unknown.
-pub fn research_commands(replay: &Replay, player_id: u8) -> Vec<ResearchCommand> {
+const WARP_GATE_RESEARCH: &str = "WarpGateResearch";
+
+/// The player's research commands, their buildings' Chrono Boosts and when Warp Gate was done,
+/// for exact start times.
+pub fn start_evidence(replay: &Replay, player_id: u8) -> StartEvidence {
+    let boosts = chrono::boosted_windows(&chrono_commands(replay, player_id))
+        .into_iter()
+        .map(|(building, windows)| (building, period::merge(windows)))
+        .collect();
+    let warp_gate_done = replay.build_of(player_id).and_then(|build| {
+        build
+            .steps
+            .iter()
+            .find(|step| step.name == WARP_GATE_RESEARCH)
+            .map(|step| step.at)
+    });
+    StartEvidence {
+        research: research_commands(replay, player_id),
+        boosts,
+        warp_gate_done,
+    }
+}
+
+/// The player's research commands, in time order. Empty for game versions whose research
+/// ability ids are unknown.
+fn research_commands(replay: &Replay, player_id: u8) -> Vec<ResearchCommand> {
     replay
         .commands
         .iter()
