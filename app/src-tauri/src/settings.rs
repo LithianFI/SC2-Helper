@@ -1,5 +1,6 @@
 //! Which games the app includes: game modes, 1v1 matchups and how far back. Games are always imported;
 //! these only decide what the lists and trends show, so changing them needs no re-import.
+//! Also the Live tab's layout.
 
 use crate::library::Library;
 use sc2_store::{GameModes, Store, StoreResult};
@@ -14,6 +15,7 @@ const RECENCY_SEPARATOR: char = ':';
 /// Ten years; anything larger is a typo.
 const MAX_RECENCY_COUNT: u32 = 3650;
 const LIST_SEPARATOR: char = ',';
+const LIVE_ALIGN_SETTING: &str = "live.align";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -124,6 +126,50 @@ pub fn set_game_filters(library: State<'_, Library>, filters: GameFilters) -> Re
         .map_err(|error| error.to_string())
 }
 
+/// Which side of the Live tab the build guide sits on: the side nearer the main screen, for players
+/// whose second monitor is beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LiveAlign {
+    Left,
+    Right,
+}
+
+impl LiveAlign {
+    fn to_setting(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+
+    /// Anything else, including no value yet, means the original layout.
+    fn from_setting(text: Option<&str>) -> Self {
+        if text == Some("right") {
+            Self::Right
+        } else {
+            Self::Left
+        }
+    }
+}
+
+#[tauri::command]
+pub fn live_align(library: State<'_, Library>) -> Result<LiveAlign, String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let value = store
+        .setting(LIVE_ALIGN_SETTING)
+        .map_err(|error| error.to_string())?;
+    Ok(LiveAlign::from_setting(value.as_deref()))
+}
+
+#[tauri::command]
+pub fn set_live_align(library: State<'_, Library>, align: LiveAlign) -> Result<(), String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    store
+        .set_setting(LIVE_ALIGN_SETTING, align.to_setting())
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +192,15 @@ mod tests {
             assert_eq!(Recency::from_setting(bad), Recency::All, "{bad:?}");
         }
         assert!(!Recency::Days { count: 0 }.is_valid());
+    }
+
+    #[test]
+    fn live_align_round_trips_and_other_values_mean_left() {
+        for align in [LiveAlign::Left, LiveAlign::Right] {
+            assert_eq!(LiveAlign::from_setting(Some(align.to_setting())), align);
+        }
+        for other in [None, Some(""), Some("Right"), Some("centre")] {
+            assert_eq!(LiveAlign::from_setting(other), LiveAlign::Left, "{other:?}");
+        }
     }
 }

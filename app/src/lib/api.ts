@@ -264,6 +264,11 @@ export interface GameFilters {
 export type Recency = { kind: "all" } | { kind: "days"; count: number };
 
 export const gameFilters = () => invoke<GameFilters>("game_filters");
+
+/** Which side of the Live tab the build guide sits on. */
+export type LiveAlign = "left" | "right";
+export const liveAlign = () => invoke<LiveAlign>("live_align");
+export const setLiveAlign = (align: LiveAlign) => invoke<void>("set_live_align", { align });
 export const setGameFilters = (filters: GameFilters) => invoke<void>("set_game_filters", { filters });
 
 export interface DraftPlayer {

@@ -57,6 +57,8 @@ fn main() {
             cues::set_cue_settings,
             settings::game_filters,
             settings::set_game_filters,
+            settings::live_align,
+            settings::set_live_align,
             reference::add_reference_folder,
             reference::remove_reference_folder,
             reference::list_reference_games,

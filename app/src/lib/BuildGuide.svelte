@@ -8,11 +8,23 @@
     type Build,
     type BuildsView,
     type CueSettings,
+    type LiveAlign,
   } from "./api";
   import { gameTime } from "./format";
 
-  /** `liveMatchup` and `clock` come from the running game; both null outside one. */
-  let { liveMatchup, clock }: { liveMatchup: string | null; clock: number | null } = $props();
+  /** `liveMatchup` and `clock` come from the running game; both null outside one. `align` is the Live
+   * tab's layout, chosen here with the other Live options (the page arranges itself by it). */
+  let {
+    liveMatchup,
+    clock,
+    align,
+    onAlignChange,
+  }: {
+    liveMatchup: string | null;
+    clock: number | null;
+    align: LiveAlign;
+    onAlignChange: (next: LiveAlign) => void;
+  } = $props();
 
   /** Steps due within this many seconds are highlighted as coming up. */
   const SOON_SECONDS = 20;
@@ -120,6 +132,13 @@
         s ahead
       </label>
     {/if}
+    <label class="cue" title="Puts the build guide on the side nearer your main screen">
+      Align
+      <select value={align} onchange={(event) => onAlignChange(event.currentTarget.value as LiveAlign)}>
+        <option value="left">Left</option>
+        <option value="right">Right</option>
+      </select>
+    </label>
     <button onclick={load} title="Read the build files again">Reload</button>
   </div>
   {#if cues?.speechError}<p class="error">{cues.speechError}</p>{/if}

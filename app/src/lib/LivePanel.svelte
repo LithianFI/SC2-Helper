@@ -1,11 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { liveState, onLiveChanged, type LiveView } from "./api";
+  import { liveAlign, liveState, onLiveChanged, setLiveAlign, type LiveAlign, type LiveView } from "./api";
   import { endedAt, gameTime } from "./format";
   import BuildGuide from "./BuildGuide.svelte";
 
   let view = $state<LiveView | null>(null);
+  let align = $state<LiveAlign>("left");
+  let alignError = $state<string | null>(null);
 
+  function changeAlign(next: LiveAlign) {
+    align = next;
+    setLiveAlign(next).then(() => (alignError = null), (error) => (alignError = String(error)));
+  }
 
   const game = $derived(view?.state === "game" ? view : null);
   const clock = $derived(game && game.phase !== "loading" ? game.displayTime : null);
@@ -18,6 +24,7 @@
 
   onMount(() => {
     const unlisten = onLiveChanged((next) => (view = next));
+    liveAlign().then((saved) => (align = saved), (error) => (alignError = String(error)));
     liveState().then(
       (current) => (view = current),
       (error) => (view = { state: "error", message: String(error) }),
@@ -28,9 +35,10 @@
   });
 </script>
 
-<main>
+<main class:right={align === "right"}>
   <div class="guide">
-    <BuildGuide liveMatchup={game?.matchup ?? null} {clock} />
+    {#if alignError}<p class="error">Could not load or save the layout: {alignError}</p>{/if}
+    <BuildGuide liveMatchup={game?.matchup ?? null} {clock} {align} onAlignChange={changeAlign} />
   </div>
 
   <aside>
@@ -103,6 +111,13 @@
     grid-template-columns: minmax(0, 1fr) 300px;
     gap: 16px;
     align-items: start;
+  }
+  /* The guide on the right, nearer a main screen to the right of this one. */
+  main.right {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  main.right .guide {
+    order: 2;
   }
   aside {
     position: sticky;
