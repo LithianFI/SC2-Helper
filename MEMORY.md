@@ -29,6 +29,12 @@ self-hosted server to compare stats across the team (separate app).
 - Linux: `libgtk-layer-shell.so.0` loaded at run time (`libloading`; the crate needs older gtk-rs), overlay
   layer, before first show, all GTK calls via `run_on_main_thread`. Missing lib → always-on-top + note.
   Verified on KDE Wayland over SC2 in gamescope (user). Windows: always-on-top, Windowed (Fullscreen) only, untested.
+- Screen setting (`overlay.screen`, key `name@x,y`, empty = largest screen): without `gtk_layer_set_monitor`
+  KWin puts the surface on the focused window's screen, i.e. the main window's when it's clicked.
+- First show of the layer window never drew: GtkWindow requests its size and freezes until a configure;
+  GDK (already that size) sends none. Sizes look right either way, so `linux.rs` always delivers a
+  configure after map (harmless when none is awaited).
+  Diagnosed with `WAYLAND_DEBUG=client` (no buffer ever attached) — reuse that for future overlay issues.
 - Closing the main window quits the app (overlay window would keep it alive).
 
 ## Sessions, export

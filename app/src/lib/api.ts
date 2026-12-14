@@ -435,12 +435,15 @@ export type OverlayCorner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight
 export interface OverlaySettings {
   isEnabled: boolean;
   corner: OverlayCorner;
+  /** The chosen screen's key; null means the largest screen. */
+  screen: string | null;
+  screens: { key: string; label: string }[];
   /** Why the overlay may not show above a full-screen game, when it may not. */
   placementNote: string | null;
 }
 export const overlaySettings = () => invoke<OverlaySettings>("overlay_settings");
-export const setOverlaySettings = (isEnabled: boolean, corner: OverlayCorner) =>
-  invoke<OverlaySettings>("set_overlay_settings", { isEnabled, corner });
+export const setOverlaySettings = (isEnabled: boolean, corner: OverlayCorner, screen: string | null) =>
+  invoke<OverlaySettings>("set_overlay_settings", { isEnabled, corner, screen });
 /** Shows the overlay for a few seconds; `matchup` is the build to show outside a game. */
 export const previewOverlay = (matchup: string | null) => invoke<void>("preview_overlay", { matchup });
 /** In the overlay window: it is being shown, so builds may have changed since it last was. */

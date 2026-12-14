@@ -3,8 +3,11 @@
 //! still starts where the library isn't installed (the overlay then falls back to a normal window).
 //! The `gtk-layer-shell` crate can't be used: it is built on older GTK bindings than Tauri's.
 
-use super::OverlayCorner;
+use super::{OverlayCorner, ScreenInfo};
+use gtk::gdk;
 use gtk::glib::object::ObjectType;
+use gtk::prelude::{MonitorExt, WidgetExt};
+use tauri::{PhysicalPosition, PhysicalSize};
 use libloading::Library;
 use std::ffi::{CStr, c_char, c_int, c_void};
 
@@ -23,6 +26,7 @@ type WindowFn = unsafe extern "C" fn(*mut c_void);
 type WindowIntFn = unsafe extern "C" fn(*mut c_void, c_int);
 type WindowIntIntFn = unsafe extern "C" fn(*mut c_void, c_int, c_int);
 type WindowTextFn = unsafe extern "C" fn(*mut c_void, *const c_char);
+type WindowPointerFn = unsafe extern "C" fn(*mut c_void, *mut c_void);
 type IsSupportedFn = unsafe extern "C" fn() -> c_int;
 
 pub struct LayerShell {
@@ -35,6 +39,7 @@ pub struct LayerShell {
     set_keyboard_mode: WindowIntFn,
     set_anchor: WindowIntIntFn,
     set_margin: WindowIntIntFn,
+    set_monitor: WindowPointerFn,
 }
 
 impl LayerShell {
@@ -57,6 +62,7 @@ impl LayerShell {
                     .map_err(describe)?,
                 set_anchor: *library.get(b"gtk_layer_set_anchor\0").map_err(describe)?,
                 set_margin: *library.get(b"gtk_layer_set_margin\0").map_err(describe)?,
+                set_monitor: *library.get(b"gtk_layer_set_monitor\0").map_err(describe)?,
                 _library: library,
             })
         }
@@ -83,6 +89,11 @@ impl LayerShell {
             }
         }
         self.set_corner(window, corner);
+        window.connect_map(|window| {
+            let window = window.clone();
+            // After the map, not inside it.
+            gtk::glib::idle_add_local_once(move || deliver_dropped_configure(&window));
+        });
     }
 
     /// Main thread only; takes effect at once on a shown window.
@@ -101,6 +112,66 @@ impl LayerShell {
     }
 }
 
+impl LayerShell {
+    /// Puts the layer surface on `monitor`; none lets the compositor choose. Main thread only.
+    pub fn set_monitor(&self, window: &gtk::ApplicationWindow, monitor: Option<&gdk::Monitor>) {
+        let handle = window.as_ptr().cast::<c_void>();
+        let monitor = monitor.map_or(std::ptr::null_mut(), |monitor| {
+            monitor.as_ptr().cast::<c_void>()
+        });
+        // SAFETY: as in `attach`; `monitor` is null or a live GdkMonitor of the window's display.
+        unsafe { (self.set_monitor)(handle, monitor) };
+    }
+}
+
+/// The window's display's monitors, in the order Tauri lists them. Main thread only.
+pub fn monitors(window: &gtk::ApplicationWindow) -> Vec<gdk::Monitor> {
+    let display = window.display();
+    (0..display.n_monitors())
+        .filter_map(|index| display.monitor(index))
+        .collect()
+}
+
+/// In physical pixels, as Tauri computes them from the same monitor, so keys match.
+pub fn screen_info(monitor: &gdk::Monitor) -> ScreenInfo {
+    let geometry = monitor.geometry();
+    let scale = monitor.scale_factor();
+    ScreenInfo {
+        name: monitor.model().map(|name| name.to_string()).unwrap_or_default(),
+        position: PhysicalPosition::new(geometry.x() * scale, geometry.y() * scale),
+        size: PhysicalSize::new(
+            (geometry.width() * scale) as u32,
+            (geometry.height() * scale) as u32,
+        ),
+    }
+}
+
+/// GtkWindow sizes itself while being shown and stops drawing until a configure event confirms the
+/// size. GDK on Wayland sends none when the size is what its window already has, which a layer
+/// surface's window is on its first show: the overlay then never draws. Its sizes look right either
+/// way, so the event GDK may have skipped is always delivered; GtkWindow ignores it when it waits
+/// for none and the size is unchanged.
+fn deliver_dropped_configure(window: &gtk::ApplicationWindow) {
+    let Some(gdk_window) = window.window() else {
+        return;
+    };
+    if !window.is_mapped() {
+        return;
+    }
+    // SAFETY: a new event, filled in, delivered and freed here on the main thread; it owns the
+    // window reference `to_glib_full` gives it, which freeing the event releases.
+    unsafe {
+        let event = gdk::ffi::gdk_event_new(gdk::ffi::GDK_CONFIGURE);
+        let configure = &mut (*event).configure;
+        configure.window = gtk::glib::translate::ToGlibPtr::to_glib_full(&gdk_window);
+        configure.width = gdk_window.width();
+        configure.height = gdk_window.height();
+        gtk::ffi::gtk_main_do_event(event);
+        gdk::ffi::gdk_event_free(event);
+    }
+}
+
 fn describe(error: libloading::Error) -> String {
     format!("{LIBRARY_NAME} is too old: {error}")
 }
+

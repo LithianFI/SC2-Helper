@@ -2,6 +2,9 @@
 //! shown only while a game is being played (or previewed). On Linux it is a layer-shell surface, which
 //! Wayland compositors draw above full-screen windows; elsewhere an always-on-top window, which
 //! Windows draws over StarCraft II only in its Windowed (Fullscreen) mode.
+//!
+//! The overlay goes on a chosen screen, by default the largest: left to choose, KWin puts a layer
+//! surface on the screen of the focused window, which is the main window whenever it is clicked.
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -21,6 +24,8 @@ pub const OVERLAY_LABEL: &str = "overlay";
 const OVERLAY_SHOWN_EVENT: &str = "overlay-shown";
 const ENABLED_SETTING: &str = "overlay.enabled";
 const CORNER_SETTING: &str = "overlay.corner";
+/// A screen's key (see `ScreenInfo::key`); none means the largest screen.
+const SCREEN_SETTING: &str = "overlay.screen";
 /// Logical pixels. Fits the empty bar gamescope leaves beside a 16:9 game on a 21:9 screen (440 px).
 const WIDTH: f64 = 400.0;
 const HEIGHT: f64 = 240.0;
@@ -71,11 +76,64 @@ impl OverlayCorner {
     }
 }
 
+/// A screen as the overlay sees it: physical pixels, as Tauri and GTK both report them.
+#[derive(Debug, Clone, PartialEq)]
+struct ScreenInfo {
+    name: String,
+    position: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+}
+
+impl ScreenInfo {
+    /// Name and position: names alone repeat when two screens are the same model.
+    fn key(&self) -> String {
+        format!("{}@{},{}", self.name, self.position.x, self.position.y)
+    }
+
+    fn label(&self, index: usize) -> String {
+        let name = if self.name.is_empty() {
+            format!("Screen {}", index + 1)
+        } else {
+            self.name.clone()
+        };
+        format!("{name} ({}×{})", self.size.width, self.size.height)
+    }
+
+    fn area(&self) -> u64 {
+        u64::from(self.size.width) * u64::from(self.size.height)
+    }
+}
+
+/// The index of the chosen screen; the largest when none is chosen or the chosen one is gone.
+fn choose_screen(screens: &[ScreenInfo], chosen_key: Option<&str>) -> Option<usize> {
+    chosen_key
+        .and_then(|key| screens.iter().position(|screen| screen.key() == key))
+        .or_else(|| {
+            // The first of equally large screens, so the choice doesn't flip between them.
+            screens
+                .iter()
+                .enumerate()
+                .rev()
+                .max_by_key(|(_, screen)| screen.area())
+                .map(|(index, _)| index)
+        })
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenOption {
+    pub key: String,
+    pub label: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlaySettings {
     pub is_enabled: bool,
     pub corner: OverlayCorner,
+    /// The chosen screen's key; none means the largest.
+    pub screen: Option<String>,
+    pub screens: Vec<ScreenOption>,
     /// Why the overlay may not show above a full-screen game, when it may not.
     pub placement_note: Option<String>,
 }
@@ -95,6 +153,7 @@ struct Preview {
 struct OverlayState {
     is_enabled: bool,
     corner: OverlayCorner,
+    screen: Option<String>,
     is_in_game: bool,
     preview: Option<Preview>,
     /// Created the first time the overlay is turned on, then kept (hidden) for the session.
@@ -121,6 +180,9 @@ impl Overlay {
             .setting(ENABLED_SETTING)?
             .is_some_and(|value| value == "true");
         let corner = OverlayCorner::from_setting(store.setting(CORNER_SETTING)?.as_deref());
+        let screen = store
+            .setting(SCREEN_SETTING)?
+            .filter(|key| !key.is_empty());
         #[cfg(target_os = "linux")]
         let (layer_shell, placement_note) = load_layer_shell();
         #[cfg(not(target_os = "linux"))]
@@ -130,6 +192,7 @@ impl Overlay {
             state: Mutex::new(OverlayState {
                 is_enabled,
                 corner,
+                screen,
                 ..OverlayState::default()
             }),
             window_creation: Mutex::new(()),
@@ -144,10 +207,26 @@ impl Overlay {
     }
 
     pub fn settings(&self) -> OverlaySettings {
+        let screens = match self.app.available_monitors() {
+            Ok(monitors) => monitors.iter().map(screen_info).collect(),
+            Err(error) => {
+                eprintln!("could not list the screens: {error}");
+                Vec::new()
+            }
+        };
         let state = self.lock();
         OverlaySettings {
             is_enabled: state.is_enabled,
             corner: state.corner,
+            screen: state.screen.clone(),
+            screens: screens
+                .iter()
+                .enumerate()
+                .map(|(index, screen)| ScreenOption {
+                    key: screen.key(),
+                    label: screen.label(index),
+                })
+                .collect(),
             placement_note: self.placement_note.clone(),
         }
     }
@@ -164,19 +243,25 @@ impl Overlay {
         self.apply();
     }
 
-    fn change(self: &Arc<Self>, is_enabled: bool, corner: OverlayCorner) -> tauri::Result<()> {
+    fn change(
+        self: &Arc<Self>,
+        is_enabled: bool,
+        corner: OverlayCorner,
+        screen: Option<String>,
+    ) -> tauri::Result<()> {
         let moved_window = {
             let mut state = self.lock();
-            let has_moved = state.corner != corner;
+            let has_moved = state.corner != corner || state.screen != screen;
             state.is_enabled = is_enabled;
             state.corner = corner;
+            state.screen = screen.clone();
             state.window.clone().filter(|_| has_moved)
         };
         if is_enabled {
             self.ensure_window()?;
         }
         if let Some(window) = moved_window {
-            self.place(window, corner, false)?;
+            self.place(window, Placement { corner, screen }, false)?;
         }
         self.apply();
         Ok(())
@@ -205,22 +290,26 @@ impl Overlay {
             return Ok(());
         }
         let window = build_window(&self.app)?;
-        let corner = {
+        let placement = {
             let mut state = self.lock();
             state.window = Some(window.clone());
-            state.corner
+            Placement {
+                corner: state.corner,
+                screen: state.screen.clone(),
+            }
         };
-        self.place(window, corner, true)?;
+        self.place(window, placement, true)?;
         // A game may already be on.
         self.apply();
         Ok(())
     }
 
-    /// Puts the window in its corner; a new one first goes on the overlay layer where possible.
+    /// Puts the window on its screen and in its corner; a new one first goes on the overlay layer
+    /// where possible.
     fn place(
         self: &Arc<Self>,
         window: WebviewWindow,
-        corner: OverlayCorner,
+        placement: Placement,
         is_new: bool,
     ) -> tauri::Result<()> {
         #[cfg(target_os = "linux")]
@@ -230,23 +319,27 @@ impl Overlay {
             // window is on the layer before it first appears.
             return self
                 .app
-                .run_on_main_thread(move || overlay.place_on_layer(&window, corner, is_new));
+                .run_on_main_thread(move || overlay.place_on_layer(&window, &placement, is_new));
         }
         let _ = is_new;
-        move_to_corner(&window, corner)
+        move_to_corner(&window, &placement)
     }
 
     #[cfg(target_os = "linux")]
-    fn place_on_layer(&self, window: &WebviewWindow, corner: OverlayCorner, is_new: bool) {
+    fn place_on_layer(&self, window: &WebviewWindow, placement: &Placement, is_new: bool) {
         let (Some(layer_shell), Ok(gtk_window)) = (&self.layer_shell, window.gtk_window()) else {
             eprintln!("the overlay window has no GTK window");
             return;
         };
         if is_new {
-            layer_shell.attach(&gtk_window, corner, EDGE_MARGIN);
+            layer_shell.attach(&gtk_window, placement.corner, EDGE_MARGIN);
         } else {
-            layer_shell.set_corner(&gtk_window, corner);
+            layer_shell.set_corner(&gtk_window, placement.corner);
         }
+        let monitors = linux::monitors(&gtk_window);
+        let screens: Vec<ScreenInfo> = monitors.iter().map(linux::screen_info).collect();
+        let monitor = choose_screen(&screens, placement.screen.as_deref()).map(|i| &monitors[i]);
+        layer_shell.set_monitor(&gtk_window, monitor);
     }
 
     /// Shows or hides the window to match the state.
@@ -343,9 +436,27 @@ fn set_shown(window: &WebviewWindow, should_show: bool) -> tauri::Result<()> {
     window.set_ignore_cursor_events(true)
 }
 
-/// Where layer shell isn't available: the primary monitor's corner, where the game usually is.
-fn move_to_corner(window: &WebviewWindow, corner: OverlayCorner) -> tauri::Result<()> {
-    let Some(monitor) = window.primary_monitor()? else {
+/// Where the window goes: which screen, and which corner of it.
+struct Placement {
+    corner: OverlayCorner,
+    screen: Option<String>,
+}
+
+fn screen_info(monitor: &tauri::Monitor) -> ScreenInfo {
+    ScreenInfo {
+        name: monitor.name().cloned().unwrap_or_default(),
+        position: *monitor.position(),
+        size: *monitor.size(),
+    }
+}
+
+/// Where layer shell isn't available: a corner of the chosen screen, moved to directly.
+fn move_to_corner(window: &WebviewWindow, placement: &Placement) -> tauri::Result<()> {
+    let monitors = window.available_monitors()?;
+    let screens: Vec<ScreenInfo> = monitors.iter().map(screen_info).collect();
+    let Some(monitor) =
+        choose_screen(&screens, placement.screen.as_deref()).map(|index| &monitors[index])
+    else {
         return Ok(());
     };
     let position = corner_position(
@@ -353,7 +464,7 @@ fn move_to_corner(window: &WebviewWindow, corner: OverlayCorner) -> tauri::Resul
         *monitor.size(),
         window.outer_size()?,
         monitor.scale_factor(),
-        corner,
+        placement.corner,
     );
     window.set_position(position)
 }
@@ -381,16 +492,24 @@ fn corner_position(
     PhysicalPosition::new(monitor_origin.x + x, monitor_origin.y + y)
 }
 
-fn save_settings(store: &Store, is_enabled: bool, corner: OverlayCorner) -> StoreResult<()> {
+fn save_settings(
+    store: &Store,
+    is_enabled: bool,
+    corner: OverlayCorner,
+    screen: Option<&str>,
+) -> StoreResult<()> {
     let enabled = if is_enabled { "true" } else { "false" };
     store
         .set_setting(ENABLED_SETTING, enabled)
         .and_then(|()| store.set_setting(CORNER_SETTING, corner.to_setting()))
+        // Empty means the largest screen.
+        .and_then(|()| store.set_setting(SCREEN_SETTING, screen.unwrap_or("")))
 }
 
+/// Async: listing the screens waits for the main thread.
 #[tauri::command]
-pub fn overlay_settings(overlay: State<'_, Arc<Overlay>>) -> OverlaySettings {
-    overlay.settings()
+pub async fn overlay_settings(overlay: State<'_, Arc<Overlay>>) -> Result<OverlaySettings, String> {
+    Ok(overlay.settings())
 }
 
 /// Async: building a window in a synchronous command deadlocks on Windows.
@@ -400,13 +519,16 @@ pub async fn set_overlay_settings(
     overlay: State<'_, Arc<Overlay>>,
     is_enabled: bool,
     corner: OverlayCorner,
+    screen: Option<String>,
 ) -> Result<OverlaySettings, String> {
+    let screen = screen.filter(|key| !key.is_empty());
     {
         let store = library.store.lock().map_err(|error| error.to_string())?;
-        save_settings(&store, is_enabled, corner).map_err(|error| error.to_string())?;
+        save_settings(&store, is_enabled, corner, screen.as_deref())
+            .map_err(|error| error.to_string())?;
     }
     overlay
-        .change(is_enabled, corner)
+        .change(is_enabled, corner, screen)
         .map_err(|error| error.to_string())?;
     Ok(overlay.settings())
 }
@@ -438,6 +560,33 @@ mod tests {
             OverlayCorner::from_setting(Some("middle")),
             OverlayCorner::TopRight
         );
+    }
+
+    fn screen(name: &str, x: i32, width: u32, height: u32) -> ScreenInfo {
+        ScreenInfo {
+            name: name.to_string(),
+            position: PhysicalPosition::new(x, 0),
+            size: PhysicalSize::new(width, height),
+        }
+    }
+
+    #[test]
+    fn choose_screen_prefers_the_chosen_one_else_the_largest() {
+        let screens = [
+            screen("side", 0, 1920, 1080),
+            screen("wide", 1920, 3440, 1440),
+        ];
+        assert_eq!(choose_screen(&screens, None), Some(1));
+        assert_eq!(choose_screen(&screens, Some("side@0,0")), Some(0));
+        assert_eq!(choose_screen(&screens, Some("gone@0,0")), Some(1));
+        assert_eq!(choose_screen(&[], None), None);
+    }
+
+    #[test]
+    fn choose_screen_takes_the_first_of_equal_screens() {
+        let screens = [screen("a", 0, 2560, 1440), screen("a", 2560, 2560, 1440)];
+        assert_eq!(choose_screen(&screens, None), Some(0));
+        assert_eq!(choose_screen(&screens, Some("a@2560,0")), Some(1));
     }
 
     #[test]

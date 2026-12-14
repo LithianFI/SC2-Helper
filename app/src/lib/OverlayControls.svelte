@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Live tab's overlay options: on or off, which corner, and a preview to check the corner.
+  // The Live tab's overlay options: on or off, which screen and corner, and a preview to check them.
   import { onMount } from "svelte";
   import { overlaySettings, previewOverlay, setOverlaySettings, type OverlayCorner, type OverlaySettings } from "./api";
   import ErrorNote from "./ErrorNote.svelte";
@@ -19,9 +19,12 @@
   let settings = $state<OverlaySettings | null>(null);
   let failure = $state<Failure | null>(null);
 
-  async function save(isEnabled: boolean, corner: OverlayCorner) {
+  /** The select's value for "the largest screen" (a null key). */
+  const LARGEST_SCREEN = "";
+
+  async function save(isEnabled: boolean, corner: OverlayCorner, screen: string | null) {
     try {
-      settings = await setOverlaySettings(isEnabled, corner);
+      settings = await setOverlaySettings(isEnabled, corner, screen);
       failure = null;
     } catch (error) {
       failure = describeFailure("Could not change the overlay.", error);
@@ -48,9 +51,25 @@
       <input
         type="checkbox"
         checked={current.isEnabled}
-        onchange={(event) => save(event.currentTarget.checked, current.corner)}
+        onchange={(event) => save(event.currentTarget.checked, current.corner, current.screen)}
       />
       Show the next steps over the game
+    </label>
+    <label class="screen">
+      Screen
+      <select
+        value={current.screen ?? LARGEST_SCREEN}
+        disabled={!current.isEnabled}
+        onchange={(event) => save(current.isEnabled, current.corner, event.currentTarget.value || null)}
+      >
+        <option value={LARGEST_SCREEN}>Largest screen</option>
+        {#each current.screens as screen (screen.key)}
+          <option value={screen.key}>{screen.label}</option>
+        {/each}
+        {#if current.screen && !current.screens.some((screen) => screen.key === current.screen)}
+          <option value={current.screen}>Not connected (the largest is used)</option>
+        {/if}
+      </select>
     </label>
     <div class="corners" role="group" aria-label="Overlay corner">
       {#each CORNERS as option (option.corner)}
@@ -58,7 +77,7 @@
           class:chosen={option.corner === current.corner}
           aria-pressed={option.corner === current.corner}
           disabled={!current.isEnabled}
-          onclick={() => save(current.isEnabled, option.corner)}>{option.label}</button
+          onclick={() => save(current.isEnabled, option.corner, current.screen)}>{option.label}</button
         >
       {/each}
     </div>
@@ -81,6 +100,11 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
+  }
+  .screen {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
   .corners {
     display: grid;
