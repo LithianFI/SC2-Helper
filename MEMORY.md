@@ -120,7 +120,9 @@ self-hosted server to compare stats across the team (separate app).
   build = setting `build.<matchup>`. Setting `live.align` left/right puts the guide nearer the main screen.
 - Cues: `CueTracker` over cue times (each once, `lead` s early, default 5, skips >3 s stale); `cues.rs` via `tts`
   (Linux: speech-dispatcher). Settings `cue.muted`, `cue.lead_seconds`. Reminders (`reminders.rs`): build
-  `[[reminders]]` + `builds/reminders.toml` for every game (Settings, autosaved), every ≥10 s, at their time, no lead.
+  `[[reminders]]` + `builds/reminders.toml` for every game, every ≥10 s, at their time, no lead.
+  All reminders edited on the Builds tab (tester missed them in Settings / under steps): sidebar "In every game"
+  (autosaved) and a build's Steps | Reminders editor tabs. Live shows a hint when there are none.
 - Planned vs actual: `check_build`; units/morphs/research start = finish − build time (`build_times.rs`;
   T/Z measured on 175 replays, no Chrono → "≈"). Matches only within 60 s of the plan, else "missed".
   `DISPLAY_NAMES` map odd replay names (`zerglingmovementspeed` = Metabolic Boost); plans may use either.

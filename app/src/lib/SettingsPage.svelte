@@ -5,7 +5,6 @@
   const DEFAULT_DAYS = 30;
   const MAX_DAYS = 3650;
   import { isOneVsOne } from "./filters";
-  import GeneralReminders from "./GeneralReminders.svelte";
   import ReplayFolderSettings from "./ReplayFolderSettings.svelte";
   import { MAX_TILT_STREAK } from "./session";
 
@@ -136,13 +135,11 @@
     <p class="muted hint">Shown on the Games and Live tabs while the session is going on; never spoken.</p>
   </section>
 
-  <GeneralReminders />
 </main>
 
 <style>
   main {
     padding: var(--space-3) var(--space-4);
-    /* Wide enough for the reminders table's five fields. */
     max-width: 720px;
     display: flex;
     flex-direction: column;

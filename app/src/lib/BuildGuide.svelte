@@ -206,7 +206,9 @@
       {/each}
     </ol>
   {/if}
-  {#if (build?.reminders.length ?? 0) + general.length > 0}
+  {#if (build?.reminders.length ?? 0) + general.length === 0 && view !== null}
+    <p class="muted">No reminders. Add some on the Builds tab, for this build or for every game.</p>
+  {:else if (build?.reminders.length ?? 0) + general.length > 0}
     <section class="panel reminder-list">
       <span class="heading">Reminders</span>
       <ul>

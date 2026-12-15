@@ -68,8 +68,8 @@
 <section class="panel">
   <h3 class="heading">Reminders in every game</h3>
   <p class="muted hint">
-    Spoken at their time in every game, with or without a build, e.g. "Check upgrades" every 60 s from 5:00. A
-    build's own reminders are on the Builds tab.
+    Spoken at their time in every game, with or without a build, e.g. "Check upgrades" every 60 s from 5:00. Saved as
+    you type. A build's own reminders are on its Reminders tab.
   </p>
   {#if error}<ErrorNote failure={error} />{/if}
   {#if drafts !== null}

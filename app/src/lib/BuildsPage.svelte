@@ -25,8 +25,10 @@
     type BuildDraft,
   } from "./buildEdit";
   import { unitName } from "./format";
+  import GeneralReminders from "./GeneralReminders.svelte";
   import Info from "./Info.svelte";
   import RemindersTable from "./RemindersTable.svelte";
+  import { remindersProblem } from "./reminders";
 
   /** Builds are for 1v1s; R is a Random opponent. Protoss first, as the app started with it. */
   const RACES = [
@@ -44,6 +46,10 @@
   /** The build being edited: an existing id, or a new build's matchup. */
   let editing = $state<{ id: string | null; matchup: string } | null>(null);
   let draft = $state<BuildDraft | null>(null);
+  /** The "Every game" reminders are open instead of a build. */
+  let isShowingGeneral = $state(false);
+  /** Which half of the build editor is shown. */
+  let editorTab = $state<"steps" | "reminders">("steps");
   /** The draft as last loaded or saved, to tell whether there are changes. */
   let savedDraft = $state("");
   let pendingSwitch = $state<(() => void) | null>(null);
@@ -64,6 +70,8 @@
   const knownNames = $derived(new Set(knownUnits.map(normalizeName)));
   const isDirty = $derived(draft !== null && JSON.stringify(draft) !== savedDraft);
   const problem = $derived(draft === null ? null : draftProblem(draft));
+  const hasStepProblem = $derived(draft !== null && draft.steps.some((step) => stepProblem(step) !== null));
+  const hasReminderProblem = $derived(draft !== null && remindersProblem(draft.reminders) !== null);
   const groups = $derived(
     MATCHUPS.concat([...new Set((view?.builds ?? []).map((build) => build.matchup))].filter((m) => !MATCHUPS.includes(m)))
       .map((matchup) => ({ matchup, builds: (view?.builds ?? []).filter((build) => build.matchup === matchup) }))
@@ -78,13 +86,22 @@
       error = describeFailure("Could not read the build files.", failure);
       return;
     }
+    if (isShowingGeneral) return;
     const build = view.builds.find((candidate) => candidate.id === selectId) ?? view.builds[0];
     if (build) open(build);
   }
 
   function open(build: Build) {
+    isShowingGeneral = false;
     editing = { id: build.id, matchup: build.matchup };
     setDraft(toDraft(build));
+  }
+
+  function showGeneral() {
+    isShowingGeneral = true;
+    editing = null;
+    draft = null;
+    message = null;
   }
 
   function setDraft(next: BuildDraft) {
@@ -100,6 +117,8 @@
   }
 
   function startNew() {
+    isShowingGeneral = false;
+    editorTab = "steps";
     editing = { id: null, matchup: newMatchup };
     setDraft({ name: "", notes: "", steps: [emptyStep("0:20")], reminders: [] });
     message = null;
@@ -192,6 +211,10 @@
       </select>
       <button onclick={() => leaveDraft(startNew)}>New build</button>
     </div>
+    <h3 class="heading">Reminders</h3>
+    <button class="list-item" class:active={isShowingGeneral} onclick={() => leaveDraft(showGeneral)}>
+      In every game
+    </button>
     {#each groups as group (group.matchup)}
       <h3 class="heading">{group.matchup}</h3>
       {#each group.builds as build (build.id)}
@@ -233,13 +256,18 @@
     <!-- Always present, so screen readers announce what appears in it. -->
     <div role="status">{#if message}<p class="muted" transition:fade>{message}</p>{/if}</div>
 
-    {#if draft === null || editing === null}
-      <p class="muted">No builds yet. Make one with "New build", or "Save as build…" on a game page.</p>
+    {#if isShowingGeneral}
+      <GeneralReminders />
+    {:else if draft === null || editing === null}
+      <p class="muted">
+        No builds yet. Make one with "New build", or "Save as build…" on a game page. Reminders work without a build:
+        <button class="link" onclick={showGeneral}>reminders in every game</button>.
+      </p>
     {:else}
       <div class="panel fields">
         <div class="title">
           <span class="chip muted">{editing.matchup}</span>
-          {#if editing.id}<code class="muted">{editing.id}</code>{:else}<span class="muted">new build</span>{/if}
+          {#if editing.id}<code class="muted path">{editing.id}</code>{:else}<span class="muted">new build</span>{/if}
         </div>
         <label>Name <input bind:value={draft.name} /></label>
         <label>Notes <textarea rows="2" bind:value={draft.notes}></textarea></label>
@@ -250,71 +278,77 @@
         {#each knownUnits as unit (unit)}<option value={unitName(unit)}></option>{/each}
       </datalist>
 
-      <div class="panel">
-        <table class="data-table">
-          <colgroup>
-            <col class="time-column" />
-            <col />
-            <col class="say-column" />
-            <col class="unit-column" />
-            <col class="count-column" />
-            <col class="actions-column" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Text</th>
-              <th><span class="nowrap">Say<Info label="Say" text="Spoken instead of the text, if set." /></span></th>
-              <th>
-                <span class="nowrap">Unit<Info
-                  label="Unit"
-                  text="What the step is checked against in replays. Empty: taken from the text. ⚠ marks names the checker doesn't know."
-                /></span>
-              </th>
-              <th><span class="nowrap">Count<Info label="Count" text="Empty: from a ×N at the end of the text, else 1." align="end" /></span></th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each draft.steps as step, index (index)}
-              {@const isChecked = knownNames.has(normalizeName(effectiveUnit(step)))}
-              {@const isUnchecked = step.text.trim() !== "" && !isChecked}
-              <tr class:invalid={stepProblem(step) !== null}>
-                <td><input bind:value={step.time} placeholder="m:ss" /></td>
-                <td><input bind:value={step.text} /></td>
-                <td><input bind:value={step.say} /></td>
-                <td class="unit-cell">
-                  <!-- Marked rather than labelled, so rows keep one height. -->
-                  <input
-                    list="known-units"
-                    bind:value={step.unit}
-                    placeholder={splitCount(step.text)[0]}
-                    class:unchecked={isUnchecked}
-                    title={isUnchecked ? UNCHECKED_NOTE : ""}
-                  />
-                  {#if isUnchecked}<span class="flag warn unchecked-mark" aria-hidden="true">⚠&#xFE0E;</span>{/if}
-                </td>
-                <td><input bind:value={step.count} placeholder={String(splitCount(step.text)[1])} /></td>
-                <td class="row-actions">
-                  <button class="icon" title="Duplicate step" aria-label="Duplicate step" onclick={() => duplicateStep(index)}>⧉</button>
-                  <button class="icon" title="Remove step" aria-label="Remove step" onclick={() => removeStep(index)}>✕</button>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        <button class="add" onclick={addStep}>Add step</button>
+      <div class="editor-tabs" role="tablist">
+        {@render editorTabButton("steps", "Steps", draft.steps.length, hasStepProblem)}
+        {@render editorTabButton("reminders", "Reminders", draft.reminders.length, hasReminderProblem)}
       </div>
 
-      <div class="panel reminders">
-        <h3 class="heading">
-          Reminders<Info
-            label="Reminders"
-            text="Spoken at their time while this build runs, e.g. Scout at 3:30. Not checked against replays. Reminders for every game are in Settings."
-          />
-        </h3>
-        <RemindersTable bind:reminders={draft.reminders} />
-      </div>
+      {#if editorTab === "steps"}
+        <div class="panel" role="tabpanel" id="build-steps" aria-labelledby="build-steps-tab">
+          <table class="data-table">
+            <colgroup>
+              <col class="time-column" />
+              <col />
+              <col class="say-column" />
+              <col class="unit-column" />
+              <col class="count-column" />
+              <col class="actions-column" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th><span class="nowrap">Time<Info label="Time" text="Steps are sorted by time when saved." /></span></th>
+                <th>Text</th>
+                <th><span class="nowrap">Say<Info label="Say" text="Spoken instead of the text, if set." /></span></th>
+                <th>
+                  <span class="nowrap">Unit<Info
+                    label="Unit"
+                    text="What the step is checked against in replays. Empty: taken from the text. ⚠ marks names the checker doesn't know."
+                  /></span>
+                </th>
+                <th><span class="nowrap">Count<Info label="Count" text="Empty: from a ×N at the end of the text, else 1." align="end" /></span></th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each draft.steps as step, index (index)}
+                {@const isChecked = knownNames.has(normalizeName(effectiveUnit(step)))}
+                {@const isUnchecked = step.text.trim() !== "" && !isChecked}
+                <tr class:invalid={stepProblem(step) !== null}>
+                  <td><input bind:value={step.time} placeholder="m:ss" /></td>
+                  <td><input bind:value={step.text} /></td>
+                  <td><input bind:value={step.say} /></td>
+                  <td class="unit-cell">
+                    <!-- Marked rather than labelled, so rows keep one height. -->
+                    <input
+                      list="known-units"
+                      bind:value={step.unit}
+                      placeholder={splitCount(step.text)[0]}
+                      class:unchecked={isUnchecked}
+                      title={isUnchecked ? UNCHECKED_NOTE : ""}
+                    />
+                    {#if isUnchecked}<span class="flag warn unchecked-mark" aria-hidden="true">⚠&#xFE0E;</span>{/if}
+                  </td>
+                  <td><input bind:value={step.count} placeholder={String(splitCount(step.text)[1])} /></td>
+                  <td class="row-actions">
+                    <button class="icon" title="Duplicate step" aria-label="Duplicate step" onclick={() => duplicateStep(index)}>⧉</button>
+                    <button class="icon" title="Remove step" aria-label="Remove step" onclick={() => removeStep(index)}>✕</button>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+          <button class="add" onclick={addStep}>Add step</button>
+        </div>
+      {:else}
+        <div class="panel reminders" role="tabpanel" id="build-reminders" aria-labelledby="build-reminders-tab">
+          <p class="muted hint">
+            Spoken at their time while this build runs, e.g. "Scout" at 3:30; not checked against replays. For reminders
+            in every game, with or without a build, see
+            <button class="link" onclick={() => leaveDraft(showGeneral)}>In every game</button>.
+          </p>
+          <RemindersTable bind:reminders={draft.reminders} />
+        </div>
+      {/if}
 
       <div class="actions panel">
         <button class="primary" onclick={save} disabled={problem !== null || (editing.id !== null && !isDirty)}>
@@ -335,10 +369,23 @@
         {/if}
         {#if problem}<span class="error">{problem}</span>{:else if isDirty}<span class="muted">Unsaved changes</span>{/if}
       </div>
-      <p class="muted">Steps are sorted by time when saved.</p>
     {/if}
   </section>
 </main>
+
+{#snippet editorTabButton(target: "steps" | "reminders", label: string, count: number, hasProblem: boolean)}
+  <button
+    role="tab"
+    id="build-{target}-tab"
+    aria-controls="build-{target}"
+    aria-selected={editorTab === target}
+    class:active={editorTab === target}
+    onclick={() => (editorTab = target)}
+  >
+    {label} <span class="count">{count}</span>
+    {#if hasProblem}<span class="error" title="Has a problem">●</span>{/if}
+  </button>
+{/snippet}
 
 <style>
   main {
@@ -442,8 +489,41 @@
     display: flex;
     flex-direction: column;
   }
-  .reminders .heading {
-    margin-top: 0;
+  .hint {
+    font-size: 12px;
+    margin-bottom: var(--space-2);
+  }
+  .path {
+    font-size: 12px;
+    margin-left: auto;
+    overflow-wrap: anywhere;
+  }
+  /* Underlined tabs rather than boxes, so they read as views of one build, not actions. */
+  .editor-tabs {
+    display: flex;
+    gap: var(--space-1);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: calc(-1 * var(--space-2));
+  }
+  .editor-tabs button {
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    padding: var(--space-1) var(--space-3);
+    color: var(--muted);
+  }
+  .editor-tabs button:hover:not(:disabled) {
+    color: var(--text);
+    background: none;
+  }
+  .editor-tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .count {
+    color: var(--muted);
+    font-size: 12px;
   }
   /* Stays in view at the bottom while scrolling a long build. */
   .actions {
