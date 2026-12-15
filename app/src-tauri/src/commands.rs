@@ -33,6 +33,8 @@ pub struct GameRow {
     pub checkpoints: Vec<CheckpointRow>,
     /// Opening tags of the row's player and their opponents, by time.
     pub tags: Vec<TagRow>,
+    /// Players on other teams; empty for reference rows and watched games.
+    pub opponent_names: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -161,6 +163,7 @@ pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
             .iter()
             .map(|SummaryTag { is_own, tag }| tag_row(tag, *is_own))
             .collect(),
+        opponent_names: game.opponent_names,
     }
 }
 

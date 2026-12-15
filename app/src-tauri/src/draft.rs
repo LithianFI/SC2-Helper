@@ -100,6 +100,8 @@ pub fn save_build_from_game(
     let build = NewBuild {
         name: name.to_owned(),
         notes: Some(notes(&replay, player)),
+        // Any map: a build seen on one map is usually played on others too.
+        maps: Vec::new(),
         steps: steps.iter().map(new_build_step).collect(),
         reminders: Vec::new(),
     };

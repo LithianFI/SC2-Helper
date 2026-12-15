@@ -4,31 +4,46 @@
     cueSettings,
     generalReminders,
     listBuilds,
+    liveBuildOptions,
     selectBuild,
     setCueSettings,
+    setLiveBuildOptions,
     type BuildsView,
     type CueSettings,
     type LiveAlign,
+    type LiveBuildOptions,
     type Reminder,
   } from "./api";
+  import { knownMaps } from "./buildMaps";
   import { describeSchedule } from "./reminders";
-  import { SOON_SECONDS, chooseBuild, currentStepIndex, upcomingReminder as reminderAt } from "./buildProgress";
+  import {
+    SOON_SECONDS,
+    buildChoices,
+    chooseBuild,
+    currentStepIndex,
+    upcomingReminder as reminderAt,
+  } from "./buildProgress";
   import { gameTime } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
 
-  /** `liveMatchup` and `clock` come from the running game; both null outside one. `align` is the Live
-   * tab's layout, chosen here with the other Live options (the page arranges itself by it).
+  /** `liveMatchup`, `clock` and `liveBuild` come from the running game; null outside one (`liveBuild`
+   * is the build the cues follow). `align` is the Live tab's layout, chosen here with the other Live
+   * options (the page arranges itself by it). `playedMaps`: maps of own games, newest first.
    * `shownMatchup` reports the matchup on screen, for the overlay's preview. */
   let {
     liveMatchup,
     clock,
+    liveBuild,
+    playedMaps,
     align,
     onAlignChange,
     shownMatchup = $bindable(null),
   }: {
     liveMatchup: string | null;
     clock: number | null;
+    liveBuild: { id: string | null; isDrawn: boolean } | null;
+    playedMaps: string[];
     align: LiveAlign;
     onAlignChange: (next: LiveAlign) => void;
     shownMatchup?: string | null;
@@ -37,6 +52,7 @@
   const MAX_LEAD_SECONDS = 30;
 
   let cues = $state<CueSettings | null>(null);
+  let buildOptions = $state<LiveBuildOptions>({ map: null, isRoulette: false });
 
   let view = $state<BuildsView | null>(null);
   let general = $state<Reminder[]>([]);
@@ -47,8 +63,17 @@
 
   const matchups = $derived([...new Set(view?.builds.map((build) => build.matchup) ?? [])].sort());
   const matchup = $derived(liveMatchup ?? previewMatchup ?? matchups[0] ?? null);
-  const choices = $derived(view?.builds.filter((build) => build.matchup === matchup) ?? []);
-  const build = $derived(chooseBuild(view, matchup, matchup ? pickedIds[matchup] : undefined));
+  // The chosen map stays listed even if no game or build names it any more.
+  const maps = $derived(knownMaps(view?.builds ?? [], [...playedMaps, ...(buildOptions.map ? [buildOptions.map] : [])]));
+  const choices = $derived(buildChoices(view, matchup, buildOptions.map));
+  const build = $derived(
+    chooseBuild(view, matchup, buildOptions.map, {
+      liveId: liveMatchup ? liveBuild?.id : null,
+      pickedId: matchup ? pickedIds[matchup] : undefined,
+    }),
+  );
+  /** In a game, a roulette build is the game's: there is nothing to pick. */
+  const isDrawn = $derived(liveMatchup !== null && (liveBuild?.isDrawn ?? false));
   const currentIndex = $derived(currentStepIndex(build, clock));
   const nextStep = $derived(build?.steps[currentIndex + 1] ?? null);
   const upcomingReminder = $derived(reminderAt([...(build?.reminders ?? []), ...general], clock));
@@ -67,6 +92,15 @@
     if (!matchup) return;
     pickedIds[matchup] = id;
     selectBuild(matchup, id).catch((error) => (loadError = describeFailure("Could not choose that build.", error)));
+  }
+
+  async function saveBuildOptions(next: LiveBuildOptions) {
+    buildOptions = next;
+    try {
+      await setLiveBuildOptions(next);
+    } catch (error) {
+      loadError = describeFailure("Could not save the map and roulette choice.", error);
+    }
   }
 
   /** Set while the typed lead time is out of range; the saved one stays in use. */
@@ -104,6 +138,10 @@
       (current) => (cues = current),
       (error) => (loadError = describeFailure("Could not load the cue settings.", error)),
     );
+    liveBuildOptions().then(
+      (current) => (buildOptions = current),
+      (error) => (loadError = describeFailure("Could not load the map and roulette choice.", error)),
+    );
   });
 </script>
 
@@ -116,7 +154,10 @@
         {#each matchups as option (option)}<option value={option}>{option}</option>{/each}
       </select>
     {/if}
-    {#if choices.length > 0}
+    {#if isDrawn && build}
+      <span>{build.name}</span>
+      <span class="chip" title="Drawn at random for this game">Roulette</span>
+    {:else if choices.length > 0}
       <select value={build?.id} onchange={(event) => pick(event.currentTarget.value)}>
         {#each choices as choice (choice.id)}<option value={choice.id}>{choice.name}</option>{/each}
       </select>
@@ -152,6 +193,29 @@
       </select>
     </label>
     <button onclick={load} title="Read the build files again">Reload</button>
+  </div>
+  <div class="controls">
+    <label class="cue first" title="The game doesn't tell which map it is on: choose it to see the builds for it first">
+      Map
+      <select
+        value={buildOptions.map ?? ""}
+        onchange={(event) => saveBuildOptions({ ...buildOptions, map: event.currentTarget.value || null })}
+      >
+        <option value="">Any map</option>
+        {#each maps as map (map)}<option value={map}>{map}</option>{/each}
+      </select>
+    </label>
+    <label class="cue" title="Each game starts with a random build for its matchup (and map, if chosen)">
+      <input
+        type="checkbox"
+        checked={buildOptions.isRoulette}
+        onchange={(event) => saveBuildOptions({ ...buildOptions, isRoulette: event.currentTarget.checked })}
+      />
+      Build order roulette
+    </label>
+    {#if buildOptions.isRoulette && !isDrawn}
+      <span class="muted">A random build is drawn when a game starts.</span>
+    {/if}
   </div>
   {#if cues?.speechError}
     <ErrorNote failure={{ summary: "Steps can't be spoken.", detail: cues.speechError }} />
@@ -247,6 +311,9 @@
     align-items: center;
     gap: var(--space-1);
     margin-left: var(--space-3);
+  }
+  .cue.first {
+    margin-left: 0;
   }
   .cue input[type="number"] {
     width: 4em;

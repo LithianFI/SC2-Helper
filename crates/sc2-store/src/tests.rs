@@ -192,6 +192,7 @@ fn saved_game_is_listed_with_owner_view() {
     assert_eq!(games.len(), 1);
     let game = &games[0];
     assert_eq!(game.matchup.as_deref(), Some("PvZ"));
+    assert_eq!(game.opponent_names, ["p1"]);
     assert_eq!(
         (game.owner_race, game.owner_result),
         (Some(Race::Protoss), Some(GameResult::Win))

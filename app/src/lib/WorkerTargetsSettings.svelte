@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { MatchupTargets, WorkerTarget } from "./api";
+  import { BUILD_MATCHUPS } from "./matchups";
 
   /** `playedMatchups`: 1v1 matchups with own games, offered first. */
   let {
@@ -13,9 +14,7 @@
   const MAX_TARGETS = 8;
   const MAX_MINUTE = 60;
   const MAX_WORKERS = 200;
-  const RACES = ["P", "T", "Z"];
-  const OPPONENTS = ["Z", "T", "P", "R"];
-  const ALL_MATCHUPS = RACES.flatMap((race) => OPPONENTS.map((opponent) => `${race}v${opponent}`));
+  const ALL_MATCHUPS = BUILD_MATCHUPS;
   const NEW_TARGET_STEP = { minutes: 2, workers: 16 };
   const FIRST_TARGET = { minute: 5, workers: 44 };
 

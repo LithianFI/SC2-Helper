@@ -1,7 +1,8 @@
 //! Which games the app includes: game modes, 1v1 matchups and how far back; and which part of a game
 //! the stats cover. Games are always imported; these only decide what the lists and trends show, so
 //! changing them needs no re-import.
-//! Also the Live tab's layout, and after how many losses in a row a break is suggested.
+//! Also the Live tab's layout, after how many losses in a row a break is suggested, and how the
+//! games and opponents lists are sorted.
 
 use crate::game_time::{GamePhases, GameTime};
 use crate::library::Library;
@@ -24,6 +25,15 @@ const TILT_STREAK_SETTING: &str = "session.tilt_streak";
 /// Mirrors `session.ts`; 0 turns the suggestion off.
 const DEFAULT_TILT_STREAK: u32 = 3;
 const MAX_TILT_STREAK: u32 = 10;
+/// Stored as "date:desc" or "map:asc".
+const GAMES_SORT_SETTING: &str = "list.games_sort";
+const OPPONENTS_SORT_SETTING: &str = "list.opponents_sort";
+const SORT_SEPARATOR: char = ':';
+const DESCENDING: &str = "desc";
+const ASCENDING: &str = "asc";
+/// Mirror `listSort.ts`.
+const GAMES_SORT_KEYS: &[&str] = &["date", "map", "opponent", "opponentRace"];
+const OPPONENTS_SORT_KEYS: &[&str] = &["recent", "games", "name", "race"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -226,9 +236,139 @@ pub fn set_tilt_streak(library: State<'_, Library>, count: u32) -> Result<(), St
         .map_err(|error| error.to_string())
 }
 
+/// A list's sort column and direction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListSort {
+    pub key: String,
+    pub is_descending: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListSorts {
+    pub games: ListSort,
+    pub opponents: ListSort,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SortedList {
+    Games,
+    Opponents,
+}
+
+impl SortedList {
+    fn setting(self) -> &'static str {
+        match self {
+            Self::Games => GAMES_SORT_SETTING,
+            Self::Opponents => OPPONENTS_SORT_SETTING,
+        }
+    }
+
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Games => GAMES_SORT_KEYS,
+            Self::Opponents => OPPONENTS_SORT_KEYS,
+        }
+    }
+
+    /// Newest first: the first key, descending.
+    fn default_sort(self) -> ListSort {
+        ListSort {
+            key: self.keys()[0].to_owned(),
+            is_descending: true,
+        }
+    }
+
+    fn is_valid(self, sort: &ListSort) -> bool {
+        self.keys().contains(&sort.key.as_str())
+    }
+
+    /// Anything unreadable, including no value yet, means the default.
+    fn sort_from_setting(self, text: Option<&str>) -> ListSort {
+        text.and_then(|text| text.split_once(SORT_SEPARATOR))
+            .and_then(|(key, direction)| {
+                let is_descending = match direction {
+                    DESCENDING => true,
+                    ASCENDING => false,
+                    _ => return None,
+                };
+                Some(ListSort {
+                    key: key.to_owned(),
+                    is_descending,
+                })
+            })
+            .filter(|sort| self.is_valid(sort))
+            .unwrap_or_else(|| self.default_sort())
+    }
+}
+
+fn sort_to_setting(sort: &ListSort) -> String {
+    let direction = if sort.is_descending {
+        DESCENDING
+    } else {
+        ASCENDING
+    };
+    format!("{}{SORT_SEPARATOR}{direction}", sort.key)
+}
+
+#[tauri::command]
+pub fn list_sorts(library: State<'_, Library>) -> Result<ListSorts, String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let read = |list: SortedList| -> Result<ListSort, String> {
+        let value = store
+            .setting(list.setting())
+            .map_err(|error| error.to_string())?;
+        Ok(list.sort_from_setting(value.as_deref()))
+    };
+    Ok(ListSorts {
+        games: read(SortedList::Games)?,
+        opponents: read(SortedList::Opponents)?,
+    })
+}
+
+#[tauri::command]
+pub fn set_list_sort(
+    library: State<'_, Library>,
+    list: SortedList,
+    sort: ListSort,
+) -> Result<(), String> {
+    if !list.is_valid(&sort) {
+        return Err(format!("not a way to sort that list: {:?}", sort.key));
+    }
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    store
+        .set_setting(list.setting(), &sort_to_setting(&sort))
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn list_sort_round_trips_and_bad_values_mean_newest_first() {
+        let sort = ListSort {
+            key: "opponentRace".to_owned(),
+            is_descending: false,
+        };
+        let text = sort_to_setting(&sort);
+        assert_eq!(SortedList::Games.sort_from_setting(Some(&text)), sort);
+        for bad in [
+            None,
+            Some("map"),
+            Some("map:up"),
+            Some("race:asc"),
+            Some(""),
+        ] {
+            assert_eq!(
+                SortedList::Games.sort_from_setting(bad),
+                SortedList::Games.default_sort()
+            );
+        }
+        assert_eq!(SortedList::Opponents.default_sort().key, "recent");
+    }
 
     #[test]
     fn recency_round_trips_and_bad_values_mean_all() {

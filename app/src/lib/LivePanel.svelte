@@ -10,7 +10,8 @@
   import TiltNote from "./TiltNote.svelte";
 
   /** The latest session, for its record and a break suggestion between games. */
-  let { session }: { session: Session | null } = $props();
+  /** `playedMaps`: maps of own games, newest first, to choose the map from. */
+  let { session, playedMaps }: { session: Session | null; playedMaps: string[] } = $props();
 
   let view = $state<LiveView | null>(null);
   let align = $state<LiveAlign>("left");
@@ -55,7 +56,15 @@
 <main class:right={align === "right"}>
   <div class="guide">
     {#if alignError}<ErrorNote failure={alignError} />{/if}
-    <BuildGuide liveMatchup={game?.matchup ?? null} {clock} {align} onAlignChange={changeAlign} bind:shownMatchup={guideMatchup} />
+    <BuildGuide
+      liveMatchup={game?.matchup ?? null}
+      {clock}
+      liveBuild={game ? { id: game.buildId, isDrawn: game.isDrawnBuild } : null}
+      {playedMaps}
+      {align}
+      onAlignChange={changeAlign}
+      bind:shownMatchup={guideMatchup}
+    />
   </div>
 
   <aside>

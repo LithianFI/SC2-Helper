@@ -5,8 +5,10 @@
     libraryStatus,
     listGames,
     listReferenceRows,
+    listSorts,
     onLibraryChanged,
     setGameFilters,
+    setListSort,
     setTiltStreak,
     setWorkerTargets,
     workerTargets as loadWorkerTargets,
@@ -15,7 +17,9 @@
     type GameRecord,
     type GameTime,
     type LibraryStatus,
+    type ListSort,
     type MatchupTargets,
+    type SortedList,
   } from "./lib/api";
   import GameTimePicker from "./lib/GameTimePicker.svelte";
   import { WHOLE_GAME, minuteSpan, toRow } from "./lib/timeRange";
@@ -31,7 +35,10 @@
   import TrendsPage from "./lib/TrendsPage.svelte";
   import ProPage from "./lib/ProPage.svelte";
   import BuildsPage from "./lib/BuildsPage.svelte";
-  import OpponentsPage, { type SortOrder } from "./lib/OpponentsPage.svelte";
+  import OpponentsPage from "./lib/OpponentsPage.svelte";
+  import SortControl from "./lib/SortControl.svelte";
+  import { GAME_SORT_OPTIONS, NEWEST_FIRST, sortGames } from "./lib/listSort";
+  import { playedMaps } from "./lib/buildMaps";
   import LatestGameCard from "./lib/LatestGameCard.svelte";
   import { latestGameRecap } from "./lib/recap";
   import SessionCard from "./lib/SessionCard.svelte";
@@ -74,7 +81,7 @@
   let opponentToon = $state<string | null>(null);
   /** The Opponents list's search and order, kept while a game page is open in its place. */
   let opponentSearch = $state("");
-  let opponentSort = $state<SortOrder>("recent");
+  let sorts = $state<Record<SortedList, ListSort>>({ ...NEWEST_FIRST });
   let filters = $state<GameFilters>({
     includeTeamGames: false,
     hiddenMatchups: [],
@@ -126,7 +133,7 @@
   /** Ticks so a session stops counting as ongoing while the app sits open. */
   let nowUnix = $state(Date.now() / 1000);
   const session = $derived(latestSession(includedWholeGames, nowUnix, tiltStreak));
-  const visibleGames = $derived(
+  const filteredGames = $derived(
     includedGames.filter(
       (game) =>
         (showOtherGames || game.kind === "played") &&
@@ -134,6 +141,8 @@
         (opening === ALL_OPENINGS || game.tags.some((tag) => openingKey(tag.isOwn, tag.name) === opening)),
     ),
   );
+  const visibleGames = $derived(sortGames(filteredGames, sorts.games));
+  const mapsPlayed = $derived(playedMaps(records));
 
   async function refresh() {
     try {
@@ -181,6 +190,14 @@
     );
   }
 
+  function changeSort(list: SortedList, next: ListSort) {
+    sorts[list] = next;
+    setListSort(list, next).then(
+      () => (appError = null),
+      (error) => (appError = describeFailure("Could not save the sort order.", error)),
+    );
+  }
+
   function changeTiltStreak(next: number) {
     tiltStreak = next;
     setTiltStreak(next).then(
@@ -193,6 +210,10 @@
 
   onMount(() => {
     const ticker = setInterval(() => (nowUnix = Date.now() / 1000), CLOCK_TICK_MILLISECONDS);
+    listSorts().then(
+      (saved) => (sorts = saved),
+      (error) => (appError = describeFailure("Could not load the settings.", error)),
+    );
     loadTiltStreak().then(
       (saved) => (tiltStreak = saved),
       (error) => (appError = describeFailure("Could not load the settings.", error)),
@@ -275,7 +296,7 @@
 {/snippet}
 
 {#if tab === "live"}
-  <LivePanel {session} />
+  <LivePanel {session} playedMaps={mapsPlayed} />
 {:else if tab === "trends"}
   <TrendsPage
     games={includedGames}
@@ -291,12 +312,13 @@
     <OpponentsPage
       bind:selectedToon={opponentToon}
       bind:search={opponentSearch}
-      bind:sortOrder={opponentSort}
+      sort={sorts.opponents}
+      onSortChange={(next) => changeSort("opponents", next)}
       onOpenGame={(id) => (openGames.opponents = id)}
     />
   {/if}
 {:else if tab === "builds"}
-  <BuildsPage bind:this={buildsPage} />
+  <BuildsPage bind:this={buildsPage} playedMaps={mapsPlayed} />
 {:else if tab === "pro"}
   <ProPage {status} onOpenSettings={() => selectTab("settings")} />
 {:else if tab === "settings"}
@@ -342,6 +364,7 @@
         </select>
       </label>
       <GameTimePicker time={filters.gameTime} phases={filters.gamePhases} onChange={changeGameTime} />
+      <SortControl sort={sorts.games} options={GAME_SORT_OPTIONS} onChange={(next) => changeSort("games", next)} />
       <label>
         <input type="checkbox" bind:checked={showOtherGames} />
         Show observed games, games vs AI and games without an opponent

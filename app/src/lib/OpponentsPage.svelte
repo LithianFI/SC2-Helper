@@ -1,27 +1,27 @@
-<script lang="ts" module>
-  export type SortOrder = "recent" | "games" | "name";
-</script>
-
 <script lang="ts">
   import { onMount } from "svelte";
-  import { listOpponents, opponentGames, type OpponentGameRow, type OpponentRow } from "./api";
+  import { listOpponents, opponentGames, type ListSort, type OpponentGameRow, type OpponentRow } from "./api";
+  import { OPPONENT_SORT_OPTIONS, sortOpponents } from "./listSort";
+  import SortControl from "./SortControl.svelte";
   import { endedAt, gameTime } from "./format";
   import OpponentNotes from "./OpponentNotes.svelte";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
 
-  /** `selectedToon` opens that opponent, e.g. when coming from a game page. It, `search` and
-   * `sortOrder` are bindable so the parent keeps them while a game page replaces this one. */
+  /** `selectedToon` opens that opponent, e.g. when coming from a game page. It and `search` are
+   * bindable so the parent keeps them while a game page replaces this one; it saves `sort`. */
   let {
     selectedToon = $bindable(null),
     search = $bindable(""),
-    sortOrder = $bindable("recent"),
+    sort,
+    onSortChange,
     onOpenGame,
   }: {
     selectedToon?: string | null;
     search?: string;
-    sortOrder?: SortOrder;
+    sort: ListSort;
+    onSortChange: (next: ListSort) => void;
     onOpenGame: (gameId: number) => void;
   } = $props();
 
@@ -31,7 +31,7 @@
   let error = $state<Failure | null>(null);
 
   const selected = $derived(opponents.find((opponent) => opponent.toon === selectedToon) ?? null);
-  const shown = $derived(sorted(opponents.filter((opponent) => matches(opponent, search)), sortOrder));
+  const shown = $derived(sortOpponents(opponents.filter((opponent) => matches(opponent, search)), sort));
 
   function matches(opponent: OpponentRow, text: string): boolean {
     const wanted = text.trim().toLowerCase();
@@ -39,14 +39,6 @@
     return [opponent.name, ...opponent.otherNames, ...opponent.labels, opponent.note].some((value) =>
       value.toLowerCase().includes(wanted),
     );
-  }
-
-  function sorted(rows: OpponentRow[], order: SortOrder): OpponentRow[] {
-    const copy = [...rows];
-    if (order === "games") copy.sort((a, b) => b.games - a.games || b.lastPlayedUnix - a.lastPlayedUnix);
-    else if (order === "name") copy.sort((a, b) => a.name.localeCompare(b.name));
-    // "recent" is the order the list arrives in.
-    return copy;
   }
 
   onMount(() => {
@@ -80,14 +72,7 @@
 <main>
   <aside class="panel">
     <input class="search" placeholder="Search names, labels, notes" bind:value={search} />
-    <label class="sort">
-      Sort
-      <select bind:value={sortOrder}>
-        <option value="recent">Last played</option>
-        <option value="games">Most games</option>
-        <option value="name">Name</option>
-      </select>
-    </label>
+    <SortControl {sort} options={OPPONENT_SORT_OPTIONS} onChange={onSortChange} />
     <p class="muted count">{shown.length} of {opponents.length} players</p>
     <div class="list">
       {#each shown as opponent (opponent.toon)}
@@ -185,11 +170,6 @@
     top: var(--space-2);
     max-height: calc(100vh - 90px);
     box-sizing: border-box;
-  }
-  .sort {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
   }
   .count {
     margin: 0;

@@ -19,6 +19,8 @@ pub struct BuildOrder {
     pub matchup: String,
     pub name: String,
     pub notes: Option<String>,
+    /// The maps it is for, as replays name them; empty means any map.
+    pub maps: Vec<String>,
     /// Sorted by time.
     pub steps: Vec<BuildOrderStep>,
     pub reminders: Vec<Reminder>,
@@ -86,6 +88,8 @@ pub struct BuildFileError {
 struct BuildFile {
     name: String,
     notes: Option<String>,
+    #[serde(default)]
+    maps: Vec<String>,
     steps: Vec<StepFile>,
     #[serde(default)]
     reminders: Vec<ReminderFile>,
@@ -129,6 +133,7 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
         matchup: matchup.to_owned(),
         name: file.name,
         notes: file.notes,
+        maps: file.maps,
         steps,
         reminders: reminders::from_files(file.reminders)?,
     })
@@ -139,6 +144,8 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
 pub struct NewBuild {
     pub name: String,
     pub notes: Option<String>,
+    /// Empty means any map.
+    pub maps: Vec<String>,
     pub steps: Vec<NewBuildStep>,
     pub reminders: Vec<Reminder>,
 }
@@ -174,6 +181,8 @@ impl NewBuildStep {
 struct BuildFileOut<'a> {
     name: &'a str,
     notes: Option<&'a str>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    maps: &'a [String],
     steps: Vec<StepFileOut<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     reminders: Vec<ReminderFile>,
@@ -201,6 +210,7 @@ pub fn build_file_text(build: &NewBuild) -> Result<String, BuildError> {
     let file = BuildFileOut {
         name: &build.name,
         notes: build.notes.as_deref(),
+        maps: &build.maps,
         steps: build
             .steps
             .iter()
@@ -477,6 +487,7 @@ mod tests {
         NewBuild {
             name: "herO PvT – Washout LE".to_owned(),
             notes: Some("From herO vs \"Clem\"".to_owned()),
+            maps: vec!["Washout LE".to_owned(), "Old Sun Temple LE".to_owned()],
             steps: vec![
                 NewBuildStep {
                     at_seconds: 19.6,
@@ -529,6 +540,23 @@ mod tests {
             ]
         );
         assert_eq!(build.reminders, new_build().reminders);
+        assert_eq!(build.maps, new_build().maps);
+    }
+
+    #[test]
+    fn maps_are_optional_and_left_out_when_empty() {
+        let build = NewBuild {
+            maps: Vec::new(),
+            ..new_build()
+        };
+        let text = build_file_text(&build).unwrap();
+        assert!(!text.contains("maps"));
+        assert!(
+            parse_build("PvT/x.toml", "PvT", &text)
+                .unwrap()
+                .maps
+                .is_empty()
+        );
     }
 
     #[test]

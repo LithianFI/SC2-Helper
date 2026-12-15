@@ -26,6 +26,8 @@ export interface GameRecord {
   checkpoints: { minute: number; workers: number; income: number }[];
   /** Opening tags of this row's player and their opponents, by time. */
   tags: OpeningTag[];
+  /** Players on other teams; empty for reference rows and watched games. */
+  opponentNames: string[];
 }
 
 /** A game with its figures over one part of the game (see `timeRange.ts`); null where the game
@@ -252,6 +254,10 @@ export type LiveView =
       matchup: string | null;
       /** The 1v1 opponent's matches in the opponent database; several players can share a name. */
       knownOpponents: OpponentRow[];
+      /** The build the cues follow. */
+      buildId: string | null;
+      /** Drawn by build order roulette for this game. */
+      isDrawnBuild: boolean;
     }
   | { state: "error"; message: string };
 
@@ -275,6 +281,8 @@ export interface Build {
   matchup: string;
   name: string;
   notes: string | null;
+  /** Maps it is for, as replays name them; empty means any map. */
+  maps: string[];
   steps: BuildStep[];
   reminders: Reminder[];
 }
@@ -303,9 +311,19 @@ export const selectBuild = (matchup: string, id: string) => invoke<void>("select
 export interface BuildEdit {
   name: string;
   notes: string;
+  maps: string[];
   steps: { atSeconds: number; text: string; say: string; unit: string; count: number }[];
   reminders: Reminder[];
 }
+
+/** The map the user says they are on (the game can't tell), and whether each game draws a build. */
+export interface LiveBuildOptions {
+  map: string | null;
+  isRoulette: boolean;
+}
+export const liveBuildOptions = () => invoke<LiveBuildOptions>("live_build_options");
+export const setLiveBuildOptions = (options: LiveBuildOptions) =>
+  invoke<void>("set_live_build_options", { options });
 
 /** Saves over an existing build, keeping its file name. */
 export const saveBuild = (id: string, build: BuildEdit) => invoke<void>("save_build", { id, build });
@@ -394,6 +412,14 @@ export const setLiveAlign = (align: LiveAlign) => invoke<void>("set_live_align",
 /** Losses in a row after which a break is suggested; 0 = never. */
 export const tiltStreak = () => invoke<number>("tilt_streak");
 export const setTiltStreak = (count: number) => invoke<void>("set_tilt_streak", { count });
+/** A list's sort column (see `listSort.ts`) and direction. */
+export interface ListSort {
+  key: string;
+  isDescending: boolean;
+}
+export type SortedList = "games" | "opponents";
+export const listSorts = () => invoke<Record<SortedList, ListSort>>("list_sorts");
+export const setListSort = (list: SortedList, sort: ListSort) => invoke<void>("set_list_sort", { list, sort });
 export const setGameFilters = (filters: GameFilters) => invoke<void>("set_game_filters", { filters });
 
 /** Workers by m:00. */

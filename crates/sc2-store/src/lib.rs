@@ -124,6 +124,9 @@ pub struct GameSummary {
     pub owner_metrics: Option<PlayerMetrics>,
     /// Opening tags of the player the summary is for and of their opponents, by time.
     pub tags: Vec<SummaryTag>,
+    /// Names of the players on other teams, by player id; empty in reference summaries and
+    /// games the owner only watched.
+    pub opponent_names: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -270,7 +273,9 @@ impl Store {
         let mut checkpoints = self.owner_checkpoints(owner)?;
         let mut minutes = minutes::owner_minutes(&self.connection, owner)?;
         let mut tags = self.owner_tags(owner)?;
+        let mut opponent_names = self.owner_opponent_names(owner)?;
         for game in &mut games {
+            game.opponent_names = opponent_names.remove(&game.id).unwrap_or_default();
             if let Some(metrics) = &mut game.owner_metrics {
                 metrics.checkpoints = checkpoints.remove(&game.id).unwrap_or_default();
                 metrics.minutes = minutes.remove(&game.id).unwrap_or_default();
@@ -346,6 +351,26 @@ impl Store {
     }
 
     /// Tags of the owner and their opponents in every game the owner played, by game id.
+    /// Names of the players against the owner, by game id.
+    fn owner_opponent_names(&self, owner: ToonHandle) -> StoreResult<HashMap<i64, Vec<String>>> {
+        let mut statement = self.connection.prepare(
+            "SELECT p.game_id, p.name
+             FROM players p
+             JOIN players o ON o.game_id = p.game_id AND o.toon = ?1
+             WHERE p.team <> o.team
+             ORDER BY p.game_id, p.player_id",
+        )?;
+        let rows = statement.query_map([owner.to_string()], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut by_game: HashMap<i64, Vec<String>> = HashMap::new();
+        for row in rows {
+            let (game_id, name) = row?;
+            by_game.entry(game_id).or_default().push(name);
+        }
+        Ok(by_game)
+    }
+
     fn owner_tags(&self, owner: ToonHandle) -> StoreResult<HashMap<i64, Vec<SummaryTag>>> {
         let mut statement = self.connection.prepare(
             "SELECT t.game_id, t.tag, t.at_loop, t.detail, p.player_id = o.player_id
@@ -737,6 +762,7 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
         matchup: row.get(8)?,
         owner_metrics,
         tags: Vec::new(),
+        opponent_names: Vec::new(),
     })
 }
 

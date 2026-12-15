@@ -29,16 +29,22 @@
   import Info from "./Info.svelte";
   import RemindersTable from "./RemindersTable.svelte";
   import { remindersProblem } from "./reminders";
+  import { BUILD_MATCHUPS, matchupsFor } from "./matchups";
+  import { knownMaps } from "./buildMaps";
+  import { buildChoices } from "./buildProgress";
+  import MapPicker from "./MapPicker.svelte";
 
-  /** Builds are for 1v1s; R is a Random opponent. Protoss first, as the app started with it. */
+  /** `playedMaps`: maps of own games, newest first, to assign builds to. */
+  let { playedMaps }: { playedMaps: string[] } = $props();
+  const ANY_MAP = "";
+
+  /** Builds are for 1v1s, in `RACE_LETTERS` order. */
   const RACES = [
     { letter: "P", name: "Protoss" },
     { letter: "T", name: "Terran" },
     { letter: "Z", name: "Zerg" },
   ];
-  const OPPONENT_LETTERS = ["Z", "T", "P", "R"];
-  const matchupsFor = (letter: string) => OPPONENT_LETTERS.map((opponent) => `${letter}v${opponent}`);
-  const MATCHUPS = RACES.flatMap((race) => matchupsFor(race.letter));
+  const MATCHUPS = BUILD_MATCHUPS;
   const UNCHECKED_NOTE = "Not checked against replays: not a unit, structure or upgrade the checker knows";
 
   let view = $state<BuildsView | null>(null);
@@ -55,6 +61,8 @@
   let pendingSwitch = $state<(() => void) | null>(null);
   let isConfirmingDelete = $state(false);
   let newMatchup = $state(MATCHUPS[0]);
+  /** Lists only the builds for this map (and those for any map); `ANY_MAP` lists all. */
+  let mapFilter = $state(ANY_MAP);
   let error = $state<Failure | null>(null);
   /** A confirmation such as "Saved."; it fades after a few seconds. */
   let message = $state<string | null>(null);
@@ -72,9 +80,10 @@
   const problem = $derived(draft === null ? null : draftProblem(draft));
   const hasStepProblem = $derived(draft !== null && draft.steps.some((step) => stepProblem(step) !== null));
   const hasReminderProblem = $derived(draft !== null && remindersProblem(draft.reminders) !== null);
+  const maps = $derived(knownMaps(view?.builds ?? [], playedMaps));
   const groups = $derived(
     MATCHUPS.concat([...new Set((view?.builds ?? []).map((build) => build.matchup))].filter((m) => !MATCHUPS.includes(m)))
-      .map((matchup) => ({ matchup, builds: (view?.builds ?? []).filter((build) => build.matchup === matchup) }))
+      .map((matchup) => ({ matchup, builds: buildChoices(view, matchup, mapFilter === ANY_MAP ? null : mapFilter) }))
       .filter((group) => group.builds.length > 0),
   );
 
@@ -120,7 +129,8 @@
     isShowingGeneral = false;
     editorTab = "steps";
     editing = { id: null, matchup: newMatchup };
-    setDraft({ name: "", notes: "", steps: [emptyStep("0:20")], reminders: [] });
+    const maps = mapFilter === ANY_MAP ? [] : [mapFilter];
+    setDraft({ name: "", notes: "", maps, steps: [emptyStep("0:20")], reminders: [] });
     message = null;
   }
 
@@ -211,6 +221,10 @@
       </select>
       <button onclick={() => leaveDraft(startNew)}>New build</button>
     </div>
+    <select bind:value={mapFilter} aria-label="Show builds for map">
+      <option value={ANY_MAP}>All maps</option>
+      {#each maps as map (map)}<option value={map}>{map}</option>{/each}
+    </select>
     <h3 class="heading">Reminders</h3>
     <button class="list-item" class:active={isShowingGeneral} onclick={() => leaveDraft(showGeneral)}>
       In every game
@@ -224,6 +238,9 @@
           onclick={() => leaveDraft(() => open(build))}
         >
           {build.name}
+          {#if build.maps.length > 0}
+            <span class="chip muted" title={build.maps.join(", ")}>{build.maps.length === 1 ? "1 map" : `${build.maps.length} maps`}</span>
+          {/if}
           {#if view?.selected[build.matchup] === build.id}<span class="chip muted" title="Used on the Live tab">Live</span>{/if}
         </button>
       {/each}
@@ -271,6 +288,10 @@
         </div>
         <label>Name <input bind:value={draft.name} /></label>
         <label>Notes <textarea rows="2" bind:value={draft.notes}></textarea></label>
+        <div class="field-row">
+          <span>Maps</span>
+          <MapPicker bind:maps={draft.maps} knownMaps={maps} />
+        </div>
       </div>
 
       <!-- Readable names as values: WebKitGTK shows only the value, and the checker ignores spaces and case. -->
@@ -422,7 +443,8 @@
     gap: var(--space-3);
     align-items: center;
   }
-  label {
+  label,
+  .field-row {
     display: grid;
     grid-template-columns: 60px 1fr;
     align-items: center;

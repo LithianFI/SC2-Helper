@@ -15,6 +15,8 @@ export interface StepDraft {
 export interface BuildDraft {
   name: string;
   notes: string;
+  /** Empty means any map. */
+  maps: string[];
   steps: StepDraft[];
   reminders: ReminderDraft[];
 }
@@ -44,6 +46,7 @@ export function toDraft(build: Build): BuildDraft {
   return {
     name: build.name,
     notes: build.notes ?? "",
+    maps: [...build.maps],
     steps: build.steps.map((step) => {
       const [textUnit, textCount] = splitCount(step.text);
       return {
@@ -79,6 +82,7 @@ export function toEdit(draft: BuildDraft): BuildEdit {
   return {
     name: draft.name,
     notes: draft.notes,
+    maps: draft.maps,
     steps: draft.steps.map((step) => ({
       atSeconds: parseGameTime(step.time) ?? 0,
       text: step.text,

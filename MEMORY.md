@@ -73,6 +73,14 @@ self-hosted server to compare stats across the team (separate app).
   "Include Chrono Boosts" (on); they have no `unit`, so planned-vs-actual skips them (user).
 - Save as build: `draft_build` (estimated starts, ×N within 5 s, 6:00) → new `builds/<matchup>/<slug>.toml`; any race.
 - Builds tab: form editor (user choice; TOML comments lost on save); ids confined to `<matchup>/<file>.toml`.
+- Build `maps = [...]` (optional, empty = any map). The game can't tell the map, so the Live tab has an optional
+  hand-set map (`live.map`): choices = builds for it, then any-map ones (`build_choices` ≡ `buildChoices`).
+  Map list = own games' maps (newest first) + maps builds name. Builds tab map filter is not saved.
+- Build order roulette (`live.build_roulette`): drawn per game in `Announcer::load_build`, for that game only (user),
+  never twice in a row, not for replays. New game = Client API showed no game, or the clock went back (a failed
+  poll isn't one). `LiveView` carries `buildId`/`isDrawnBuild` so guide + overlay show what the cues follow.
+- List sorts saved as `list.games_sort` / `list.opponents_sort` ("key:desc"), default newest first. Games list
+  shows opponent names under the matchup (no room for a column at 1024). Settings lists all 9 replay matchups.
   Empty unit/count = from the text (`buildEdit.ts`). Leaving the tab asks; closing the window does not yet.
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)

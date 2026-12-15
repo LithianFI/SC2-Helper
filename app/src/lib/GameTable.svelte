@@ -116,6 +116,10 @@
           {:else if game.kind === "noOpponent"}<span class="chip muted">no opponent</span>
           {:else if game.kind === "versusAi"}<span class="chip muted">vs AI</span>
           {:else}{game.matchup ?? "–"}{/if}
+          {#if game.opponentNames.length > 0}
+            {@const names = game.opponentNames.join(", ")}
+            <span class="opponent muted" title={names}>{names}</span>
+          {/if}
         </td>
         <td class={game.result?.toLowerCase()}>{game.result ?? "–"}</td>
         <td class="tags"><TagChips tags={game.tags.filter((tag) => !tag.isOwn)} /></td>
@@ -131,6 +135,15 @@
 </table>
 
 <style>
+  /* Under the matchup, so the list needs no extra column at the narrowest window. */
+  .opponent {
+    display: block;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
   th {
     position: sticky;
     top: 0;

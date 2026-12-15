@@ -2,7 +2,7 @@
 //! `live-changed` event whenever what it sees changes.
 
 use crate::accounts::SharedFolders;
-use crate::cues::{Announcer, CueControl};
+use crate::cues::{Announcer, CueControl, LoadedBuild};
 use crate::live_record::BuildRecorder;
 use crate::opponents::{OpponentRow, opponent_row};
 use crate::overlay::Overlay;
@@ -39,6 +39,10 @@ pub enum LiveView {
         /// Who the 1v1 opponent's name matched in the opponent database, looked up when the
         /// game appeared. Several players can share a name; empty if never played.
         known_opponents: Vec<OpponentRow>,
+        /// The build the cues follow, so the pages show the same one.
+        build_id: Option<String>,
+        /// It was drawn by build order roulette for this game.
+        is_drawn_build: bool,
     },
     Error {
         message: String,
@@ -114,15 +118,18 @@ impl Poller {
                 Ok(LiveState::Game(game)) => Some(game),
                 _ => None,
             };
-            if let Some(game) = game {
-                announcer.on_game(game, store.as_ref());
+            match &state {
+                Ok(LiveState::Game(game)) => announcer.on_game(game, store.as_ref()),
+                Ok(_) => announcer.on_no_game(),
+                // A failed poll mid-game is not a new game.
+                Err(_) => {}
             }
             self.setup.overlay.set_in_game(game.is_some_and(is_played));
             if let Some(record) = recorder.observe(game, announcer.build_id(), now_unix()) {
                 save_live_build(store.as_ref(), &record);
             }
             let view = match state {
-                Ok(state) => to_view(state, &known_opponents),
+                Ok(state) => to_view(state, &known_opponents, announcer.loaded_build()),
                 Err(error) => LiveView::Error {
                     message: error.to_string(),
                 },
@@ -214,16 +221,26 @@ fn now_unix() -> i64 {
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
-fn to_view(state: LiveState, known_opponents: &[OpponentRow]) -> LiveView {
+fn to_view(
+    state: LiveState,
+    known_opponents: &[OpponentRow],
+    build: Option<LoadedBuild<'_>>,
+) -> LiveView {
     match state {
         LiveState::Offline => LiveView::Offline,
         LiveState::Menus => LiveView::Menus,
-        LiveState::Game(game) => game_view(game, known_opponents),
+        LiveState::Game(game) => game_view(game, known_opponents, build),
     }
 }
 
-fn game_view(game: LiveGame, known_opponents: &[OpponentRow]) -> LiveView {
+fn game_view(
+    game: LiveGame,
+    known_opponents: &[OpponentRow],
+    build: Option<LoadedBuild<'_>>,
+) -> LiveView {
     LiveView::Game {
+        build_id: build.as_ref().map(|build| build.id.to_owned()),
+        is_drawn_build: build.is_some_and(|build| build.is_drawn),
         phase: match game.phase {
             GamePhase::Loading => "loading",
             GamePhase::Playing => "playing",

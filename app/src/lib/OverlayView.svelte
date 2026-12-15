@@ -4,6 +4,7 @@
   import {
     generalReminders,
     listBuilds,
+    liveBuildOptions,
     liveState,
     onLiveChanged,
     onOverlayShown,
@@ -17,6 +18,8 @@
 
   let live = $state<LiveView | null>(null);
   let builds = $state<BuildsView | null>(null);
+  /** The Live tab's map, for the preview; in a game the cues' build is shown. */
+  let previewMap = $state<string | null>(null);
   let general = $state<Reminder[]>([]);
   let loadFailure = $state<Failure | null>(null);
   /** Set while previewing outside a game: the matchup the Live tab shows. */
@@ -27,7 +30,7 @@
   const matchup = $derived(game ? game.matchup : previewMatchup);
   /** A preview shows the build from its start. */
   const clock = $derived(game ? (game.phase === "loading" ? 0 : game.displayTime) : 0);
-  const build = $derived(chooseBuild(builds, matchup));
+  const build = $derived(chooseBuild(builds, matchup, previewMap, { liveId: game?.buildId }));
   const currentIndex = $derived(currentStepIndex(build, clock));
   const nextStep = $derived(build?.steps[currentIndex + 1] ?? null);
   const stepAfterNext = $derived(build?.steps[currentIndex + 2] ?? null);
@@ -36,7 +39,9 @@
   /** Builds can change between games, so they are read again each time the overlay appears. */
   async function loadBuilds() {
     try {
-      [builds, general] = await Promise.all([listBuilds(), generalReminders()]);
+      let options;
+      [builds, general, options] = await Promise.all([listBuilds(), generalReminders(), liveBuildOptions()]);
+      previewMap = options.map;
       loadFailure = null;
     } catch (error) {
       loadFailure = describeFailure("Could not read the builds.", error);

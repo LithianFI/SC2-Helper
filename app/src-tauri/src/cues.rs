@@ -1,7 +1,7 @@
 //! Spoken build-order cues: settings shared with the UI, and the announcer the live
 //! poller drives once per poll.
 
-use crate::builds::selected_build;
+use crate::builds::{read_live_build_options, roulette_build, selected_build};
 use crate::library::Library;
 use sc2_live::{
     BuildOrder, CueTracker, GamePhase, LiveGame, Reminder, load_general_reminders,
@@ -19,6 +19,8 @@ const MUTED_SETTING: &str = "cue.muted";
 const LEAD_SETTING: &str = "cue.lead_seconds";
 const DEFAULT_LEAD_SECONDS: f64 = 5.0;
 const MAX_LEAD_SECONDS: f64 = 30.0;
+/// The clock going back more than this means another game (or a replay rewound).
+const CLOCK_RESET_SECONDS: f64 = 2.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -124,8 +126,59 @@ pub struct Announcer {
     reminders: Vec<(f64, String)>,
     reminder_times: Vec<f64>,
     reminder_tracker: CueTracker,
-    /// The matchup (none in team games) and builds revision the cues were loaded for.
-    loaded_for: Option<(Option<String>, u64)>,
+    /// What the cues were loaded for.
+    loaded_for: Option<LoadKey>,
+    games: GameCounter,
+    /// The roulette build drawn for this game, kept when the builds are re-read.
+    drawn_id: Option<String>,
+    /// The roulette build of the game before, not to be drawn twice in a row.
+    previous_drawn_id: Option<String>,
+}
+
+/// Counts games, so each new one loads (and maybe draws) its build afresh. A game is new after
+/// the Client API showed no game, or when the clock goes back.
+#[derive(Debug)]
+struct GameCounter {
+    number: u64,
+    is_between_games: bool,
+    last_clock: f64,
+}
+
+impl Default for GameCounter {
+    fn default() -> Self {
+        Self {
+            number: 0,
+            is_between_games: true,
+            last_clock: 0.0,
+        }
+    }
+}
+
+impl GameCounter {
+    fn on_no_game(&mut self) {
+        self.is_between_games = true;
+    }
+
+    /// Notes a poll's clock; true if it belongs to a new game.
+    fn is_new_game(&mut self, clock: f64) -> bool {
+        let is_new = self.is_between_games || clock + CLOCK_RESET_SECONDS < self.last_clock;
+        if is_new {
+            self.number += 1;
+            self.is_between_games = false;
+        }
+        self.last_clock = clock;
+        is_new
+    }
+}
+
+/// The matchup (none in team games), builds revision and game the cues were loaded for.
+type LoadKey = (Option<String>, u64, u64);
+
+/// The build loaded for the game on screen.
+pub struct LoadedBuild<'a> {
+    pub id: &'a str,
+    /// Drawn by build order roulette, for this game only.
+    pub is_drawn: bool,
 }
 
 impl Announcer {
@@ -150,15 +203,31 @@ impl Announcer {
             reminder_times: Vec::new(),
             reminder_tracker: CueTracker::default(),
             loaded_for: None,
+            games: GameCounter::default(),
+            drawn_id: None,
+            previous_drawn_id: None,
+        }
+    }
+
+    /// Called when the Client API reports no game (not on a failed poll), so the next is new.
+    pub fn on_no_game(&mut self) {
+        self.games.on_no_game();
+    }
+
+    fn note_clock(&mut self, clock: f64) {
+        if self.games.is_new_game(clock) && self.drawn_id.is_some() {
+            self.previous_drawn_id = self.drawn_id.take();
         }
     }
 
     /// Speaks the steps and reminders that are due. Called once per poll while a game is on screen.
+    /// Loads the game's build from when it appears, so the loading screen shows it too.
     pub fn on_game(&mut self, game: &LiveGame, store: Option<&Store>) {
+        self.note_clock(game.display_time);
+        self.reload_if_changed(game, store);
         if game.phase != GamePhase::Playing {
             return;
         }
-        self.reload_if_changed(game.matchup(), store);
         let settings = self.control.settings();
         // Advance even when muted, so unmuting does not read out what was missed.
         let due_steps =
@@ -195,14 +264,26 @@ impl Announcer {
         self.build.as_ref().map(|build| build.id.as_str())
     }
 
-    fn reload_if_changed(&mut self, matchup: Option<String>, store: Option<&Store>) {
-        let key = (matchup, self.control.builds_revision());
+    pub fn loaded_build(&self) -> Option<LoadedBuild<'_>> {
+        self.build.as_ref().map(|build| LoadedBuild {
+            id: &build.id,
+            is_drawn: self.drawn_id.as_deref() == Some(build.id.as_str()),
+        })
+    }
+
+    fn reload_if_changed(&mut self, game: &LiveGame, store: Option<&Store>) {
+        let key = (
+            game.matchup(),
+            self.control.builds_revision(),
+            self.games.number,
+        );
         if self.loaded_for.as_ref() == Some(&key) {
             return;
         }
-        self.build = key.0.as_deref().and_then(|matchup| {
-            store.and_then(|store| selected_build(&self.builds_dir, store, matchup))
-        });
+        self.build = match (key.0.as_deref(), store) {
+            (Some(matchup), Some(store)) => self.load_build(store, matchup, game.is_replay),
+            _ => None,
+        };
         self.step_times = self.build.as_ref().map_or_else(Vec::new, |build| {
             build.steps.iter().map(|step| step.at_seconds).collect()
         });
@@ -223,10 +304,60 @@ impl Announcer {
     }
 }
 
+impl Announcer {
+    /// The picked build, or with roulette on in a game being played, the one drawn for it (drawn
+    /// once per game, and again only if its file is gone).
+    fn load_build(&mut self, store: &Store, matchup: &str, is_replay: bool) -> Option<BuildOrder> {
+        let options = read_live_build_options(store);
+        let map = options.map.as_deref();
+        if !options.is_roulette || is_replay {
+            self.drawn_id = None;
+            return selected_build(&self.builds_dir, store, matchup, map);
+        }
+        let kept = self.drawn_id.as_deref().and_then(|id| {
+            let (builds, _) = sc2_live::load_builds(&self.builds_dir);
+            builds
+                .into_iter()
+                .find(|build| build.id == id && build.matchup == matchup)
+        });
+        let build = kept.or_else(|| {
+            roulette_build(
+                &self.builds_dir,
+                matchup,
+                map,
+                self.previous_drawn_id.as_deref(),
+            )
+        });
+        self.drawn_id = build.as_ref().map(|build| build.id.clone());
+        build
+    }
+}
+
 /// Every time a reminder is due, with what to say then, sorted by time.
 fn spoken_schedule(reminders: Vec<Reminder>) -> Vec<(f64, String)> {
     reminder_schedule(&reminders)
         .into_iter()
         .map(|(time, index)| (time, reminders[index].spoken().to_owned()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_is_new_after_the_menus_or_when_the_clock_goes_back() {
+        let mut games = GameCounter::default();
+        let news: Vec<bool> = [0.0, 1.0, 300.0, 299.5]
+            .into_iter()
+            .map(|clock| games.is_new_game(clock))
+            .collect();
+        assert_eq!(news, [true, false, false, false]);
+        // A rematch straight from the score screen, or a replay rewound.
+        assert!(games.is_new_game(0.0));
+        games.on_no_game();
+        assert!(games.is_new_game(0.0));
+        assert!(!games.is_new_game(1.0));
+        assert_eq!(games.number, 3);
+    }
 }

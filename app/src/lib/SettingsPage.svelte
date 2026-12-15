@@ -6,10 +6,11 @@
   const DEFAULT_DAYS = 30;
   const MAX_DAYS = 3650;
   import { isOneVsOne } from "./filters";
+  import { REPLAY_MATCHUPS } from "./matchups";
   import ReplayFolderSettings from "./ReplayFolderSettings.svelte";
   import { MAX_TILT_STREAK } from "./session";
 
-  /** `games`: every game, unfiltered, so all played matchups can be listed. */
+  /** `games`: every game, unfiltered, so each matchup's games can be counted. */
   let {
     status,
     games,
@@ -36,7 +37,9 @@
       if (game.kind !== "played" || !game.matchup || !isOneVsOne(game.matchup)) continue;
       counts.set(game.matchup, (counts.get(game.matchup) ?? 0) + 1);
     }
-    return [...counts].sort(([a], [b]) => a.localeCompare(b));
+    // Every matchup, so another race can be set up before its first game; played ones first.
+    const unplayed = REPLAY_MATCHUPS.filter((matchup) => !counts.has(matchup)).map((matchup) => [matchup, 0] as const);
+    return [...[...counts].sort(([a], [b]) => a.localeCompare(b)), ...unplayed];
   });
   const teamGameCount = $derived(
     games.filter((game) => game.kind === "played" && game.matchup && !isOneVsOne(game.matchup)).length,
@@ -107,8 +110,6 @@
         />
         {matchup} <span class="muted">{count} played</span>
       </label>
-    {:else}
-      <p class="muted">No 1v1 games yet.</p>
     {/each}
   </section>
 
@@ -160,7 +161,7 @@
 
   <WorkerTargetsSettings
     targets={workerTargets}
-    playedMatchups={matchupCounts.map(([matchup]) => matchup)}
+    playedMatchups={matchupCounts.filter(([, count]) => count > 0).map(([matchup]) => matchup)}
     onChange={onWorkerTargetsChange}
   />
 

@@ -9,11 +9,31 @@ const REMINDER_SHOWN_BEFORE_SECONDS = 30;
 /** …until this long after, as "now". */
 const REMINDER_SHOWN_AFTER_SECONDS = 5;
 
-/** The build for `matchup`: the one picked here, else the one picked last, else the first. */
-export function chooseBuild(view: BuildsView | null, matchup: string | null, pickedId?: string): Build | null {
-  if (!view || !matchup) return null;
-  const choices = view.builds.filter((build) => build.matchup === matchup);
-  const id = pickedId ?? view.selected[matchup];
+/** Whether the build is meant for the map; any build suits when no map is chosen. */
+export const suitsMap = (build: Build, map: string | null) =>
+  map === null || build.maps.length === 0 || build.maps.includes(map);
+
+/** The matchup's builds for the map: those meant for it first, then those for any map.
+ * Mirrors `build_choices` in `builds.rs`. */
+export function buildChoices(view: BuildsView | null, matchup: string | null, map: string | null): Build[] {
+  if (!view || !matchup) return [];
+  const choices = view.builds.filter((build) => build.matchup === matchup && suitsMap(build, map));
+  if (map === null) return choices;
+  return [...choices.filter((build) => build.maps.length > 0), ...choices.filter((build) => build.maps.length === 0)];
+}
+
+/** The build for `matchup`: the one the live game loaded, else the one picked here, else the one
+ * picked last, else the first that suits the map. */
+export function chooseBuild(
+  view: BuildsView | null,
+  matchup: string | null,
+  map: string | null,
+  { liveId, pickedId }: { liveId?: string | null; pickedId?: string } = {},
+): Build | null {
+  const loaded = liveId ? view?.builds.find((build) => build.id === liveId) : undefined;
+  if (loaded) return loaded;
+  const choices = buildChoices(view, matchup, map);
+  const id = pickedId ?? (matchup ? view?.selected[matchup] : undefined);
   return choices.find((choice) => choice.id === id) ?? choices[0] ?? null;
 }
 
