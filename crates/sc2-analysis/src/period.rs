@@ -22,6 +22,7 @@ impl Period {
     }
 }
 
+#[cfg(test)]
 pub fn total_seconds(periods: &[Period]) -> f64 {
     // `sum()` of no floats is -0.0, which displays as "-0".
     periods
@@ -78,6 +79,37 @@ pub fn intersect(left: &[Period], right: &[Period]) -> Vec<Period> {
     result
 }
 
+pub const SECONDS_PER_MINUTE: f64 = 60.0;
+
+/// How many minute buckets a game of this length has: the last one may be partial.
+pub fn minute_count(game_end: GameLoop) -> usize {
+    (game_end.as_seconds() / SECONDS_PER_MINUTE).ceil() as usize
+}
+
+/// The minute bucket a moment falls in, clamped to the last of `minutes`.
+pub fn minute_of(at: GameLoop, minutes: usize) -> usize {
+    ((at.as_seconds() / SECONDS_PER_MINUTE) as usize).min(minutes.saturating_sub(1))
+}
+
+/// Seconds of `periods` falling in each of `minutes` game minutes. Overlapping periods
+/// (e.g. one per building) each count, as their totals do.
+pub fn seconds_by_minute(periods: &[Period], minutes: usize) -> Vec<f64> {
+    let mut buckets = vec![0.0; minutes];
+    for period in periods {
+        let (start, end) = (period.start.as_seconds(), period.end.as_seconds());
+        let first = (start / SECONDS_PER_MINUTE) as usize;
+        for (minute, bucket) in buckets.iter_mut().enumerate().skip(first) {
+            let from = start.max(minute as f64 * SECONDS_PER_MINUTE);
+            let to = end.min((minute + 1) as f64 * SECONDS_PER_MINUTE);
+            if to <= from {
+                break;
+            }
+            *bucket += to - from;
+        }
+    }
+    buckets
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,6 +133,26 @@ mod tests {
             vec![p(0, 10), p(20, 50)]
         );
         assert_eq!(subtract(&[p(0, 10)], &[]), vec![p(0, 10)]);
+    }
+
+    #[test]
+    fn splits_seconds_across_minutes() {
+        let at = |seconds: f64| GameLoop::from_seconds(seconds);
+        let periods = [
+            Period::new(at(50.0), at(130.0)),
+            Period::new(at(10.0), at(20.0)),
+        ];
+        let buckets = seconds_by_minute(&periods, 3);
+        let expected = [20.0, 60.0, 10.0];
+        for (bucket, want) in buckets.iter().zip(expected) {
+            assert!((bucket - want).abs() < 0.1, "{buckets:?}");
+        }
+    }
+
+    #[test]
+    fn counts_partial_last_minutes() {
+        assert_eq!(minute_count(GameLoop::from_seconds(121.0)), 3);
+        assert_eq!(minute_of(GameLoop::from_seconds(500.0), 3), 2);
     }
 
     #[test]

@@ -4,7 +4,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type GameKind = "played" | "observed" | "noOpponent" | "versusAi";
 
-export interface GameRow {
+/** A game as stored, with its time-based figures by game minute. `timeRange.ts` turns it into a
+ * `GameRow` for a chosen part of the game. */
+export interface GameRecord {
   id: number;
   owner: string;
   kind: GameKind;
@@ -14,15 +16,8 @@ export interface GameRow {
   matchup: string | null;
   race: string | null;
   result: "Win" | "Loss" | "Tie" | "Undecided" | null;
-  supplyBlockedSeconds: number | null;
-  chronoUsedPercent: number | null;
-  /** Zerg: share of Hatchery time under inject in the first minutes. */
-  injectUptimePercent: number | null;
-  probeIdlePercent: number | null;
-  spendingQuotient: number | null;
-  averageUnspent: number | null;
-  /** Minerals + gas per minute, averaged over the game. */
-  averageIncome: number | null;
+  /** Empty when the player has no metrics. */
+  minutes: MinuteRow[];
   secondBaseSeconds: number | null;
   thirdBaseSeconds: number | null;
   firstGasSeconds: number | null;
@@ -31,6 +26,50 @@ export interface GameRow {
   checkpoints: { minute: number; workers: number; income: number }[];
   /** Opening tags of this row's player and their opponents, by time. */
   tags: OpeningTag[];
+}
+
+/** A game with its figures over one part of the game (see `timeRange.ts`); null where the game
+ * has no such figure or none in that part. */
+export interface GameRow extends GameRecord {
+  supplyBlockedSeconds: number | null;
+  chronoUsedPercent: number | null;
+  /** Zerg: share of Hatchery time under inject. */
+  injectUptimePercent: number | null;
+  probeIdlePercent: number | null;
+  /** Zerg: share of Hatchery time sitting at three or more larvae. */
+  larvaIdlePercent: number | null;
+  spendingQuotient: number | null;
+  averageUnspent: number | null;
+  /** Minerals + gas per minute, averaged. */
+  averageIncome: number | null;
+  /** Share of the matchup's worker targets reached, of those the game lasted to. */
+  workerTargetsHitPercent: number | null;
+}
+
+/** One game minute `[m:00, m+1:00)`; the last may be partial. Race figures are null for other races. */
+export interface MinuteRow {
+  supplyBlockedSeconds: number;
+  /** Supply blocks that started in this minute. */
+  supplyBlocks: number;
+  /** At the minute's end, or the game's end in its last minute. */
+  workers: number;
+  /** Stats snapshots in the minute, and their banked and income totals, for averages. */
+  snapshots: number;
+  unspentTotal: number;
+  incomeTotal: number;
+  /** In casts: used, energy that came in, energy lost at full. */
+  chrono: { casts: number; available: number; wasted: number } | null;
+  /** Nexus time not making Probes, out of the time it could (below the worker target). */
+  probes: IdleMinute | null;
+  /** Hatchery time under inject, out of the time it could be. */
+  inject: { injects: number; injectedSeconds: number; possibleSeconds: number } | null;
+  /** Hatchery time at three or more larvae, out of its time. */
+  larvae: IdleMinute | null;
+}
+
+export interface IdleMinute {
+  idleSeconds: number;
+  possibleSeconds: number;
 }
 
 export interface OpeningTag {
@@ -58,7 +97,7 @@ export interface LibraryStatus {
   lastError: string | null;
 }
 
-export const listGames = () => invoke<GameRow[]>("list_games");
+export const listGames = () => invoke<GameRecord[]>("list_games");
 export const libraryStatus = () => invoke<LibraryStatus>("library_status");
 
 export interface ReferencePlayer {
@@ -84,7 +123,7 @@ export interface ReferenceGame {
 }
 
 /** Every player of every pro game as a row from that player's view, for benchmarks. */
-export const listReferenceRows = () => invoke<GameRow[]>("list_reference_rows");
+export const listReferenceRows = () => invoke<GameRecord[]>("list_reference_rows");
 export const listReferenceGames = () => invoke<ReferenceGame[]>("list_reference_games");
 export const addReferenceFolder = (path: string) => invoke<void>("add_reference_folder", { path });
 /** Also removes the folder's games from the library; the files stay. */
@@ -155,20 +194,6 @@ export interface TimeRange {
   endSeconds: number;
 }
 
-export interface ChronoSummary {
-  casts: number;
-  castsAvailable: number;
-  castsWasted: number;
-  targets: [string, number][];
-}
-
-export interface InjectSummary {
-  injects: number;
-  /** Null when no Hatchery had a Queen in the window. */
-  uptimePercent: number | null;
-  windowMinutes: number;
-}
-
 export interface GameDetail {
   map: string;
   endedAtUnix: number;
@@ -190,10 +215,8 @@ export interface GameDetail {
   series: StatsSeries;
   supplyBlocks: TimeRange[];
   probeGaps: TimeRange[];
-  chrono: ChronoSummary | null;
-  inject: InjectSummary | null;
-  spendingQuotient: number | null;
-  averageUnspent: number | null;
+  /** As in the games list. */
+  minutes: MinuteRow[];
   secondBaseSeconds: number | null;
   thirdBaseSeconds: number | null;
   tags: OpeningTag[];
@@ -340,7 +363,24 @@ export interface GameFilters {
   /** 1v1 matchups to leave out, e.g. "PvT". */
   hiddenMatchups: string[];
   recency: Recency;
+  /** The part of each game the stats cover. */
+  gameTime: GameTime;
+  gamePhases: GamePhases;
 }
+
+/** Where the mid and late game begin, in whole minutes. */
+export interface GamePhases {
+  midFromMinute: number;
+  lateFromMinute: number;
+}
+
+export type GameTime =
+  | { kind: "whole" }
+  | { kind: "early" }
+  | { kind: "mid" }
+  | { kind: "late" }
+  /** Minutes `[fromMinute, toMinute)`; `toMinute` null runs to the end of the game. */
+  | { kind: "custom"; fromMinute: number; toMinute: number | null };
 
 /** How far back the lists and trends look; Trends' "last N games" applies within it. */
 export type Recency = { kind: "all" } | { kind: "days"; count: number };
@@ -355,6 +395,22 @@ export const setLiveAlign = (align: LiveAlign) => invoke<void>("set_live_align",
 export const tiltStreak = () => invoke<number>("tilt_streak");
 export const setTiltStreak = (count: number) => invoke<void>("set_tilt_streak", { count });
 export const setGameFilters = (filters: GameFilters) => invoke<void>("set_game_filters", { filters });
+
+/** Workers by m:00. */
+export interface WorkerTarget {
+  minute: number;
+  workers: number;
+}
+
+export interface MatchupTargets {
+  /** E.g. "PvZ": the player's race first. */
+  matchup: string;
+  /** In time order. */
+  targets: WorkerTarget[];
+}
+
+export const workerTargets = () => invoke<MatchupTargets[]>("worker_targets");
+export const setWorkerTargets = (targets: MatchupTargets[]) => invoke<void>("set_worker_targets", { targets });
 
 export interface DraftPlayer {
   playerId: number;

@@ -10,6 +10,8 @@ use crate::period::Period;
 use sc2_model::{GameLoop, StatsSnapshot, UnitLife};
 
 pub const MAX_SUPPLY: i32 = 200;
+/// At or above this a player counts as maxed out: hardly any unit fits any more.
+const MAXED_SUPPLY: i32 = 198;
 
 /// Supply provided per structure or unit, for all races.
 const SUPPLY_PROVIDERS: &[(&str, i32)] = &[
@@ -69,6 +71,32 @@ pub fn cap_at(steps: &[(GameLoop, i32)], at: GameLoop) -> i32 {
 
 fn is_blocked(snapshot: &StatsSnapshot) -> bool {
     snapshot.supply_cap < MAX_SUPPLY && snapshot.supply_used >= snapshot.supply_cap
+}
+
+/// Merged periods where `holds` was true of the latest snapshot, from game start (the first
+/// snapshot is at loop 1) to `game_end`. `snapshots` must be one player's, in time order.
+pub fn while_snapshot(
+    snapshots: &[&StatsSnapshot],
+    game_end: GameLoop,
+    holds: impl Fn(&StatsSnapshot) -> bool,
+) -> Vec<Period> {
+    let mut periods = Vec::new();
+    for (index, snapshot) in snapshots.iter().enumerate() {
+        if !holds(snapshot) {
+            continue;
+        }
+        let until = snapshots.get(index + 1).map_or(game_end, |next| next.at);
+        let start = if index == 0 { GameLoop(0) } else { snapshot.at };
+        periods.push(Period::new(start, until.min(game_end)));
+    }
+    crate::period::merge(periods)
+}
+
+/// When the player was below maxed-out supply.
+pub fn not_maxed(snapshots: &[&StatsSnapshot], game_end: GameLoop) -> Vec<Period> {
+    while_snapshot(snapshots, game_end, |snapshot| {
+        snapshot.supply_used < MAXED_SUPPLY
+    })
 }
 
 /// `snapshots` must be one player's, in time order.

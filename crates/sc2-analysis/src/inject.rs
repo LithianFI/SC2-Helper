@@ -14,32 +14,31 @@ const INJECT_SECONDS: f64 = 29.0;
 const LARVAE_PER_INJECT: usize = 3;
 /// An inject's larvae appear within this of each other (0.4 s seen).
 const POP_WINDOW_SECONDS: f64 = 1.0;
-/// Only the early game counts: later on, players stop injecting once they're maxed out,
-/// which would make long games look worse.
-pub const INJECT_WINDOW_MINUTES: f64 = 10.0;
 
 /// Lair and Hive are morphs of a Hatchery, so they keep its unit type here.
-const HATCHERY: &str = "Hatchery";
-const LARVA: &str = "Larva";
+pub const HATCHERY: &str = "Hatchery";
+pub const LARVA: &str = "Larva";
 const QUEEN: &str = "Queen";
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Over the whole game; a time range is cut from these by minute.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct InjectUsage {
-    /// Injects that ran during the window.
-    pub injects: u32,
-    /// Summed over Hatcheries: time under inject, within the window.
-    pub injected_seconds: f64,
-    /// Summed over Hatcheries: time each was finished and a Queen existed, within the window.
-    pub possible_seconds: f64,
+    /// When each inject started.
+    pub starts: Vec<GameLoop>,
+    /// Per Hatchery (so they may overlap each other): time under inject.
+    pub injected: Vec<Period>,
+    /// Per Hatchery: time it was finished and a Queen existed.
+    pub possible: Vec<Period>,
 }
 
-pub fn inject_usage(units: &[UnitLife], player_id: u8, game_end: GameLoop) -> InjectUsage {
-    let mut usage = InjectUsage {
-        injects: 0,
-        injected_seconds: 0.0,
-        possible_seconds: 0.0,
-    };
-    let window_end = game_end.min(GameLoop::from_seconds(INJECT_WINDOW_MINUTES * 60.0));
+/// `not_maxed` must be merged; time maxed out doesn't count, as injects can't be spent then.
+pub fn inject_usage(
+    units: &[UnitLife],
+    player_id: u8,
+    not_maxed: &[Period],
+    game_end: GameLoop,
+) -> InjectUsage {
+    let mut usage = InjectUsage::default();
     let Some(first_queen) = first_queen(units, player_id) else {
         return usage;
     };
@@ -50,9 +49,10 @@ pub fn inject_usage(units: &[UnitLife], player_id: u8, game_end: GameLoop) -> In
         let Some(completed) = hatchery.completed_at else {
             continue;
         };
-        let end = hatchery.died_at.unwrap_or(game_end).min(window_end);
-        let available = [Period::new(completed.max(first_queen), end)];
-        if available[0].end <= available[0].start {
+        let end = hatchery.died_at.unwrap_or(game_end).min(game_end);
+        let available =
+            period::intersect(&[Period::new(completed.max(first_queen), end)], not_maxed);
+        if available.is_empty() {
             continue;
         }
         let injected: Vec<Period> = pops(units, hatchery)
@@ -63,13 +63,20 @@ pub fn inject_usage(units: &[UnitLife], player_id: u8, game_end: GameLoop) -> In
                     pop,
                 )
             })
-            .filter(|inject| inject.end > available[0].start && inject.start < available[0].end)
+            .filter(|inject| {
+                available
+                    .iter()
+                    .any(|part| inject.end > part.start && inject.start < part.end)
+            })
             .collect();
-        usage.injects += injected.len() as u32;
+        usage
+            .starts
+            .extend(injected.iter().map(|inject| inject.start));
         let covered = period::intersect(&period::merge(injected), &available);
-        usage.injected_seconds += period::total_seconds(&covered);
-        usage.possible_seconds += available[0].seconds();
+        usage.injected.extend(covered);
+        usage.possible.extend(available);
     }
+    usage.starts.sort();
     usage
 }
 
@@ -113,9 +120,14 @@ fn pops(units: &[UnitLife], hatchery: &UnitLife) -> Vec<GameLoop> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::period::total_seconds;
     use sc2_model::{MapPoint, UnitTag};
 
     const PLAYER: u8 = 1;
+    const EVERYTHING: [Period; 1] = [Period {
+        start: GameLoop(0),
+        end: GameLoop(u32::MAX),
+    }];
 
     fn unit(tag: u32, unit_type: &str, created: f64, creator: Option<u32>) -> UnitLife {
         let created_at = GameLoop::from_seconds(created);
@@ -150,31 +162,42 @@ mod tests {
         // Natural larvae, one at a time, are not injects.
         units.push(unit(99, LARVA, 140.0, Some(1)));
         units.push(unit(98, LARVA, 151.0, Some(1)));
-        let usage = inject_usage(&units, PLAYER, GameLoop::from_seconds(200.0));
-        assert_eq!(usage.injects, 2);
+        let usage = inject_usage(&units, PLAYER, &EVERYTHING, GameLoop::from_seconds(200.0));
+        assert_eq!(usage.starts.len(), 2);
         // Injected 101–159 of 100–200.
-        assert!((usage.injected_seconds - 58.0).abs() < 0.1, "{usage:?}");
-        assert!((usage.possible_seconds - 100.0).abs() < 0.1, "{usage:?}");
+        assert!(
+            (total_seconds(&usage.injected) - 58.0).abs() < 0.1,
+            "{usage:?}"
+        );
+        assert!(
+            (total_seconds(&usage.possible) - 100.0).abs() < 0.1,
+            "{usage:?}"
+        );
     }
 
     #[test]
-    fn only_the_first_ten_minutes_count() {
+    fn counts_the_whole_game() {
         let mut units = vec![unit(1, HATCHERY, 0.0, None), unit(2, QUEEN, 540.0, None)];
         let mut tag = 10;
-        // Runs 571–600 inside the window, then 600–629 outside.
         pop(&mut units, &mut tag, 1, 600.0);
         pop(&mut units, &mut tag, 1, 629.0);
-        let usage = inject_usage(&units, PLAYER, GameLoop::from_seconds(900.0));
-        assert_eq!(usage.injects, 1);
-        assert!((usage.injected_seconds - 29.0).abs() < 0.1, "{usage:?}");
-        assert!((usage.possible_seconds - 60.0).abs() < 0.1, "{usage:?}");
+        let usage = inject_usage(&units, PLAYER, &EVERYTHING, GameLoop::from_seconds(900.0));
+        assert_eq!(usage.starts.len(), 2);
+        assert!(
+            (total_seconds(&usage.injected) - 58.0).abs() < 0.1,
+            "{usage:?}"
+        );
+        assert!(
+            (total_seconds(&usage.possible) - 360.0).abs() < 0.1,
+            "{usage:?}"
+        );
     }
 
     #[test]
     fn no_queen_means_nothing_to_measure() {
         let units = vec![unit(1, HATCHERY, 0.0, None)];
-        let usage = inject_usage(&units, PLAYER, GameLoop::from_seconds(300.0));
-        assert_eq!(usage.possible_seconds, 0.0);
+        let usage = inject_usage(&units, PLAYER, &EVERYTHING, GameLoop::from_seconds(300.0));
+        assert!(usage.possible.is_empty());
     }
 
     #[test]
@@ -186,10 +209,16 @@ mod tests {
         ];
         let mut tag = 10;
         pop(&mut units, &mut tag, 3, 190.0);
-        let usage = inject_usage(&units, PLAYER, GameLoop::from_seconds(200.0));
-        assert_eq!(usage.injects, 1);
+        let usage = inject_usage(&units, PLAYER, &EVERYTHING, GameLoop::from_seconds(200.0));
+        assert_eq!(usage.starts.len(), 1);
         // 100–200 for the first, 150–200 for the second.
-        assert!((usage.possible_seconds - 150.0).abs() < 0.1, "{usage:?}");
-        assert!((usage.injected_seconds - 29.0).abs() < 0.1, "{usage:?}");
+        assert!(
+            (total_seconds(&usage.possible) - 150.0).abs() < 0.1,
+            "{usage:?}"
+        );
+        assert!(
+            (total_seconds(&usage.injected) - 29.0).abs() < 0.1,
+            "{usage:?}"
+        );
     }
 }

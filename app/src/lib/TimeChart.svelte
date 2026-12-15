@@ -3,7 +3,8 @@
 
   export interface ChartLine {
     label: string;
-    values: number[];
+    /** Null leaves a gap. */
+    values: (number | null)[];
     color: string;
     isDashed?: boolean;
   }

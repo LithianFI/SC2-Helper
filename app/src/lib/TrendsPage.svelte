@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { GameFilters, GameRow } from "./api";
+  import type { GameFilters, GameRow, GameTime } from "./api";
+  import GameTimePicker from "./GameTimePicker.svelte";
   import SettingsFilterNote from "./SettingsFilterNote.svelte";
   import { endedAt } from "./format";
   import TrendChart from "./TrendChart.svelte";
@@ -20,7 +21,14 @@
     proRows,
     filters,
     onEditFilters,
-  }: { games: GameRow[]; proRows: GameRow[]; filters: GameFilters; onEditFilters: () => void } = $props();
+    onGameTimeChange,
+  }: {
+    games: GameRow[];
+    proRows: GameRow[];
+    filters: GameFilters;
+    onEditFilters: () => void;
+    onGameTimeChange: (time: GameTime) => void;
+  } = $props();
 
   const ALL = "all";
   const RANGES = [
@@ -81,6 +89,7 @@
         {#each RANGES as range (range.label)}<option value={range.count}>{range.label}</option>{/each}
       </select>
     </label>
+    <GameTimePicker time={filters.gameTime} phases={filters.gamePhases} onChange={onGameTimeChange} />
     <SettingsFilterNote {filters} onEdit={onEditFilters} />
   </div>
 

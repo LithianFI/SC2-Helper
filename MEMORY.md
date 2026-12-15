@@ -99,13 +99,21 @@ self-hosted server to compare stats across the team (separate app).
 ## Analysis models (`sc2-analysis`)
 - Supply block: first snapshot with used >= cap (< 200) to the next cap raise or unblocked snapshot (~7 s late).
 - Chrono: cast charged to the Nexus with most energy (50 start, 0.7875/s, max 200); 0/1375 unexplained.
-- Inject uptime (`inject.rs`): larva groups → [pop − 29 s, pop] per Hatchery, from first Queen, first 10 min
-  only (user choice: late game skews it). Schema v8 columns `inject_*`; list column "Chrono / inject".
+- Inject uptime (`inject.rs`): larva groups → [pop − 29 s, pop] per Hatchery, from first Queen, whole game
+  (user, 2026-12-15; was first 10 min) but not while ≥198 supply. List column "Chrono / inject".
+- Idle larva (`larvae.rs`, Zerg tester idea): Hatchery time at ≥3 larvae (larva = creator Hatchery until its
+  Egg type change; verified 105 replays), not while ≥198 supply. Median own-library Zergs 31%, pros 25%.
 - Probe gaps: training reconstructed backwards from each birth (12 s, ×1.5 under Chrono, 20 s windows),
   per finished Nexus while workers < `worker_target` (70). Gaps < 0.5 s dropped.
 
 ## Store
 - `game_key` = end time + duration + sorted toons (copies stored once; revisit for the server).
+- Time-based metrics live only per game minute (`player_minutes`, schema v10 dropped the whole-game columns;
+  `minutes.rs`). Frontend `timeRange.ts` sums a span's minutes, then takes ratios/SQ (formula is TS-only now).
+  "Game time" filter (whole default, early/mid/late from `filter.game_phases` 6/12, custom whole minutes;
+  `game_time.rs`) on Games/Trends/game page, pros windowed alike; latest-game/session cards stay whole game.
+- Worker targets per matchup (`workers.targets` = "PvZ=5:44,7:66", whole minutes, ≤8): game page tiles +
+  dashed chart line, Trends "Worker targets hit (%)". No serde_json in the app crate (plain-text settings).
 - Bump `ANALYSIS_VERSION` when a metric changes → re-import. Kinds played/observed/no_opponent/vs_ai; only played in Trends.
 - Settings `filter.include_team_games`, `filter.hidden_matchups`, `filter.recency` ("all"/"days:N"; Trends'
   Last 20/50 within it). Filtering frontend-only (`filters.ts`). Games < 60 s stored, not listed (user).

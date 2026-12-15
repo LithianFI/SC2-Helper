@@ -3,9 +3,9 @@
 //! Commands do not say which Nexus cast the spell, so each cast is charged to the Nexus
 //! with the most energy, which is what the game does when several Nexuses are selected.
 
-use crate::period::Period;
+use crate::period::{self, Period};
 use sc2_model::{Command, GameLoop, UnitLife, UnitTag};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 // Balance values (LotV, patch 5.0.x).
 const CHRONO_ENERGY_COST: f64 = 50.0;
@@ -25,14 +25,19 @@ pub const NEXUS: &str = "Nexus";
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChronoUsage {
     pub casts: u32,
-    /// Cast count per target type (its type at the time, e.g. WarpGate), most used first.
-    pub targets: Vec<(String, u32)>,
-    /// Casts the player's Nexuses could have afforded over the game, used or not.
-    pub casts_available: f64,
-    /// Energy lost by sitting at the 200 cap, in casts.
-    pub casts_wasted: f64,
     /// Casts the energy model could not pay for; non-zero means the model is off.
     pub unexplained_casts: u32,
+    /// Casts, energy available and energy wasted at full, by game minute.
+    pub by_minute: Vec<ChronoMinute>,
+}
+
+/// One game minute of Chrono usage, in casts.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ChronoMinute {
+    pub casts: u32,
+    /// Energy that came in this minute (a new Nexus's starting energy included).
+    pub available: f64,
+    pub wasted: f64,
 }
 
 /// One cast: when, and its target's type at that moment (`WarpGate`, `Nexus`); `None` if
@@ -70,23 +75,26 @@ impl NexusEnergy {
     }
 }
 
-pub fn chrono_usage(
-    nexuses: &[&UnitLife],
-    casts: &[&Command],
-    units_by_tag: &HashMap<UnitTag, &UnitLife>,
-    game_end: GameLoop,
-) -> ChronoUsage {
+pub fn chrono_usage(nexuses: &[&UnitLife], casts: &[&Command], game_end: GameLoop) -> ChronoUsage {
     let mut pool: Vec<NexusEnergy> = nexuses
         .iter()
         .filter_map(|nexus| new_energy(nexus))
         .collect();
-    let mut wasted = 0.0;
+    let minutes = period::minute_count(game_end);
+    let mut by_minute = vec![ChronoMinute::default(); minutes];
     let mut unexplained_casts = 0;
+    // Advancing at each minute's end too keeps every stretch of regeneration within one minute.
+    let mut minute_ends = (1..minutes)
+        .map(|minute| GameLoop::from_seconds(minute as f64 * period::SECONDS_PER_MINUTE))
+        .peekable();
     for cast in casts {
-        wasted += pool
-            .iter_mut()
-            .map(|nexus| nexus.advance(cast.at))
-            .sum::<f64>();
+        while let Some(end) = minute_ends.next_if(|end| *end <= cast.at) {
+            let lost = advance_all(&mut pool, end);
+            by_minute[period::minute_of(end, minutes).saturating_sub(1)].wasted += lost;
+        }
+        let minute = period::minute_of(cast.at, minutes);
+        by_minute[minute].wasted += advance_all(&mut pool, cast.at);
+        by_minute[minute].casts += 1;
         let caster = pool
             .iter_mut()
             .filter(|nexus| nexus.is_active(cast.at))
@@ -96,17 +104,50 @@ pub fn chrono_usage(
             _ => unexplained_casts += 1,
         }
     }
-    wasted += pool
-        .iter_mut()
-        .map(|nexus| nexus.advance(game_end))
-        .sum::<f64>();
+    for end in minute_ends {
+        let lost = advance_all(&mut pool, end);
+        by_minute[period::minute_of(end, minutes).saturating_sub(1)].wasted += lost;
+    }
+    if let Some(last) = by_minute.last_mut() {
+        last.wasted += advance_all(&mut pool, game_end);
+    }
+    add_energy_by_minute(&mut by_minute, nexuses, game_end);
+    for minute in &mut by_minute {
+        minute.available /= CHRONO_ENERGY_COST;
+        minute.wasted /= CHRONO_ENERGY_COST;
+    }
 
     ChronoUsage {
         casts: casts.len() as u32,
-        targets: target_counts(casts, units_by_tag),
-        casts_available: total_energy(nexuses, game_end) / CHRONO_ENERGY_COST,
-        casts_wasted: wasted / CHRONO_ENERGY_COST,
         unexplained_casts,
+        by_minute,
+    }
+}
+
+/// Regenerates every Nexus up to `at`; returns the energy lost to the cap.
+fn advance_all(pool: &mut [NexusEnergy], at: GameLoop) -> f64 {
+    pool.iter_mut().map(|nexus| nexus.advance(at)).sum()
+}
+
+/// Adds each finished Nexus's starting energy and regeneration to the minutes they came in.
+fn add_energy_by_minute(by_minute: &mut [ChronoMinute], nexuses: &[&UnitLife], game_end: GameLoop) {
+    let minutes = by_minute.len();
+    let mut alive = Vec::new();
+    for nexus in nexuses {
+        let Some(from) = nexus.completed_at.filter(|from| *from < game_end) else {
+            continue;
+        };
+        by_minute[period::minute_of(from, minutes)].available += NEXUS_START_ENERGY;
+        alive.push(Period::new(
+            from,
+            nexus.died_at.unwrap_or(game_end).min(game_end),
+        ));
+    }
+    for (minute, seconds) in by_minute
+        .iter_mut()
+        .zip(period::seconds_by_minute(&alive, minutes))
+    {
+        minute.available += seconds * NEXUS_ENERGY_PER_SECOND;
     }
 }
 
@@ -118,19 +159,6 @@ fn new_energy(nexus: &UnitLife) -> Option<NexusEnergy> {
         energy: NEXUS_START_ENERGY,
         updated_at: available_from,
     })
-}
-
-/// Starting energy plus everything regenerated while alive, ignoring the cap.
-fn total_energy(nexuses: &[&UnitLife], game_end: GameLoop) -> f64 {
-    nexuses
-        .iter()
-        .filter_map(|nexus| {
-            let from = nexus.completed_at?;
-            let until = nexus.died_at.unwrap_or(game_end).min(game_end);
-            let alive = (until.as_seconds() - from.as_seconds()).max(0.0);
-            Some(NEXUS_START_ENERGY + alive * NEXUS_ENERGY_PER_SECOND)
-        })
-        .sum()
 }
 
 pub fn casts_with_targets(
@@ -147,20 +175,6 @@ pub fn casts_with_targets(
                 .map(|unit| type_at(unit, cast.at).to_owned()),
         })
         .collect()
-}
-
-fn target_counts(
-    casts: &[&Command],
-    units_by_tag: &HashMap<UnitTag, &UnitLife>,
-) -> Vec<(String, u32)> {
-    let mut counts: BTreeMap<String, u32> = BTreeMap::new();
-    for cast in casts_with_targets(casts, units_by_tag) {
-        let target = cast.target.unwrap_or_else(|| "Unknown".to_owned());
-        *counts.entry(target).or_default() += 1;
-    }
-    let mut sorted: Vec<(String, u32)> = counts.into_iter().collect();
-    sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    sorted
 }
 
 pub fn type_at(unit: &UnitLife, at: GameLoop) -> &str {
@@ -274,23 +288,44 @@ mod tests {
         }
     }
 
+    fn available(usage: &ChronoUsage) -> f64 {
+        usage.by_minute.iter().map(|minute| minute.available).sum()
+    }
+
+    fn wasted(usage: &ChronoUsage) -> f64 {
+        usage.by_minute.iter().map(|minute| minute.wasted).sum()
+    }
+
     #[test]
     fn idle_nexus_wastes_energy_at_cap() {
         let main = nexus(1, 0);
         // 50 start + 0.7875/s reaches 200 after ~190 s; 400 s gives ~165 energy over the cap.
+        let usage = chrono_usage(&[&main], &[], GameLoop::from_seconds(400.0));
+        assert_eq!(usage.casts, 0);
+        assert!((available(&usage) - (50.0 + 400.0 * 0.7875) / 50.0).abs() < 0.01);
+        assert!((wasted(&usage) - 3.3).abs() < 0.05, "{usage:?}");
+    }
+
+    #[test]
+    fn minutes_add_up_to_the_game() {
+        let main = nexus(1, 0);
+        let casts = [cast(30.0, 1), cast(250.0, 1)];
         let usage = chrono_usage(
             &[&main],
-            &[],
-            &HashMap::new(),
+            &casts.iter().collect::<Vec<_>>(),
             GameLoop::from_seconds(400.0),
         );
-        assert_eq!(usage.casts, 0);
-        assert!((usage.casts_available - (50.0 + 400.0 * 0.7875) / 50.0).abs() < 0.01);
-        assert!(
-            (usage.casts_wasted - 3.3).abs() < 0.05,
-            "{}",
-            usage.casts_wasted
-        );
+        assert_eq!(usage.by_minute.len(), 7);
+        assert!((available(&usage) - (50.0 + 400.0 * 0.7875) / 50.0).abs() < 0.01);
+        // 23.6 energy left at 30 s; 146.9 after the 250 s cast; full again at ~317 s.
+        let wasted_minutes: Vec<usize> = (0..7)
+            .filter(|&minute| usage.by_minute[minute].wasted > 0.0)
+            .collect();
+        assert_eq!(wasted_minutes, [5, 6], "{usage:?}");
+        assert_eq!(usage.by_minute[0].casts, 1);
+        assert_eq!(usage.by_minute[4].casts, 1);
+        // The first minute's energy: 50 to start plus 60 s of regeneration.
+        assert!((usage.by_minute[0].available - (50.0 + 60.0 * 0.7875) / 50.0).abs() < 0.01);
     }
 
     #[test]
@@ -299,11 +334,9 @@ mod tests {
         // One cast per ~63.5 s of regeneration keeps the Nexus below the cap.
         let casts: Vec<Command> = (0..6).map(|i| cast(f64::from(i) * 70.0, 1)).collect();
         let refs: Vec<&Command> = casts.iter().collect();
-        let units = HashMap::from([(UnitTag(1), &main)]);
-        let usage = chrono_usage(&[&main], &refs, &units, GameLoop::from_seconds(420.0));
+        let usage = chrono_usage(&[&main], &refs, GameLoop::from_seconds(420.0));
         assert_eq!((usage.casts, usage.unexplained_casts), (6, 0));
-        assert_eq!(usage.casts_wasted, 0.0);
-        assert_eq!(usage.targets, vec![("Nexus".to_owned(), 6)]);
+        assert_eq!(wasted(&usage), 0.0);
     }
 
     #[test]
@@ -311,12 +344,7 @@ mod tests {
         let main = nexus(1, 0);
         let casts = [cast(1.0, 1), cast(2.0, 1)];
         let refs: Vec<&Command> = casts.iter().collect();
-        let usage = chrono_usage(
-            &[&main],
-            &refs,
-            &HashMap::new(),
-            GameLoop::from_seconds(10.0),
-        );
+        let usage = chrono_usage(&[&main], &refs, GameLoop::from_seconds(10.0));
         assert_eq!(usage.unexplained_casts, 1);
     }
 }

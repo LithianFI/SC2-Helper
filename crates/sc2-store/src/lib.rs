@@ -1,12 +1,13 @@
 //! SQLite storage for imported games and their metrics. Holds summaries only;
 //! timelines are re-read from the replay file when needed (~10 ms).
 
+mod minutes;
 mod opponents;
 mod planned_builds;
 mod schema;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
-use sc2_analysis::{Checkpoint, Economy, InjectUsage, KeyTimings, OpeningTag, PlayerAnalysis};
+use sc2_analysis::{Checkpoint, KeyTimings, MinuteStats, OpeningTag, PlayerAnalysis};
 use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -100,19 +101,11 @@ pub struct NewGame<'a> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerMetrics {
-    pub supply_blocked_seconds: f64,
-    pub supply_block_count: u32,
-    pub chrono_casts: Option<u32>,
-    pub chrono_available: Option<f64>,
-    pub chrono_wasted: Option<f64>,
-    pub probe_idle_seconds: Option<f64>,
-    pub probe_nexus_seconds: Option<f64>,
-    /// Zerg only.
-    pub inject: Option<InjectUsage>,
-    pub economy: Option<Economy>,
     pub timings: KeyTimings,
     /// Workers and income at fixed game times, in time order.
     pub checkpoints: Vec<Checkpoint>,
+    /// Time-based figures by game minute, in order; a time range's values sum these.
+    pub minutes: Vec<MinuteStats>,
 }
 
 /// One game in the owner's list, with the owner's own result and metrics when they played.
@@ -275,10 +268,12 @@ impl Store {
         )?;
         let mut games: Vec<GameSummary> = rows.collect::<StoreResult<_>>()?;
         let mut checkpoints = self.owner_checkpoints(owner)?;
+        let mut minutes = minutes::owner_minutes(&self.connection, owner)?;
         let mut tags = self.owner_tags(owner)?;
         for game in &mut games {
             if let Some(metrics) = &mut game.owner_metrics {
                 metrics.checkpoints = checkpoints.remove(&game.id).unwrap_or_default();
+                metrics.minutes = minutes.remove(&game.id).unwrap_or_default();
             }
             game.tags = tags.remove(&game.id).unwrap_or_default();
         }
@@ -305,6 +300,7 @@ impl Store {
             Ok((player_id, team, summary))
         })?;
         let mut checkpoints = self.reference_checkpoints()?;
+        let mut minutes = minutes::reference_minutes(&self.connection)?;
         let tags = self.reference_tags()?;
         rows.map(|row| {
             let (player_id, team, mut summary) = row?;
@@ -312,6 +308,7 @@ impl Store {
                 metrics.checkpoints = checkpoints
                     .remove(&(summary.id, player_id))
                     .unwrap_or_default();
+                metrics.minutes = minutes.remove(&(summary.id, player_id)).unwrap_or_default();
             }
             summary.tags = tags
                 .get(&summary.id)
@@ -646,40 +643,21 @@ fn insert_analysis(
     game_id: i64,
     analysis: &PlayerAnalysis,
 ) -> StoreResult<()> {
-    let chrono = analysis.chrono.as_ref();
-    let probes = analysis.probe_production.as_ref();
-    let economy = analysis.economy.as_ref();
     let timings = &analysis.timings;
-    let inject = analysis.inject.as_ref();
     transaction.execute(
-        "INSERT INTO player_metrics (game_id, player_id, supply_blocked_seconds, supply_block_count, chrono_casts,
-                                     chrono_available, chrono_wasted, probe_idle_seconds, probe_nexus_seconds,
-                                     average_unspent, average_income, spending_quotient,
-                                     second_base_loop, third_base_loop, first_gas_loop, cybernetics_core_loop,
-                                     inject_count, inject_seconds, inject_possible_seconds)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+        "INSERT INTO player_metrics (game_id, player_id, second_base_loop, third_base_loop, first_gas_loop,
+                                     cybernetics_core_loop)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             game_id,
             analysis.player_id,
-            analysis.supply_blocked_seconds,
-            analysis.supply_blocks.len() as u32,
-            chrono.map(|usage| usage.casts),
-            chrono.map(|usage| usage.casts_available),
-            chrono.map(|usage| usage.casts_wasted),
-            probes.map(|production| production.idle_seconds),
-            probes.map(|production| production.nexus_seconds),
-            economy.map(|economy| economy.average_unspent),
-            economy.map(|economy| economy.average_income),
-            economy.map(|economy| economy.spending_quotient),
             timings.second_base.map(|at| at.0),
             timings.third_base.map(|at| at.0),
             timings.first_gas.map(|at| at.0),
             timings.cybernetics_core.map(|at| at.0),
-            inject.map(|usage| usage.injects),
-            inject.map(|usage| usage.injected_seconds),
-            inject.map(|usage| usage.possible_seconds),
         ],
     )?;
+    minutes::insert(transaction, game_id, analysis.player_id, &analysis.minutes)?;
     for tag in &analysis.opening {
         transaction.execute(
             "INSERT INTO player_tags (game_id, player_id, tag, at_loop, detail)
@@ -724,51 +702,28 @@ fn upsert_file(
 const GAME_SUMMARY_COLUMNS: &str =
     "g.id, g.kind, g.map, g.ended_at_unix, g.duration_loops, g.game_build,
     p.race, p.result, p.matchup,
-    m.supply_blocked_seconds, m.supply_block_count, m.chrono_casts, m.chrono_available,
-    m.chrono_wasted, m.probe_idle_seconds, m.probe_nexus_seconds,
-    m.average_unspent, m.average_income, m.spending_quotient,
-    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop,
-    m.inject_count, m.inject_seconds, m.inject_possible_seconds";
+    m.game_id IS NOT NULL,
+    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop";
 /// Columns selected after these start at this index.
-const GAME_SUMMARY_COLUMN_COUNT: usize = 26;
-
-fn inject_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<InjectUsage>> {
-    let (Some(injects), Some(injected_seconds), Some(possible_seconds)) =
-        (row.get(23)?, row.get(24)?, row.get(25)?)
-    else {
-        return Ok(None);
-    };
-    Ok(Some(InjectUsage {
-        injects,
-        injected_seconds,
-        possible_seconds,
-    }))
-}
+const GAME_SUMMARY_COLUMN_COUNT: usize = 14;
 
 fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummary> {
     let race: Option<String> = row.get(6)?;
     let result: Option<String> = row.get(7)?;
-    let supply_blocked: Option<f64> = row.get(9)?;
-    let owner_metrics = match supply_blocked {
-        Some(supply_blocked_seconds) => Some(PlayerMetrics {
-            supply_blocked_seconds,
-            supply_block_count: row.get(10)?,
-            chrono_casts: row.get(11)?,
-            chrono_available: row.get(12)?,
-            chrono_wasted: row.get(13)?,
-            probe_idle_seconds: row.get(14)?,
-            probe_nexus_seconds: row.get(15)?,
-            inject: inject_from_row(row)?,
-            economy: economy_from_row(row)?,
+    let has_metrics: bool = row.get(9)?;
+    let owner_metrics = if has_metrics {
+        Some(PlayerMetrics {
             timings: KeyTimings {
-                second_base: row.get::<_, Option<u32>>(19)?.map(GameLoop),
-                third_base: row.get::<_, Option<u32>>(20)?.map(GameLoop),
-                first_gas: row.get::<_, Option<u32>>(21)?.map(GameLoop),
-                cybernetics_core: row.get::<_, Option<u32>>(22)?.map(GameLoop),
+                second_base: row.get::<_, Option<u32>>(10)?.map(GameLoop),
+                third_base: row.get::<_, Option<u32>>(11)?.map(GameLoop),
+                first_gas: row.get::<_, Option<u32>>(12)?.map(GameLoop),
+                cybernetics_core: row.get::<_, Option<u32>>(13)?.map(GameLoop),
             },
             checkpoints: Vec::new(),
-        }),
-        None => None,
+            minutes: Vec::new(),
+        })
+    } else {
+        None
     };
     Ok(GameSummary {
         id: row.get(0)?,
@@ -807,20 +762,6 @@ fn tags_seen_by(game_tags: &[PlayerTag], player_id: u8, team: u8) -> Vec<Summary
             tag: tag.clone(),
         })
         .collect()
-}
-
-fn economy_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<Economy>> {
-    let average_unspent: Option<f64> = row.get(16)?;
-    let average_income: Option<f64> = row.get(17)?;
-    let spending_quotient: Option<f64> = row.get(18)?;
-    Ok(match (average_unspent, average_income, spending_quotient) {
-        (Some(average_unspent), Some(average_income), Some(spending_quotient)) => Some(Economy {
-            average_unspent,
-            average_income,
-            spending_quotient,
-        }),
-        _ => None,
-    })
 }
 
 /// Paths are stored as text; non-UTF-8 parts are replaced, which only matters for display.

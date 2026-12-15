@@ -8,9 +8,15 @@
     saveExport,
     type ExportKind,
     type GameDetail,
+    type GamePhases,
     type GameRow,
+    type GameTime,
+    type MatchupTargets,
     type OpponentRow,
   } from "./api";
+  import { targetLine } from "./workerTargets";
+  import GameTimePicker from "./GameTimePicker.svelte";
+  import { WHOLE_GAME, minuteSpan } from "./timeRange";
   import { exportFileStem, gameCardPng, gameJson } from "./gameExport";
   import OpponentNotes from "./OpponentNotes.svelte";
   import ErrorNote from "./ErrorNote.svelte";
@@ -28,7 +34,8 @@
 
   /** `row` is given for the owner's own games, which are then compared with `proRows`.
    * `backLabel` names where `onBack` goes, e.g. "Opponents". `playerId` picks whose view to show
-   * first (e.g. the player a reference filter matched); by default the owner's. */
+   * first (e.g. the player a reference filter matched); by default the owner's. `timeFilter` is the
+   * part of the game the figures cover, shared with the lists; without it, the whole game. */
   let {
     gameId,
     playerId = null,
@@ -37,6 +44,8 @@
     row = null,
     proRows = [],
     onOpenOpponent = () => {},
+    timeFilter = null,
+    workerTargets = [],
   }: {
     gameId: number;
     playerId?: number | null;
@@ -45,9 +54,15 @@
     row?: GameRow | null;
     proRows?: GameRow[];
     onOpenOpponent?: (toon: string) => void;
+    workerTargets?: MatchupTargets[];
+    timeFilter?: { time: GameTime; phases: GamePhases; onChange: (time: GameTime) => void } | null;
   } = $props();
 
+  const span = $derived(timeFilter === null ? WHOLE_GAME : minuteSpan(timeFilter.time, timeFilter.phases));
+
   let detail = $state<GameDetail | null>(null);
+  /** The shown player's matchup's worker targets. */
+  const targets = $derived(workerTargets.find((entry) => entry.matchup === detail?.matchup)?.targets ?? []);
   let isSavingBuild = $state(false);
   let loadError = $state<Failure | null>(null);
   /** This game's opponents as the opponent database knows them (own games only). */
@@ -56,6 +71,7 @@
   let editingToons = $state<string[]>([]);
 
   const CHART_HEIGHT = 160;
+  const SECONDS_PER_MINUTE = 60;
   const MESSAGE_MILLISECONDS = 5000;
   const EXPORT_FILTERS: Record<ExportKind, { name: string; extensions: string[] }> = {
     png: { name: "PNG image", extensions: ["png"] },
@@ -93,7 +109,7 @@
   const tiles = $derived(
     detail === null
       ? []
-      : gameTiles(detail, comparedRow).map((spec) => ({
+      : gameTiles(detail, comparedRow, span, targets).map((spec) => ({
           ...spec,
           pro: spec.metric === null || comparedRow === null ? null : proBenchmark(spec.metric, comparedRow.matchup),
         })),
@@ -204,6 +220,14 @@
       </section>
     {/each}
 
+    {#if timeFilter !== null}
+      <div class="game-time">
+        <GameTimePicker time={timeFilter.time} phases={timeFilter.phases} onChange={timeFilter.onChange} />
+        {#if span.from * SECONDS_PER_MINUTE >= detail.durationSeconds}
+          <span class="muted">The game ended before {span.from}:00, so there are no figures for this part.</span>
+        {/if}
+      </div>
+    {/if}
     <section class="panel tiles" aria-label="Game figures">
       {#each tileGroups as group (group.name)}
         <div class="group">
@@ -249,7 +273,12 @@
             title="Workers"
             height={CHART_HEIGHT}
             seconds={detail.series.seconds}
-            lines={[{ label: "Workers", values: detail.series.workers, color: CHART.accent }]}
+            lines={[
+              { label: "Workers", values: detail.series.workers, color: CHART.accent },
+              ...(targets.length > 0
+                ? [{ label: "Target", values: targetLine(detail.series.seconds, targets), color: CHART.muted, isDashed: true }]
+                : []),
+            ]}
             bands={{ ranges: detail.probeGaps, color: CHART.probeGapBand }}
           />
           <TimeChart
@@ -299,6 +328,12 @@
 </main>
 
 <style>
+  .game-time {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    margin-bottom: var(--space-2);
+  }
   main {
     padding: var(--space-3) var(--space-4);
   }

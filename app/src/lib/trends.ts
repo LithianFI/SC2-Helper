@@ -7,9 +7,11 @@ export type MetricKey =
   | "chronoUsed"
   | "injectUptime"
   | "nexusIdle"
+  | "larvaIdle"
   | "spendingQuotient"
   | "averageUnspent"
   | "workersAt6"
+  | "workerTargets"
   | "incomeAt8"
   | "secondBase"
   | "thirdBase";
@@ -59,6 +61,13 @@ export const METRICS: Record<MetricKey, TrendMetric> = {
     format: whole,
     isHigherBetter: false,
   },
+  larvaIdle: {
+    key: "larvaIdle",
+    label: "Idle larva (%)",
+    value: (game) => game.larvaIdlePercent,
+    format: whole,
+    isHigherBetter: false,
+  },
   spendingQuotient: {
     key: "spendingQuotient",
     label: "Spending quotient",
@@ -77,6 +86,13 @@ export const METRICS: Record<MetricKey, TrendMetric> = {
     key: "workersAt6",
     label: "Workers at 6:00",
     value: (game) => checkpoint(game, 6)?.workers ?? null,
+    format: whole,
+    isHigherBetter: true,
+  },
+  workerTargets: {
+    key: "workerTargets",
+    label: "Worker targets hit (%)",
+    value: (game) => game.workerTargetsHitPercent,
     format: whole,
     isHigherBetter: true,
   },

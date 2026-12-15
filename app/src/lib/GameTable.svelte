@@ -32,6 +32,8 @@
     chronoUsed: 50,
     injectUptime: 50,
     nexusIdle: 25,
+    // About the worst quarter of Zergs in this library's own games; pros sit near 25.
+    larvaIdle: 40,
   };
   const FLAG_NOTE = "⚠ marks games worse than three in four pro games in the matchup.";
 
@@ -55,6 +57,8 @@
   /** Chrono for Protoss, inject for Zerg: one column, as there is no room for two. */
   const macroMetric = (game: GameRow) =>
     game.chronoUsedPercent !== null ? METRICS.chronoUsed : METRICS.injectUptime;
+  /** Nexus idle for Protoss, idle larva for Zerg, likewise. */
+  const idleMetric = (game: GameRow) => (game.larvaIdlePercent !== null ? METRICS.larvaIdle : METRICS.nexusIdle);
 </script>
 
 {#snippet figure(text: string, reason: string | null)}
@@ -83,14 +87,14 @@
       <th class="num">
         Chrono / <span class="nowrap">inject<Info
           label="Chrono / inject"
-          text="Protoss: Chrono Boosts used out of those available. Zerg: Hatchery time under inject, first 10 minutes. {FLAG_NOTE}"
+          text="Protoss: Chrono Boosts used out of those available. Zerg: Hatchery time under inject. Over the chosen game time. {FLAG_NOTE}"
           align="end"
         /></span>
       </th>
       <th class="num">
-        Nexus <span class="nowrap">idle<Info
-          label="Nexus idle"
-          text="Nexus time not spent making Probes, while below 70 workers. {FLAG_NOTE}"
+        Nexus / larva <span class="nowrap">idle<Info
+          label="Nexus / larva idle"
+          text="Protoss: Nexus time not spent making Probes, while below 70 workers. Zerg: Hatchery time sitting at 3 or more larvae. Over the chosen game time. {FLAG_NOTE}"
           align="end"
         /></span>
       </th>
@@ -118,7 +122,7 @@
         <td class="num">{gameTime(game.durationSeconds)}</td>
         {@render figure(seconds(game.supplyBlockedSeconds), flagReason(game, METRICS.supplyBlocked))}
         {@render figure(percent(game.chronoUsedPercent ?? game.injectUptimePercent), flagReason(game, macroMetric(game)))}
-        {@render figure(percent(game.probeIdlePercent), flagReason(game, METRICS.nexusIdle))}
+        {@render figure(percent(game.probeIdlePercent ?? game.larvaIdlePercent), flagReason(game, idleMetric(game)))}
       </tr>
     {:else}
       <tr><td colspan="9" class="empty">{@render empty()}</td></tr>

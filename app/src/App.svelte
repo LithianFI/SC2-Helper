@@ -8,11 +8,17 @@
     onLibraryChanged,
     setGameFilters,
     setTiltStreak,
+    setWorkerTargets,
+    workerTargets as loadWorkerTargets,
     tiltStreak as loadTiltStreak,
     type GameFilters,
-    type GameRow,
+    type GameRecord,
+    type GameTime,
     type LibraryStatus,
+    type MatchupTargets,
   } from "./lib/api";
+  import GameTimePicker from "./lib/GameTimePicker.svelte";
+  import { WHOLE_GAME, minuteSpan, toRow } from "./lib/timeRange";
   import { includedGames as filterGames, settingsFilterParts } from "./lib/filters";
   import SettingsFilterNote from "./lib/SettingsFilterNote.svelte";
   import ErrorNote from "./lib/ErrorNote.svelte";
@@ -38,9 +44,9 @@
   const openingKey = (isOwn: boolean, name: string) => `${isOwn ? "own" : "opponent"}:${name}`;
 
   let status = $state<LibraryStatus | null>(null);
-  let games = $state<GameRow[]>([]);
-  /** Reference (pro) games, one row per player, for benchmarks. */
-  let proRows = $state<GameRow[]>([]);
+  let records = $state<GameRecord[]>([]);
+  /** Reference (pro) games, one per player, for benchmarks. */
+  let proRecords = $state<GameRecord[]>([]);
   /** Loading the game lists failed: shown on the Games tab, which depends on them. */
   let gamesError = $state<Failure | null>(null);
   /** Settings or library status failed: shown on every tab, as the settings tab is where it happens. */
@@ -69,11 +75,34 @@
   /** The Opponents list's search and order, kept while a game page is open in its place. */
   let opponentSearch = $state("");
   let opponentSort = $state<SortOrder>("recent");
-  let filters = $state<GameFilters>({ includeTeamGames: false, hiddenMatchups: [], recency: { kind: "all" } });
+  let filters = $state<GameFilters>({
+    includeTeamGames: false,
+    hiddenMatchups: [],
+    recency: { kind: "all" },
+    gameTime: { kind: "whole" },
+    gamePhases: { midFromMinute: 6, lateFromMinute: 12 },
+  });
+
+  let workerTargets = $state<MatchupTargets[]>([]);
+  const targetsFor = (matchup: string | null) =>
+    workerTargets.find((entry) => entry.matchup === matchup)?.targets ?? [];
+
+  // Figures over the chosen part of each game; pros' over the same part, so they compare.
+  const span = $derived(minuteSpan(filters.gameTime, filters.gamePhases));
+  const games = $derived(records.map((record) => toRow(record, span, targetsFor(record.matchup))));
+  const proRows = $derived(proRecords.map((record) => toRow(record, span, targetsFor(record.matchup))));
 
   // What the settings include; the Settings page itself sees every game.
   // "Now" is read when games or settings change, which is often enough for a range in days.
   const includedGames = $derived(filterGames(games, filters, Date.now() / 1000));
+  /** The latest game and session cards sum up whole games, whatever part the lists show. */
+  const includedWholeGames = $derived(
+    filterGames(
+      records.map((record) => toRow(record, WHOLE_GAME, targetsFor(record.matchup))),
+      filters,
+      Date.now() / 1000,
+    ),
+  );
   const matchups = $derived(
     [...new Set(includedGames.filter((game) => game.kind === "played").map((game) => game.matchup ?? ""))]
       .filter(Boolean)
@@ -92,11 +121,11 @@
     })),
   );
   // From what the settings include, not the list's filters: always the game just played.
-  const recap = $derived(latestGameRecap(includedGames));
+  const recap = $derived(latestGameRecap(includedWholeGames));
   let tiltStreak = $state(DEFAULT_TILT_STREAK);
   /** Ticks so a session stops counting as ongoing while the app sits open. */
   let nowUnix = $state(Date.now() / 1000);
-  const session = $derived(latestSession(includedGames, nowUnix, tiltStreak));
+  const session = $derived(latestSession(includedWholeGames, nowUnix, tiltStreak));
   const visibleGames = $derived(
     includedGames.filter(
       (game) =>
@@ -108,7 +137,7 @@
 
   async function refresh() {
     try {
-      [games, proRows] = await Promise.all([listGames(), listReferenceRows()]);
+      [records, proRecords] = await Promise.all([listGames(), listReferenceRows()]);
       gamesError = null;
       isLoaded = true;
     } catch (error) {
@@ -142,6 +171,16 @@
     );
   }
 
+  const changeGameTime = (gameTime: GameTime) => changeFilters({ ...filters, gameTime });
+
+  function changeWorkerTargets(next: MatchupTargets[]) {
+    workerTargets = next;
+    setWorkerTargets(next).then(
+      () => (appError = null),
+      (error) => (appError = describeFailure("Could not save the worker targets.", error)),
+    );
+  }
+
   function changeTiltStreak(next: number) {
     tiltStreak = next;
     setTiltStreak(next).then(
@@ -161,6 +200,10 @@
     gameFilters().then(
       (saved) => (filters = saved),
       (error) => (appError = describeFailure("Could not load the settings.", error)),
+    );
+    loadWorkerTargets().then(
+      (saved) => (workerTargets = saved),
+      (error) => (appError = describeFailure("Could not load the worker targets.", error)),
     );
     const unlisten = onLibraryChanged((next) => {
       status = next;
@@ -208,6 +251,8 @@
       row={games.find((game) => game.id === gameId) ?? null}
       {proRows}
       onOpenOpponent={openOpponent}
+      timeFilter={{ time: filters.gameTime, phases: filters.gamePhases, onChange: changeGameTime }}
+      {workerTargets}
     />
   {/key}
 {/snippet}
@@ -232,7 +277,13 @@
 {#if tab === "live"}
   <LivePanel {session} />
 {:else if tab === "trends"}
-  <TrendsPage games={includedGames} {proRows} {filters} onEditFilters={() => selectTab("settings")} />
+  <TrendsPage
+    games={includedGames}
+    {proRows}
+    {filters}
+    onEditFilters={() => selectTab("settings")}
+    onGameTimeChange={changeGameTime}
+  />
 {:else if tab === "opponents"}
   {#if openGames.opponents !== undefined}
     {@render gamePage(openGames.opponents, "Opponents")}
@@ -249,7 +300,16 @@
 {:else if tab === "pro"}
   <ProPage {status} onOpenSettings={() => selectTab("settings")} />
 {:else if tab === "settings"}
-  <SettingsPage {status} {games} {filters} onChange={changeFilters} {tiltStreak} onTiltStreakChange={changeTiltStreak} />
+  <SettingsPage
+    {status}
+    {games}
+    {filters}
+    onChange={changeFilters}
+    {tiltStreak}
+    onTiltStreakChange={changeTiltStreak}
+    {workerTargets}
+    onWorkerTargetsChange={changeWorkerTargets}
+  />
 {:else if openGames.games !== undefined}
   {@render gamePage(openGames.games, "Games")}
 {:else}
@@ -281,6 +341,7 @@
           {/each}
         </select>
       </label>
+      <GameTimePicker time={filters.gameTime} phases={filters.gamePhases} onChange={changeGameTime} />
       <label>
         <input type="checkbox" bind:checked={showOtherGames} />
         Show observed games, games vs AI and games without an opponent
@@ -307,8 +368,9 @@
   }
   .filters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-5);
+    gap: var(--space-2) var(--space-5);
     margin-bottom: var(--space-3);
   }
   label {

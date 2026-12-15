@@ -1,5 +1,7 @@
 use super::*;
-use sc2_analysis::{Checkpoint, Economy, InjectUsage, KeyTimings, OpeningTag, Period};
+use sc2_analysis::{
+    Checkpoint, ChronoMinute, IdleMinute, InjectMinute, KeyTimings, MinuteStats, OpeningTag, Period,
+};
 use sc2_model::{Player, ToonHandle};
 
 const OWNER: ToonHandle = ToonHandle {
@@ -48,30 +50,66 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
     PlayerAnalysis {
         player_id,
         supply_blocks: vec![Period::new(GameLoop(0), GameLoop::from_seconds(blocked))],
-        supply_blocked_seconds: blocked,
         checkpoints: vec![Checkpoint {
             at: GameLoop(5376),
             workers: 30,
             income: 1200,
         }],
-        economy: Some(Economy {
-            average_unspent: 400.0,
-            average_income: 1500.0,
-            spending_quotient: 80.0,
-        }),
         timings: KeyTimings {
             second_base: Some(GameLoop(1960)),
             ..KeyTimings::default()
         },
         chrono: None,
         probe_production: None,
-        inject: Some(InjectUsage {
-            injects: 12,
-            injected_seconds: 300.0,
-            possible_seconds: 450.0,
-        }),
+        inject: None,
+        larvae: None,
         opening: vec![opening_tag(player_id)],
+        minutes: minutes(blocked),
     }
+}
+
+/// Two minutes, `blocked` seconds supply blocked in all; the second carries every race's figures.
+fn minutes(blocked: f64) -> Vec<MinuteStats> {
+    let first = MinuteStats {
+        supply_blocked_seconds: blocked,
+        supply_blocks: 1,
+        workers: 16,
+        snapshots: 8,
+        unspent_total: 1200.0,
+        income_total: 4000.0,
+        ..MinuteStats::default()
+    };
+    let second = MinuteStats {
+        workers: 22,
+        chrono: Some(ChronoMinute {
+            casts: 1,
+            available: 1.5,
+            wasted: 0.25,
+        }),
+        probes: Some(IdleMinute {
+            idle_seconds: 3.0,
+            possible_seconds: 60.0,
+        }),
+        inject: Some(InjectMinute {
+            injects: 2,
+            injected_seconds: 40.0,
+            possible_seconds: 55.0,
+        }),
+        larvae: Some(IdleMinute {
+            idle_seconds: 10.0,
+            possible_seconds: 50.0,
+        }),
+        ..MinuteStats::default()
+    };
+    vec![first, second]
+}
+
+fn blocked_seconds(metrics: &PlayerMetrics) -> f64 {
+    metrics
+        .minutes
+        .iter()
+        .map(|minute| minute.supply_blocked_seconds)
+        .sum()
 }
 
 /// Player 1 (the opponent in own games) opens earlier than player 2.
@@ -95,10 +133,19 @@ fn tag_view(tags: &[SummaryTag]) -> Vec<(bool, &str)> {
 }
 
 /// Takes a database back to before schema version 5 (and so before later ones), to test upgrades.
-const UNDO_VERSION_5: &str = "DROP TABLE live_builds; DROP TABLE game_builds;
-    ALTER TABLE player_metrics DROP COLUMN inject_count;
-    ALTER TABLE player_metrics DROP COLUMN inject_seconds;
-    ALTER TABLE player_metrics DROP COLUMN inject_possible_seconds;
+/// Version 10's dropped columns come back empty; version 8 adds the inject ones itself.
+const UNDO_VERSION_5: &str = "DROP TABLE player_minutes;
+    ALTER TABLE player_metrics ADD COLUMN supply_blocked_seconds REAL;
+    ALTER TABLE player_metrics ADD COLUMN supply_block_count INTEGER;
+    ALTER TABLE player_metrics ADD COLUMN chrono_casts INTEGER;
+    ALTER TABLE player_metrics ADD COLUMN chrono_available REAL;
+    ALTER TABLE player_metrics ADD COLUMN chrono_wasted REAL;
+    ALTER TABLE player_metrics ADD COLUMN probe_idle_seconds REAL;
+    ALTER TABLE player_metrics ADD COLUMN probe_nexus_seconds REAL;
+    ALTER TABLE player_metrics ADD COLUMN average_unspent REAL;
+    ALTER TABLE player_metrics ADD COLUMN average_income REAL;
+    ALTER TABLE player_metrics ADD COLUMN spending_quotient REAL;
+    DROP TABLE live_builds; DROP TABLE game_builds;
     DROP TABLE opponent_notes; DROP TABLE opponent_labels; DROP TABLE player_tags;
     DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
 
@@ -149,10 +196,7 @@ fn saved_game_is_listed_with_owner_view() {
         (game.owner_race, game.owner_result),
         (Some(Race::Protoss), Some(GameResult::Win))
     );
-    assert_eq!(
-        game.owner_metrics.as_ref().unwrap().supply_blocked_seconds,
-        12.0
-    );
+    assert_eq!(blocked_seconds(game.owner_metrics.as_ref().unwrap()), 12.0);
     assert!(
         store.games(OPPONENT).unwrap().is_empty(),
         "listed per owner"
@@ -263,7 +307,7 @@ fn reference_games_give_a_summary_per_player() {
             let metrics = row.owner_metrics.as_ref().unwrap();
             (
                 row.matchup.as_deref(),
-                metrics.supply_blocked_seconds,
+                blocked_seconds(metrics),
                 metrics.checkpoints.len(),
             )
         })
@@ -389,14 +433,13 @@ fn settings_round_trip_and_overwrite() {
 }
 
 #[test]
-fn economy_inject_timings_and_checkpoints_round_trip() {
+fn minutes_timings_and_checkpoints_round_trip() {
     let mut store = Store::open_in_memory().unwrap();
     save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
     let games = store.games(OWNER).unwrap();
     let metrics = games[0].owner_metrics.as_ref().unwrap();
     let expected = analysis(2, 12.0);
-    assert_eq!(metrics.economy, expected.economy);
-    assert_eq!(metrics.inject, expected.inject);
+    assert_eq!(metrics.minutes, expected.minutes);
     assert_eq!(metrics.timings, expected.timings);
     assert_eq!(metrics.checkpoints, expected.checkpoints);
 }

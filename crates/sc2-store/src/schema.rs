@@ -4,7 +4,7 @@ use rusqlite::Connection;
 /// Add a step here when the schema changes.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
-    SCHEMA_V9,
+    SCHEMA_V9, SCHEMA_V10,
 ];
 
 #[cfg(test)]
@@ -176,6 +176,48 @@ CREATE TABLE game_builds (
     game_key TEXT PRIMARY KEY,
     build_id TEXT NOT NULL
 );
+";
+
+/// Time-based figures by game minute, so any time range can be worked out; they replace the
+/// whole-game columns. Filled by re-importing, which the analysis version bump that came with
+/// this triggers.
+const SCHEMA_V10: &str = "
+CREATE TABLE player_minutes (
+    game_id                 INTEGER NOT NULL,
+    player_id               INTEGER NOT NULL,
+    minute                  INTEGER NOT NULL,
+    supply_blocked_seconds  REAL NOT NULL,
+    supply_blocks           INTEGER NOT NULL,
+    workers                 INTEGER NOT NULL,
+    snapshots               INTEGER NOT NULL,
+    unspent_total           REAL NOT NULL,
+    income_total            REAL NOT NULL,
+    chrono_casts            INTEGER,
+    chrono_available        REAL,
+    chrono_wasted           REAL,
+    probe_idle_seconds      REAL,
+    probe_possible_seconds  REAL,
+    injects                 INTEGER,
+    inject_seconds          REAL,
+    inject_possible_seconds REAL,
+    larva_idle_seconds      REAL,
+    larva_possible_seconds  REAL,
+    PRIMARY KEY (game_id, player_id, minute),
+    FOREIGN KEY (game_id, player_id) REFERENCES players (game_id, player_id) ON DELETE CASCADE
+);
+ALTER TABLE player_metrics DROP COLUMN supply_blocked_seconds;
+ALTER TABLE player_metrics DROP COLUMN supply_block_count;
+ALTER TABLE player_metrics DROP COLUMN chrono_casts;
+ALTER TABLE player_metrics DROP COLUMN chrono_available;
+ALTER TABLE player_metrics DROP COLUMN chrono_wasted;
+ALTER TABLE player_metrics DROP COLUMN probe_idle_seconds;
+ALTER TABLE player_metrics DROP COLUMN probe_nexus_seconds;
+ALTER TABLE player_metrics DROP COLUMN average_unspent;
+ALTER TABLE player_metrics DROP COLUMN average_income;
+ALTER TABLE player_metrics DROP COLUMN spending_quotient;
+ALTER TABLE player_metrics DROP COLUMN inject_count;
+ALTER TABLE player_metrics DROP COLUMN inject_seconds;
+ALTER TABLE player_metrics DROP COLUMN inject_possible_seconds;
 ";
 
 /// Runs the steps the database has not had, in one transaction so a failing step leaves

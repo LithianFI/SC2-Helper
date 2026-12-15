@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { GameFilters, GameRow, LibraryStatus } from "./api";
+  import type { GameFilters, GameRow, LibraryStatus, MatchupTargets } from "./api";
+  import WorkerTargetsSettings from "./WorkerTargetsSettings.svelte";
 
   const DEFAULT_DAYS = 30;
   const MAX_DAYS = 3650;
@@ -16,6 +17,8 @@
     onChange,
     tiltStreak,
     onTiltStreakChange,
+    workerTargets,
+    onWorkerTargetsChange,
   }: {
     status: LibraryStatus | null;
     games: GameRow[];
@@ -23,6 +26,8 @@
     onChange: (next: GameFilters) => void;
     tiltStreak: number;
     onTiltStreakChange: (next: number) => void;
+    workerTargets: MatchupTargets[];
+    onWorkerTargetsChange: (next: MatchupTargets[]) => void;
   } = $props();
 
   const matchupCounts = $derived.by(() => {
@@ -52,6 +57,21 @@
 
   function setDays() {
     if (isDaysValid && typedDays !== null) onChange({ ...filters, recency: { kind: "days", count: typedDays } });
+  }
+
+  // Typed phase starts, applied once they read right (mid at least 1, late after mid).
+  let typedMid = $state<number | null>(untrack(() => filters.gamePhases.midFromMinute));
+  let typedLate = $state<number | null>(untrack(() => filters.gamePhases.lateFromMinute));
+  const isWholeMinute = (value: number | null): value is number => value !== null && Number.isInteger(value);
+  const phasesProblem = $derived(
+    !isWholeMinute(typedMid) || !isWholeMinute(typedLate) || typedMid < 1 || typedLate <= typedMid
+      ? "The mid game starts at minute 1 or later, and the late game after it."
+      : null,
+  );
+
+  function setPhases() {
+    if (phasesProblem !== null || typedMid === null || typedLate === null) return;
+    onChange({ ...filters, gamePhases: { midFromMinute: typedMid, lateFromMinute: typedLate } });
   }
 
   function toggleMatchup(matchup: string, isShown: boolean) {
@@ -115,10 +135,34 @@
     <p class="muted hint">Trends' "Last 20 / 50" choice picks from the games in this range.</p>
   </section>
 
+  <section class="panel">
+    <h3 class="heading">Game phases</h3>
+    <div class="phases">
+      <label>
+        Mid game from minute
+        <input class="days" type="number" min="1" bind:value={typedMid} oninput={setPhases} />
+      </label>
+      <label>
+        Late game from minute
+        <input class="days" type="number" min="2" bind:value={typedLate} oninput={setPhases} />
+      </label>
+    </div>
+    {#if phasesProblem}<span class="error">{phasesProblem}</span>{/if}
+    <p class="muted hint">
+      For the "Game time" choice on the Games, Trends and game pages: early, mid or late game, or the whole game.
+    </p>
+  </section>
+
   <p class="muted">
     These choose what the Games and Trends tabs show. Every replay is still imported, so changes apply
     straight away.
   </p>
+
+  <WorkerTargetsSettings
+    targets={workerTargets}
+    playedMatchups={matchupCounts.map(([matchup]) => matchup)}
+    onChange={onWorkerTargetsChange}
+  />
 
   <section class="panel">
     <h3 class="heading">Breaks</h3>
@@ -144,6 +188,10 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+  }
+  .phases {
+    display: flex;
+    gap: var(--space-5);
   }
   section {
     padding: var(--space-3) var(--space-4);

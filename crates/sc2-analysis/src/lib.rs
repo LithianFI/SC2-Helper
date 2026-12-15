@@ -5,8 +5,9 @@ mod build_check;
 mod build_draft;
 mod build_times;
 mod chrono;
-mod economy;
 mod inject;
+mod larvae;
+mod minutes;
 mod openings;
 mod period;
 mod probes;
@@ -19,9 +20,10 @@ pub use build_check::{
     known_name, known_names, started_items, step_start,
 };
 pub use build_draft::{DraftItem, DraftStep, chrono_text, draft_build, readable_name};
-pub use chrono::{ChronoCast, ChronoUsage};
-pub use economy::Economy;
-pub use inject::{INJECT_WINDOW_MINUTES, InjectUsage};
+pub use chrono::{ChronoCast, ChronoMinute, ChronoUsage};
+pub use inject::InjectUsage;
+pub use larvae::LarvaUsage;
+pub use minutes::{IdleMinute, InjectMinute, MinuteStats};
 pub use openings::{OpeningTag, opening_tags};
 pub use period::Period;
 pub use probes::ProbeProduction;
@@ -32,7 +34,7 @@ use sc2_model::{Command, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 6;
+pub const ANALYSIS_VERSION: u32 = 7;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -56,11 +58,8 @@ impl Default for AnalysisSettings {
 pub struct PlayerAnalysis {
     pub player_id: u8,
     pub supply_blocks: Vec<Period>,
-    pub supply_blocked_seconds: f64,
     /// Workers and income at fixed game times.
     pub checkpoints: Vec<Checkpoint>,
-    /// `None` when the replay has no stats for the player.
-    pub economy: Option<Economy>,
     pub timings: KeyTimings,
     /// Protoss only; also `None` when the game build's ability ids are unknown.
     pub chrono: Option<ChronoUsage>,
@@ -68,8 +67,12 @@ pub struct PlayerAnalysis {
     pub probe_production: Option<ProbeProduction>,
     /// Zerg only.
     pub inject: Option<InjectUsage>,
+    /// Zerg only.
+    pub larvae: Option<LarvaUsage>,
     /// How the player opened, earliest first.
     pub opening: Vec<OpeningTag>,
+    /// The time-based figures above by game minute, for time ranges.
+    pub minutes: Vec<MinuteStats>,
 }
 
 /// Returns `None` if `player_id` is not a player in the replay.
@@ -95,22 +98,49 @@ pub fn analyse_player(
     } else {
         (None, None)
     };
+    let (inject, larvae) = if player.race == Race::Zerg {
+        let not_maxed = supply::not_maxed(&snapshots, replay.duration);
+        (
+            Some(inject::inject_usage(
+                &replay.units,
+                player_id,
+                &not_maxed,
+                replay.duration,
+            )),
+            Some(larvae::larva_usage(
+                &replay.units,
+                player_id,
+                &not_maxed,
+                replay.duration,
+            )),
+        )
+    } else {
+        (None, None)
+    };
+    let minutes = minutes::minute_stats(&minutes::MinuteInputs {
+        snapshots: &snapshots,
+        supply_blocks: &supply_blocks,
+        chrono: chrono.as_ref(),
+        probes: probe_production.as_ref(),
+        inject: inject.as_ref(),
+        larvae: larvae.as_ref(),
+        game_end: replay.duration,
+    });
 
     Some(PlayerAnalysis {
         player_id,
-        supply_blocked_seconds: period::total_seconds(&supply_blocks),
         supply_blocks,
         checkpoints: workers::checkpoints(&snapshots, replay.duration),
-        economy: economy::economy(&snapshots, replay.duration),
         timings: replay
             .build_of(player_id)
             .map(timings::key_timings)
             .unwrap_or_default(),
         chrono,
         probe_production,
-        inject: (player.race == Race::Zerg)
-            .then(|| inject::inject_usage(&replay.units, player_id, replay.duration)),
+        inject,
+        larvae,
         opening: opening_tags(replay, player_id),
+        minutes,
     })
 }
 
@@ -199,10 +229,9 @@ fn protoss_metrics(
         .collect();
     // Without the ability id, probe gaps are still useful; they just ignore Chrono speed-ups.
     let chrono_casts = chrono_commands(replay, player_id);
-    let units_by_tag = units_by_tag(replay);
 
     let chrono = abilities::chrono_boost(replay.game_build)
-        .map(|_| chrono::chrono_usage(&nexuses, &chrono_casts, &units_by_tag, replay.duration));
+        .map(|_| chrono::chrono_usage(&nexuses, &chrono_casts, replay.duration));
     let probes = probes::probe_production(&probes::ProbeInputs {
         nexuses: &nexuses,
         units: &replay.units,

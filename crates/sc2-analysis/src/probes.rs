@@ -5,7 +5,8 @@
 //! birth, running faster while its Nexus was under Chrono Boost.
 
 use crate::chrono::{boosted_windows, work_start};
-use crate::period::{Period, intersect, merge, subtract, total_seconds};
+use crate::period::{Period, intersect, merge, subtract};
+use crate::supply::while_snapshot;
 use sc2_model::{Command, GameLoop, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
@@ -17,9 +18,8 @@ const MIN_IDLE_SECONDS: f64 = 0.5;
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProbeProduction {
     pub idle: Vec<Period>,
-    pub idle_seconds: f64,
-    /// Total finished-Nexus time while below the worker target, summed over Nexuses.
-    pub nexus_seconds: f64,
+    /// Per Nexus (so they may overlap each other): time finished while below the worker target.
+    pub counted: Vec<Period>,
 }
 
 pub struct ProbeInputs<'a> {
@@ -37,7 +37,7 @@ pub fn probe_production(inputs: &ProbeInputs<'_>) -> ProbeProduction {
     let births = probe_births_by_nexus(inputs.units);
 
     let mut idle = Vec::new();
-    let mut nexus_seconds = 0.0;
+    let mut all_counted = Vec::new();
     for nexus in inputs.nexuses {
         let Some(completed_at) = nexus.completed_at else {
             continue;
@@ -47,7 +47,6 @@ pub fn probe_production(inputs: &ProbeInputs<'_>) -> ProbeProduction {
             nexus.died_at.unwrap_or(inputs.game_end),
         )];
         let counted = intersect(&alive, &below_target);
-        nexus_seconds += total_seconds(&counted);
 
         let chrono = merge(boosted.get(&nexus.tag).cloned().unwrap_or_default());
         let training = merge(
@@ -65,12 +64,12 @@ pub fn probe_production(inputs: &ProbeInputs<'_>) -> ProbeProduction {
                 .into_iter()
                 .filter(|gap| gap.seconds() >= MIN_IDLE_SECONDS),
         );
+        all_counted.extend(counted);
     }
     idle.sort_by_key(|period| period.start);
     ProbeProduction {
-        idle_seconds: total_seconds(&idle),
         idle,
-        nexus_seconds,
+        counted: all_counted,
     }
 }
 
@@ -90,22 +89,9 @@ fn below_worker_target(
     target: i32,
     game_end: GameLoop,
 ) -> Vec<Period> {
-    let mut periods = Vec::new();
-    for (index, snapshot) in snapshots.iter().enumerate() {
-        if snapshot.workers_active >= target {
-            continue;
-        }
-        let until = snapshots.get(index + 1).map_or(game_end, |next| next.at);
-        periods.push(Period::new(snapshot.at, until));
-    }
-    // The first snapshot is at loop 1; production starts at loop 0.
-    if let Some(first) = periods
-        .first_mut()
-        .filter(|first| first.start == GameLoop(1))
-    {
-        first.start = GameLoop(0);
-    }
-    merge(periods)
+    while_snapshot(snapshots, game_end, |snapshot| {
+        snapshot.workers_active < target
+    })
 }
 
 /// When a Probe born at `born` was training, given its Nexus's (merged) Chrono windows.

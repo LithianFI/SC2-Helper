@@ -1,6 +1,8 @@
 // The figures shown as tiles at the top of a game page.
-import type { GameDetail, GameRow, TimeRange } from "./api";
+import type { GameDetail, GameRow, WorkerTarget } from "./api";
 import { gameTime } from "./format";
+import { spanFigures, spanValues, type MinuteSpan } from "./timeRange";
+import { isHit, targetResults } from "./workerTargets";
 import { METRICS, type TrendMetric } from "./trends";
 
 /** Tiles are shown in these groups, in this order. */
@@ -18,9 +20,6 @@ export interface TileSpec {
   metricValue: number | null;
 }
 
-const totalSeconds = (ranges: TimeRange[]) =>
-  Math.round(ranges.reduce((sum, range) => sum + range.endSeconds - range.startSeconds, 0));
-
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 function tile(label: string, group: TileGroup, value: string, extra: Partial<TileSpec> = {}): TileSpec {
@@ -33,80 +32,119 @@ function rowTile(label: string, metric: TrendMetric, row: GameRow | null, detail
   return value === null ? [] : [tile(label, "Economy", metric.format(value), { detail, metric, metricValue: value })];
 }
 
-function macroTiles(detail: GameDetail, row: GameRow | null): TileSpec[] {
+function macroTiles(detail: GameDetail, span: MinuteSpan, compared: Compared): TileSpec[] {
+  const figures = spanFigures(detail.minutes, span);
+  const values = spanValues(detail.minutes, span);
   const tiles: TileSpec[] = [];
-  if (detail.race === "Protoss") {
-    const idleSeconds = totalSeconds(detail.probeGaps);
-    const percent = row?.probeIdlePercent ?? null;
+  if (values.probeIdlePercent !== null) {
     tiles.push(
-      tile("Nexus idle", "Macro", percent === null ? `${idleSeconds}s` : `${Math.round(percent)}%`, {
-        detail: percent === null ? "over all Nexuses" : `${idleSeconds}s over all Nexuses`,
+      tile("Nexus idle", "Macro", `${Math.round(values.probeIdlePercent)}%`, {
+        detail: `${Math.round(figures.probeIdleSeconds ?? 0)}s over all Nexuses`,
         info: "Nexus time not spent making Probes, summed over Nexuses, while below 70 workers.",
         metric: METRICS.nexusIdle,
-        metricValue: percent,
+        metricValue: compared(values.probeIdlePercent),
       }),
     );
   }
-  if (detail.chrono) {
-    const { casts } = detail.chrono;
-    const available = Math.floor(detail.chrono.castsAvailable);
-    const wasted = `${Math.floor(detail.chrono.castsWasted)} wasted at full energy`;
-    const percent = row?.chronoUsedPercent ?? null;
+  if (figures.chrono && values.chronoUsedPercent !== null) {
+    const { casts, available, wasted } = figures.chrono;
     tiles.push(
-      tile("Chrono used", "Macro", percent === null ? `${casts} of ${available}` : `${Math.round(percent)}%`, {
-        detail: percent === null ? wasted : `${casts} of ${available}, ${wasted}`,
+      tile("Chrono used", "Macro", `${Math.round(values.chronoUsedPercent)}%`, {
+        detail: `${casts} of ${Math.floor(available)}, ${Math.floor(wasted)} wasted at full energy`,
         info: "Chrono Boosts cast out of those the Nexuses' energy allowed. Wasted: energy left sitting at full.",
         metric: METRICS.chronoUsed,
-        metricValue: percent,
+        metricValue: compared(values.chronoUsedPercent),
       }),
     );
   }
-  const inject = detail.inject;
-  if (inject && inject.uptimePercent !== null) {
+  if (figures.inject && values.injectUptimePercent !== null) {
     tiles.push(
-      tile("Inject uptime", "Macro", `${Math.round(inject.uptimePercent)}%`, {
-        detail: `${plural(inject.injects, "inject")}, to ${inject.windowMinutes}:00`,
-        info: `Share of Hatchery time under inject, from the first Queen until ${inject.windowMinutes}:00.`,
+      tile("Inject uptime", "Macro", `${Math.round(values.injectUptimePercent)}%`, {
+        detail: plural(figures.inject.injects, "inject"),
+        info: "Share of Hatchery time under inject, from the first Queen, while below 198 supply.",
         metric: METRICS.injectUptime,
-        metricValue: row === null ? null : inject.uptimePercent,
+        metricValue: compared(values.injectUptimePercent),
+      }),
+    );
+  }
+  if (values.larvaIdlePercent !== null) {
+    tiles.push(
+      tile("Idle larva", "Macro", `${Math.round(values.larvaIdlePercent)}%`, {
+        detail: `${Math.round(figures.larvaIdleSeconds ?? 0)}s over all Hatcheries`,
+        info: "Share of Hatchery time sitting at 3 or more larvae, when it makes no more on its own; while below 198 supply.",
+        metric: METRICS.larvaIdle,
+        metricValue: compared(values.larvaIdlePercent),
       }),
     );
   }
   return tiles;
 }
 
+const WORKERS_AT_6_MINUTE = 6;
+
+/** One tile per worker target the game lasted to: the count then, against the target. */
+function targetTiles(detail: GameDetail, targets: WorkerTarget[]): TileSpec[] {
+  return targetResults(detail.minutes, detail.durationSeconds, targets).flatMap((result) => {
+    if (result.workers === null) return [];
+    const gap = result.workers - result.target.workers;
+    return [
+      tile(`Workers at ${result.target.minute}:00`, "Economy", String(result.workers), {
+        detail: `target ${result.target.workers}${isHit(result) ? ", reached" : `, ${-gap} short`}`,
+        info: "Your worker target for this matchup, set in Settings.",
+      }),
+    ];
+  });
+}
+
+/** A tile's value as compared with pros: only for the owner's own games (`row` given). */
+type Compared = (value: number | null) => number | null;
+
 /** `row` is the game's own row (own games only); without it nothing is compared with pros.
- * Tiles compare the value they show. */
-export function gameTiles(detail: GameDetail, row: GameRow | null): TileSpec[] {
-  const compared = (value: number | null) => (row === null ? null : value);
-  const supplyBlocked = totalSeconds(detail.supplyBlocks);
-  const tiles: TileSpec[] = [
-    tile("Supply blocked", "Macro", `${supplyBlocked}s`, {
-      detail: plural(detail.supplyBlocks.length, "block"),
-      info: "Time spent at the supply cap, below 200 supply.",
-      metric: METRICS.supplyBlocked,
-      metricValue: compared(supplyBlocked),
-    }),
-    ...macroTiles(detail, row),
-    tile("Workers built", "Economy", String(detail.workersBuilt)),
-    ...rowTile("Workers at 6:00", METRICS.workersAt6, row),
-    ...rowTile("Income at 8:00", METRICS.incomeAt8, row, "per minute"),
-  ];
-  if (detail.spendingQuotient !== null) {
+ * Time-based tiles cover `span`; tiles compare the value they show. */
+export function gameTiles(
+  detail: GameDetail,
+  row: GameRow | null,
+  span: MinuteSpan,
+  targets: WorkerTarget[],
+): TileSpec[] {
+  const compared: Compared = (value) => (row === null ? null : value);
+  const figures = spanFigures(detail.minutes, span);
+  const values = spanValues(detail.minutes, span);
+  const tiles: TileSpec[] = [];
+  if (figures.supplyBlockedSeconds !== null) {
+    const supplyBlocked = Math.round(figures.supplyBlockedSeconds);
     tiles.push(
-      tile("Spending quotient", "Economy", String(Math.round(detail.spendingQuotient)), {
-        info: "How well spending keeps up with income; higher is better. Its scale isn't calibrated, so compare it with pros.",
-        metric: METRICS.spendingQuotient,
-        metricValue: compared(detail.spendingQuotient),
+      tile("Supply blocked", "Macro", `${supplyBlocked}s`, {
+        detail: plural(figures.supplyBlocks, "block"),
+        info: "Time spent at the supply cap, below 200 supply.",
+        metric: METRICS.supplyBlocked,
+        metricValue: compared(supplyBlocked),
       }),
     );
   }
-  if (detail.averageUnspent !== null) {
+  tiles.push(
+    ...macroTiles(detail, span, compared),
+    tile("Workers built", "Economy", String(detail.workersBuilt)),
+    // A target at 6:00 shows the same count, with its target.
+    ...(targets.some((target) => target.minute === WORKERS_AT_6_MINUTE) ? [] : rowTile("Workers at 6:00", METRICS.workersAt6, row)),
+    ...targetTiles(detail, targets),
+    ...rowTile("Income at 8:00", METRICS.incomeAt8, row, "per minute"),
+  );
+  if (values.spendingQuotient !== null) {
     tiles.push(
-      tile("Average unspent", "Economy", String(Math.round(detail.averageUnspent)), {
-        info: "Minerals and gas in the bank, averaged over the game.",
+      tile("Spending quotient", "Economy", String(Math.round(values.spendingQuotient)), {
+        info: "How well spending keeps up with income; higher is better. Its scale isn't calibrated, so compare it with pros.",
+        metric: METRICS.spendingQuotient,
+        metricValue: compared(values.spendingQuotient),
+      }),
+    );
+  }
+  if (values.averageUnspent !== null) {
+    tiles.push(
+      tile("Average unspent", "Economy", String(Math.round(values.averageUnspent)), {
+        info: "Minerals and gas in the bank, averaged.",
         metric: METRICS.averageUnspent,
-        metricValue: compared(detail.averageUnspent),
+        metricValue: compared(values.averageUnspent),
       }),
     );
   }

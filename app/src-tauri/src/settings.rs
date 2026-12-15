@@ -1,7 +1,9 @@
-//! Which games the app includes: game modes, 1v1 matchups and how far back. Games are always imported;
-//! these only decide what the lists and trends show, so changing them needs no re-import.
+//! Which games the app includes: game modes, 1v1 matchups and how far back; and which part of a game
+//! the stats cover. Games are always imported; these only decide what the lists and trends show, so
+//! changing them needs no re-import.
 //! Also the Live tab's layout, and after how many losses in a row a break is suggested.
 
+use crate::game_time::{GamePhases, GameTime};
 use crate::library::Library;
 use sc2_store::{GameModes, Store, StoreResult};
 use serde::{Deserialize, Serialize};
@@ -15,6 +17,8 @@ const RECENCY_SEPARATOR: char = ':';
 /// Ten years; anything larger is a typo.
 const MAX_RECENCY_COUNT: u32 = 3650;
 const LIST_SEPARATOR: char = ',';
+const GAME_TIME_SETTING: &str = "filter.game_time";
+const GAME_PHASES_SETTING: &str = "filter.game_phases";
 const LIVE_ALIGN_SETTING: &str = "live.align";
 const TILT_STREAK_SETTING: &str = "session.tilt_streak";
 /// Mirrors `session.ts`; 0 turns the suggestion off.
@@ -30,6 +34,9 @@ pub struct GameFilters {
     /// played for the first time shows up without a visit to the settings.
     pub hidden_matchups: Vec<String>,
     pub recency: Recency,
+    /// The part of each game the stats cover.
+    pub game_time: GameTime,
+    pub game_phases: GamePhases,
 }
 
 /// How far back the lists and trends look. Trends' own "last N games" choice applies within it.
@@ -97,10 +104,18 @@ pub fn game_filters(library: State<'_, Library>) -> Result<GameFilters, String> 
     let recency = read(RECENCY_SETTING)?
         .map(|value| Recency::from_setting(&value))
         .unwrap_or(Recency::All);
+    let game_time = read(GAME_TIME_SETTING)?
+        .map(|value| GameTime::from_setting(&value))
+        .unwrap_or(GameTime::Whole);
+    let game_phases = read(GAME_PHASES_SETTING)?
+        .map(|value| GamePhases::from_setting(&value))
+        .unwrap_or_default();
     Ok(GameFilters {
         include_team_games,
         hidden_matchups,
         recency,
+        game_time,
+        game_phases,
     })
 }
 
@@ -116,6 +131,14 @@ pub fn set_game_filters(library: State<'_, Library>, filters: GameFilters) -> Re
     if !filters.recency.is_valid() {
         return Err(format!("the time range must be 1 to {MAX_RECENCY_COUNT}"));
     }
+    if !filters.game_time.is_valid() {
+        return Err("the game minutes must run from earlier to later".to_owned());
+    }
+    if !filters.game_phases.is_valid() {
+        return Err(
+            "the late game must start after the mid game, which starts after minute 0".to_owned(),
+        );
+    }
     let store = library.store.lock().map_err(|error| error.to_string())?;
     let include = if filters.include_team_games {
         "true"
@@ -127,6 +150,8 @@ pub fn set_game_filters(library: State<'_, Library>, filters: GameFilters) -> Re
         .set_setting(INCLUDE_TEAM_GAMES_SETTING, include)
         .and_then(|()| store.set_setting(HIDDEN_MATCHUPS_SETTING, &hidden))
         .and_then(|()| store.set_setting(RECENCY_SETTING, &filters.recency.to_setting()))
+        .and_then(|()| store.set_setting(GAME_TIME_SETTING, &filters.game_time.to_setting()))
+        .and_then(|()| store.set_setting(GAME_PHASES_SETTING, &filters.game_phases.to_setting()))
         .map_err(|error| error.to_string())
 }
 

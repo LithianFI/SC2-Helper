@@ -3,6 +3,7 @@
 use crate::detail::GameDetail;
 use crate::library::{Library, LibraryStatus};
 use crate::live::{LiveView, SharedLiveView};
+use sc2_analysis::MinuteStats;
 use sc2_model::{GameLoop, Replay, ToonHandle};
 use sc2_store::{GameKind, GameSource, GameSummary, SummaryTag};
 use serde::Serialize;
@@ -21,14 +22,9 @@ pub struct GameRow {
     pub matchup: Option<String>,
     pub race: Option<&'static str>,
     pub result: Option<&'static str>,
-    pub supply_blocked_seconds: Option<f64>,
-    pub chrono_used_percent: Option<f64>,
-    /// Zerg: share of Hatchery time under inject in the first minutes.
-    pub inject_uptime_percent: Option<f64>,
-    pub probe_idle_percent: Option<f64>,
-    pub spending_quotient: Option<f64>,
-    pub average_unspent: Option<f64>,
-    pub average_income: Option<f64>,
+    /// Time-based figures by game minute; empty when the player has no metrics. The app works
+    /// out the chosen time range's values from these.
+    pub minutes: Vec<MinuteRow>,
     pub second_base_seconds: Option<f64>,
     pub third_base_seconds: Option<f64>,
     pub first_gas_seconds: Option<f64>,
@@ -58,6 +54,72 @@ pub fn tag_row(tag: &sc2_analysis::OpeningTag, is_own: bool) -> TagRow {
     }
 }
 
+/// One game minute's figures; see `sc2_analysis::MinuteStats`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MinuteRow {
+    pub supply_blocked_seconds: f64,
+    pub supply_blocks: u32,
+    pub workers: i32,
+    pub snapshots: u32,
+    pub unspent_total: f64,
+    pub income_total: f64,
+    pub chrono: Option<ChronoMinuteRow>,
+    pub probes: Option<IdleRow>,
+    pub inject: Option<InjectMinuteRow>,
+    pub larvae: Option<IdleRow>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChronoMinuteRow {
+    pub casts: u32,
+    pub available: f64,
+    pub wasted: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IdleRow {
+    pub idle_seconds: f64,
+    pub possible_seconds: f64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InjectMinuteRow {
+    pub injects: u32,
+    pub injected_seconds: f64,
+    pub possible_seconds: f64,
+}
+
+pub fn minute_row(minute: &MinuteStats) -> MinuteRow {
+    let idle = |usage: &sc2_analysis::IdleMinute| IdleRow {
+        idle_seconds: usage.idle_seconds,
+        possible_seconds: usage.possible_seconds,
+    };
+    MinuteRow {
+        supply_blocked_seconds: minute.supply_blocked_seconds,
+        supply_blocks: minute.supply_blocks,
+        workers: minute.workers,
+        snapshots: minute.snapshots,
+        unspent_total: minute.unspent_total,
+        income_total: minute.income_total,
+        chrono: minute.chrono.map(|usage| ChronoMinuteRow {
+            casts: usage.casts,
+            available: usage.available,
+            wasted: usage.wasted,
+        }),
+        probes: minute.probes.as_ref().map(idle),
+        inject: minute.inject.map(|usage| InjectMinuteRow {
+            injects: usage.injects,
+            injected_seconds: usage.injected_seconds,
+            possible_seconds: usage.possible_seconds,
+        }),
+        larvae: minute.larvae.as_ref().map(idle),
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckpointRow {
@@ -66,11 +128,8 @@ pub struct CheckpointRow {
     pub income: i32,
 }
 
-const PERCENT: f64 = 100.0;
-
 pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
     let metrics = game.owner_metrics.as_ref();
-    let economy = metrics.and_then(|metrics| metrics.economy.as_ref());
     let timings = metrics.map(|metrics| &metrics.timings);
     GameRow {
         id: game.id,
@@ -87,20 +146,9 @@ pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
         matchup: game.matchup,
         race: game.owner_race.map(|race| race.name()),
         result: game.owner_result.map(|result| result.name()),
-        supply_blocked_seconds: metrics.map(|metrics| metrics.supply_blocked_seconds),
-        chrono_used_percent: metrics.and_then(|metrics| {
-            ratio_percent(f64::from(metrics.chrono_casts?), metrics.chrono_available?)
+        minutes: metrics.map_or_else(Vec::new, |metrics| {
+            metrics.minutes.iter().map(minute_row).collect()
         }),
-        inject_uptime_percent: metrics.and_then(|metrics| {
-            let inject = metrics.inject.as_ref()?;
-            ratio_percent(inject.injected_seconds, inject.possible_seconds)
-        }),
-        probe_idle_percent: metrics.and_then(|metrics| {
-            ratio_percent(metrics.probe_idle_seconds?, metrics.probe_nexus_seconds?)
-        }),
-        spending_quotient: economy.map(|economy| economy.spending_quotient),
-        average_unspent: economy.map(|economy| economy.average_unspent),
-        average_income: economy.map(|economy| economy.average_income),
         second_base_seconds: seconds_of(timings.and_then(|timings| timings.second_base)),
         third_base_seconds: seconds_of(timings.and_then(|timings| timings.third_base)),
         first_gas_seconds: seconds_of(timings.and_then(|timings| timings.first_gas)),
@@ -128,10 +176,6 @@ fn checkpoint_row(checkpoint: &sc2_analysis::Checkpoint) -> CheckpointRow {
         workers: checkpoint.workers,
         income: checkpoint.income,
     }
-}
-
-pub fn ratio_percent(part: f64, whole: f64) -> Option<f64> {
-    (whole > 0.0).then(|| part / whole * PERCENT)
 }
 
 /// All games of every included profile, newest first.

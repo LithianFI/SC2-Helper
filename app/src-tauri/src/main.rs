@@ -8,6 +8,7 @@ mod cues;
 mod detail;
 mod draft;
 mod export;
+mod game_time;
 mod library;
 mod live;
 mod live_record;
@@ -15,6 +16,7 @@ mod opponents;
 mod overlay;
 mod reference;
 mod settings;
+mod worker_targets;
 
 use std::sync::Arc;
 use tauri::{Manager, WindowEvent};
@@ -85,6 +87,8 @@ fn main() {
             settings::set_live_align,
             settings::tilt_streak,
             settings::set_tilt_streak,
+            worker_targets::worker_targets,
+            worker_targets::set_worker_targets,
             overlay::overlay_settings,
             overlay::set_overlay_settings,
             overlay::preview_overlay,
