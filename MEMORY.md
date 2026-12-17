@@ -11,7 +11,9 @@ self-hosted server to compare stats across the team (separate app).
   only); `sc2-library` discovery (Wine/Proton too), import, watcher (stable 1 s); `sc2-live` Client API + builds.
 - `CHANGELOG.md` (Keep a Changelog, user-facing wording): add each change under `[Unreleased]` as it is made (user).
 - Run `cd app && pnpm tauri dev`. Checks: `cargo test -q`, `cargo clippy -q --all-targets`, `cargo fmt`, `pnpm check`.
-- App worker thread (own Store) imports + watches via `WorkerEvent`s, emits `library-changed`.
+- App worker thread (own Store) imports + watches via `WorkerEvent`s, emits `library-changed`. Import reads on
+  all-but-2 threads (`import_files`, scoped threads + bounded channel), saves on the worker. UI reloads lists only
+  when `LibraryStatus.gamesVersion` moves (≤ every 15 s during imports); a reload of 8k games freezes ~1.7 s.
   DB `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
 - Pins: Tauri 2.x, TypeScript 6 (svelte-check lacks TS 7). Svelte 5 trims tag-edge whitespace: `{" vs "}`.
 - UI: colours and layout spacing (`--space-1..6`) only as `app.css` roles (charts via `theme.ts` getters);
@@ -29,7 +31,7 @@ self-hosted server to compare stats across the team (separate app).
 - Header is sticky; it sets `--header-height`, and every sticky part of a page offsets `top` by it.
   Sub-views within a page use the shared `.tab-strip` (Builds editor, Benchmarks Values | Replays).
 - Overflow check: headless Chromium + scratch Vite config mocking Tauri, `node_modules` symlinked in.
-- Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release. Next: army/trades.
+- Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release.
 - UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phases 1–3 done (Live's opponent
   lookup already had record + usual openings; MMR added, see My stats data). Phase 4a done: open a
   replay file (`GameRef` = `{stored: id}` | `{file: path}` for game page, drafts, plan check; owner = an
@@ -64,6 +66,8 @@ self-hosted server to compare stats across the team (separate app).
 - List has Your opening + Opponent opening columns (since the 1280 minimum).
 - Terran (2026-12-17): all 146 untagged 1v1 Terrans (own + pro) went Rax → Factory → CC → "Factory expand" (Starport
   before the CC stays 1-1-1). Analysis v12.
+- Proxy Hatchery (checked 2026-12-17, 30 tagged): 7 cancelled, 23 finished; real Hatcheries at the enemy's natural
+  (25–38 cells from their main, ~0:50–1:20). Tag kept as is, cancelled ones not marked (user).
 - Zerg (2026-12-17, 3,093 Zerg 1v1 players: own, pro, tester): untagged were all hatch-first → "Hatch first"
   (2nd Hatchery before the Pool), "3 Hatch before pool" replaces it (24 players). Not tagged, no signal:
   ling speed (finishes 3:27–3:40 for most) and roach rush (drones at warren/4:00 show no gap).
@@ -178,6 +182,12 @@ self-hosted server to compare stats across the team (separate app).
   below pros). Army trade = army killed / army lost (tracker `*_army` only) over the span, per minute.
 - First fight (`fights.rs`): first 30 s window where all players together lost ≥400 army resources; median
   pros 5:43, user 6:11 (1,560 pro + 62 own 1v1 players). Only used as a win-rate grouping, no good/bad side.
+- Fights (`fights::fights`, game page Army section via `army.rs`, computed on page load, not stored): runs of
+  snapshot intervals with ≥150 army lost, one quiet interval bridged, ≥400 in all (30 s windows chained pro
+  skirmishes into 8-min fights). Resources from snapshots (no cost table: patches); deaths name units, modes
+  folded (`SiegeTankSieged` → Siege Tank), free units (Broodling, Interceptor, Changeling…) skipped. Verdict
+  even within 20 %. Exploded Banelings aren't in `army_lost` (game's own figure). My stats use: later (user).
+  Killer = `UnitLife.killer` (UnitDied killer tag) typed at the kill; shown as "killed by" + tooltip per unit.
 - +1/+2 started (`timings::upgrade_starts`): first level 1/2 Weapons/Armors/Shields, start via `step_start`
   (research command, else finish − time); none when the game ended before one finished (~half of pro PvX).
 - MMR: init data's `scaled_rating` is empty (s2protocol 6.1.0), but `replay.gamemetadata.json` in the MPQ

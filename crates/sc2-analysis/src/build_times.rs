@@ -218,6 +218,7 @@ pub const DISPLAY_NAMES: &[(&str, &str)] = &[
     ("HighCapacityBarrels", "Infernal Pre-Igniter"),
     ("LurkerMP", "Lurker"),
     ("LurkerDenMP", "Lurker Den"),
+    ("LurkerMPEgg", "Lurker Egg"),
     ("SwarmHostMP", "Swarm Host"),
     ("zerglingmovementspeed", "Metabolic Boost"),
     ("zerglingattackspeed", "Adrenal Glands"),

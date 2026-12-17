@@ -115,6 +115,7 @@ mod tests {
             completed_at: Some(GameLoop(created)),
             died_at: None,
             killed_by: None,
+            killer: None,
             creator: creator.map(UnitTag),
             type_changes: vec![],
         }

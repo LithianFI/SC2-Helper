@@ -30,6 +30,7 @@
   import ComparePage from "./ComparePage.svelte";
   import { endedAt, gameTime } from "./format";
   import TimeChart from "./TimeChart.svelte";
+  import ArmySection from "./ArmySection.svelte";
   import Timeline from "./Timeline.svelte";
   import PlanCheck from "./PlanCheck.svelte";
   import { CHART } from "./theme";
@@ -175,6 +176,13 @@
     const mmr = detail.players.find((player) => player.playerId === id)?.mmr ?? null;
     return mmr === null ? "" : ` (${mmr})`;
   }
+
+  /** Names for the two sides: the players in a 1v1, else the shown player's team and the rest. */
+  const armyLabels = $derived(
+    detail === null || detail.players.length === 2
+      ? { ownLabel: detail?.playerName ?? "", enemyLabel: detail?.opponents[0] ?? "Opponent" }
+      : { ownLabel: `${detail.playerName}'s team`, enemyLabel: "Opponents" },
+  );
 
   onMount(() => loadDetail(playerId));
 </script>
@@ -355,6 +363,9 @@
             { label: "Vespene", values: detail.series.vespene, color: CHART.vespene },
           ]}
         />
+        {#key detail.playerId}
+          <ArmySection army={detail.army} chartHeight={CHART_HEIGHT} {...armyLabels} />
+        {/key}
       </div>
 
       <!-- One scroll for both builds, so they stay side by side. -->

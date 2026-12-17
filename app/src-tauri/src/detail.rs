@@ -1,5 +1,6 @@
 //! The single-game page's data, built from a re-read replay and its analysis.
 
+use crate::army::{ArmyView, army_view};
 use crate::commands::{GameRow, MinuteRow, TagRow, minute_row, tag_row, to_row};
 use sc2_analysis::{
     AnalysisSettings, Period, PlayerAnalysis, StartEvidence, analyse_player, chrono_casts,
@@ -35,6 +36,8 @@ pub struct GameDetail {
     /// Builds of the players on other teams, in player id order.
     pub opponent_builds: Vec<OpponentBuild>,
     pub series: StatsSeries,
+    /// Army value of both sides and the fights, from the shown player's side.
+    pub army: ArmyView,
     pub supply_blocks: Vec<TimeRange>,
     pub probe_gaps: Vec<TimeRange>,
     /// Time-based figures by game minute, as in the games list.
@@ -157,6 +160,7 @@ pub fn game_detail(
         workers_built: build.map_or(0, |build| build.workers_built),
         opponent_builds: opponent_builds(replay, player),
         series: stats_series(&replay.stats, player.player_id),
+        army: army_view(replay, player),
         supply_blocks: ranges(
             analysis
                 .as_ref()
@@ -292,9 +296,10 @@ fn build_step_row(step: &sc2_model::BuildStep, evidence: &StartEvidence) -> Buil
     }
 }
 
-/// The game appends extra, possibly duplicate snapshots at its end; charts need strictly
-/// increasing times, so a later snapshot at the same loop replaces the earlier one.
-fn stats_series(stats: &[StatsSnapshot], player_id: u8) -> StatsSeries {
+/// The player's snapshots for charts. The game appends extra, possibly duplicate snapshots at
+/// its end; charts need strictly increasing times, so a later snapshot at the same loop
+/// replaces the earlier one.
+pub fn chart_snapshots(stats: &[StatsSnapshot], player_id: u8) -> Vec<&StatsSnapshot> {
     let mut snapshots: Vec<&StatsSnapshot> = Vec::new();
     for snapshot in stats.iter().filter(|stats| stats.player_id == player_id) {
         match snapshots.last_mut() {
@@ -303,8 +308,12 @@ fn stats_series(stats: &[StatsSnapshot], player_id: u8) -> StatsSeries {
             _ => snapshots.push(snapshot),
         }
     }
+    snapshots
+}
+
+fn stats_series(stats: &[StatsSnapshot], player_id: u8) -> StatsSeries {
     let mut series = StatsSeries::default();
-    for snapshot in snapshots {
+    for snapshot in chart_snapshots(stats, player_id) {
         series.seconds.push(snapshot.at.as_seconds());
         series.workers.push(snapshot.workers_active);
         series.supply_used.push(snapshot.supply_used);

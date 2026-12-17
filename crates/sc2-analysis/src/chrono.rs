@@ -273,6 +273,7 @@ mod tests {
             completed_at: Some(GameLoop(completed)),
             died_at: None,
             killed_by: None,
+            killer: None,
             creator: None,
             type_changes: vec![],
         }

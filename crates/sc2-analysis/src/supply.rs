@@ -170,6 +170,7 @@ mod tests {
             completed_at: Some(GameLoop(completed)),
             died_at: died.map(GameLoop),
             killed_by: None,
+            killer: None,
             creator: None,
             type_changes: vec![],
         }

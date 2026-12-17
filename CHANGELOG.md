@@ -37,6 +37,10 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   opponent lookup and the game page's opponent card show their latest known MMR.
 - Your 1v1 MMR, read from each replay: My stats shows the latest one, how much it moved over the games
   shown, and a chart. Games outside the ladder carry your last ladder MMR.
+- Army and fights on the game page: both sides' army value over the game with fights shaded, and a table
+  of every fight with its time, who traded better, each side's army lost and army before and after, and
+  the units, workers and buildings each side lost, and what killed them ("killed by 7 Lurker, 3 Hydralisk";
+  hover it to see which unit fell to which).
 
 ### Changed
 - Closing the window with unsaved build edits asks first, as switching tabs already did.

@@ -479,6 +479,7 @@ mod tests {
             completed_at: None,
             died_at: None,
             killed_by: None,
+            killer: None,
             creator: None,
             type_changes: Vec::new(),
         }

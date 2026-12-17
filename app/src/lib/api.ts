@@ -226,6 +226,44 @@ export interface TimeRange {
   endSeconds: number;
 }
 
+export interface UnitsLost {
+  name: string;
+  count: number;
+}
+
+/** One side of a fight: the shown player's team, or the other. Resources come from the game's
+ * stats snapshots, so they cover up to ~7 s around the fight. */
+export interface FightSide {
+  armyBefore: number;
+  armyAfter: number;
+  armyLost: number;
+  /** Army units, most first. */
+  unitsLost: UnitsLost[];
+  workersLost: number;
+  structuresLost: number;
+  /** What killed this side's losses, by killer type, most first; unattributed kills left out. */
+  killedBy: UnitsLost[];
+  /** Each lost type by its killer (null: the replay doesn't say), most first. */
+  lossesTo: { name: string; killer: string | null; count: number }[];
+}
+
+export interface Fight {
+  startSeconds: number;
+  endSeconds: number;
+  /** By army resources lost; even within a fifth. */
+  verdict: "won" | "lost" | "even";
+  own: FightSide;
+  enemy: FightSide;
+}
+
+/** From the shown player's side; values per stats snapshot. */
+export interface ArmyView {
+  seconds: number[];
+  ownValue: number[];
+  enemyValue: number[];
+  fights: Fight[];
+}
+
 export interface GameDetail {
   map: string;
   endedAtUnix: number;
@@ -247,6 +285,7 @@ export interface GameDetail {
   /** Builds of the players on other teams, in player id order. */
   opponentBuilds: { playerId: number; name: string; race: string; build: BuildStepRow[] }[];
   series: StatsSeries;
+  army: ArmyView;
   supplyBlocks: TimeRange[];
   probeGaps: TimeRange[];
   /** As in the games list. */

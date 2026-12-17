@@ -78,6 +78,8 @@ pub struct UnitLife {
     /// The player whose unit killed it; `None` for most non-combat removals above. A cancelled
     /// structure reads as killed by its own owner.
     pub killed_by: Option<u8>,
+    /// The unit that killed it, when the replay records one.
+    pub killer: Option<UnitTag>,
     /// The unit that produced it (e.g. the Nexus for a Probe), when the replay records one.
     pub creator: Option<UnitTag>,
     /// Morphs such as Gateway → WarpGate, in game order.

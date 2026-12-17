@@ -22,6 +22,7 @@ pub use build_check::{
 };
 pub use build_draft::{DraftItem, DraftStep, chrono_text, draft_build, readable_name};
 pub use chrono::{ChronoCast, ChronoMinute, ChronoUsage};
+pub use fights::{Fight, FightSide, LossesTo, UnitsLost, fights};
 pub use inject::InjectUsage;
 pub use larvae::LarvaUsage;
 pub use minutes::{IdleMinute, InjectMinute, MinuteStats};

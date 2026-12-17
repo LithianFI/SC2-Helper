@@ -39,6 +39,12 @@ export const CHART = {
   get benchmarkBand() {
     return cssColor("--benchmark-band");
   },
+  get enemy() {
+    return cssColor("--enemy-line");
+  },
+  get fightBand() {
+    return cssColor("--fight-band");
+  },
   get compareSecond() {
     return cssColor("--compare-second");
   },

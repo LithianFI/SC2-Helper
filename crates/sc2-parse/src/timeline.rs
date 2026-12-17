@@ -81,6 +81,7 @@ fn new_unit(at: GameLoop, event: &ReplayTrackerEvent) -> Option<UnitLife> {
         completed_at,
         died_at: None,
         killed_by: None,
+        killer: None,
         creator,
         type_changes: Vec::new(),
     };
@@ -113,7 +114,10 @@ fn new_unit(at: GameLoop, event: &ReplayTrackerEvent) -> Option<UnitLife> {
 
 enum UnitChange<'a> {
     Completed,
-    Died { killed_by: Option<u8> },
+    Died {
+        killed_by: Option<u8>,
+        killer: Option<UnitTag>,
+    },
     Morphed(&'a str),
 }
 
@@ -127,6 +131,10 @@ fn unit_change(event: &ReplayTrackerEvent) -> Option<(UnitTag, UnitChange<'_>)> 
             UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
             UnitChange::Died {
                 killed_by: unit.killer_player_id,
+                killer: unit
+                    .killer_unit_tag_index
+                    .zip(unit.killer_unit_tag_recycle)
+                    .map(|(index, recycle)| UnitTag::from_parts(index, recycle)),
             },
         )),
         ReplayTrackerEvent::UnitTypeChange(unit) => Some((
@@ -140,9 +148,10 @@ fn unit_change(event: &ReplayTrackerEvent) -> Option<(UnitTag, UnitChange<'_>)> 
 fn apply_change(unit: &mut UnitLife, at: GameLoop, change: UnitChange<'_>) {
     match change {
         UnitChange::Completed => unit.completed_at = Some(at),
-        UnitChange::Died { killed_by } => {
+        UnitChange::Died { killed_by, killer } => {
             unit.died_at = Some(at);
             unit.killed_by = killed_by;
+            unit.killer = killer;
         }
         UnitChange::Morphed(unit_type) => unit.type_changes.push((at, unit_type.to_owned())),
     }

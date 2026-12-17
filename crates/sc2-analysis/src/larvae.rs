@@ -118,6 +118,7 @@ mod tests {
             completed_at: Some(at(created)),
             died_at: None,
             killed_by: None,
+            killer: None,
             creator: creator.map(|tag| UnitTag::from_parts(tag, 1)),
             type_changes: Vec::new(),
         }
