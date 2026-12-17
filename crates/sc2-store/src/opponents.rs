@@ -25,6 +25,8 @@ pub struct OpponentSummary {
     pub wins: u32,
     pub losses: u32,
     pub last_played_unix: i64,
+    /// Their matchmaking rating going into the latest 1v1 against an owner that recorded one.
+    pub mmr: Option<u32>,
     /// Their most frequent opening tags with how many games had each, most frequent first.
     pub common_tags: Vec<(String, u32)>,
     /// Empty when there is no note.
@@ -76,7 +78,8 @@ impl Store {
     /// Everyone the owners played against, most recently played first.
     pub fn opponents(&self, modes: GameModes) -> StoreResult<Vec<OpponentSummary>> {
         let mut statement = self.connection.prepare(&format!(
-            "SELECT p.toon, p.name, p.clan_tag, p.race, o.result, g.ended_at_unix
+            "SELECT p.toon, p.name, p.clan_tag, p.race, o.result, g.ended_at_unix,
+                    CASE WHEN o.matchup LIKE '_v_' THEN p.mmr END
              {OPPONENT_JOINS} {OPPONENT_FILTER}
              ORDER BY g.ended_at_unix DESC"
         ))?;
@@ -90,6 +93,7 @@ impl Store {
                     race: Race::from_replay_name(&row.get::<_, String>(3)?),
                     owner_result: GameResult::from_replay_name(&row.get::<_, String>(4)?),
                     ended_at_unix: row.get(5)?,
+                    mmr: row.get(6)?,
                 })
             },
         )?;
@@ -313,6 +317,8 @@ struct GameRow {
     race: Race,
     owner_result: GameResult,
     ended_at_unix: i64,
+    /// Only in 1v1s: team games carry no team rating.
+    mmr: Option<u32>,
 }
 
 /// Rows come newest first, so the first one holds the latest name and clan tag.
@@ -327,6 +333,7 @@ fn first_game(row: GameRow) -> OpponentSummary {
         wins: 0,
         losses: 0,
         last_played_unix: row.ended_at_unix,
+        mmr: None,
         common_tags: Vec::new(),
         note: String::new(),
         labels: Vec::new(),
@@ -348,6 +355,8 @@ fn add_game(opponent: &mut OpponentSummary, row: &GameRow) {
     if !opponent.races.contains(&row.race) {
         opponent.races.push(row.race);
     }
+    // Rows come newest first, so the first rating found is the latest.
+    opponent.mmr = opponent.mmr.or(row.mmr);
 }
 
 /// The name without a leading clan tag in `<Clan>` or `[Clan]` form.

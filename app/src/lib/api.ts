@@ -234,7 +234,7 @@ export interface GameDetail {
   playerId: number;
   playerName: string;
   /** Everyone in the game, for switching the view where the owner did not play. */
-  players: { playerId: number; name: string; race: string }[];
+  players: { playerId: number; name: string; race: string; mmr: number | null }[];
   isOwner: boolean;
   race: string;
   result: "Win" | "Loss" | "Tie" | "Undecided";
@@ -551,6 +551,8 @@ export interface OpponentRow {
   wins: number;
   losses: number;
   lastPlayedUnix: number;
+  /** Their rating going into the latest 1v1 that recorded one. */
+  mmr: number | null;
   /** Their most frequent opening tags. */
   commonTags: { name: string; games: number }[];
   note: string;

@@ -25,6 +25,8 @@ pub struct OpponentRow {
     pub wins: u32,
     pub losses: u32,
     pub last_played_unix: i64,
+    /// Their rating going into the latest 1v1 that recorded one.
+    pub mmr: Option<u32>,
     pub common_tags: Vec<TagCount>,
     pub note: String,
     pub labels: Vec<String>,
@@ -63,6 +65,7 @@ pub fn opponent_row(opponent: OpponentSummary) -> OpponentRow {
         wins: opponent.wins,
         losses: opponent.losses,
         last_played_unix: opponent.last_played_unix,
+        mmr: opponent.mmr,
         common_tags: opponent
             .common_tags
             .into_iter()

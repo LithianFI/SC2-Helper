@@ -54,6 +54,8 @@ pub struct GamePlayerView {
     pub player_id: u8,
     pub name: String,
     pub race: &'static str,
+    /// Matchmaking rating going into the game, when the replay has one.
+    pub mmr: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -137,6 +139,7 @@ pub fn game_detail(
                 player_id: player.player_id,
                 name: player.name.clone(),
                 race: player.race.name(),
+                mmr: player.mmr,
             })
             .collect(),
         is_owner: owner_player.is_some(),

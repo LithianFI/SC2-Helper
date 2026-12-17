@@ -185,6 +185,7 @@ self-hosted server to compare stats across the team (separate app).
   `game_options.amm`) moves it per game; customs/vs AI repeat the last ladder value, team ladder games don't
   follow results, junk like −36400 in some observed ones. Shown: owner's, 1v1s only, customs included
   (user: still valid), never for pros; My stats tile = latest + change, no pro comparison (`isRating`).
+  Opponents: `OpponentSummary.mmr` = latest non-null 1v1 value; game page header shows both in 1v1s.
 - Focus goal: setting `stats.focus_goal` = `metric:since_unix:games` (1–100), all matchups, compared with
   as many games before. My stats views: Overview (goal + tiles) | Win rates (`winRates.ts`) | Charts.
 

@@ -105,7 +105,8 @@
           <span class="record"><span class="win">{selected.wins}</span>–<span class="loss">{selected.losses}</span></span>
         </h2>
         <p class="muted">
-          {selected.races.join(", ")} · {selected.games} {selected.games === 1 ? "game" : "games"} · last
+          {selected.races.join(", ")} · {selected.games} {selected.games === 1 ? "game" : "games"}
+          {#if selected.mmr !== null}· MMR {selected.mmr}{/if} · last
           {endedAt(selected.lastPlayedUnix)}
           {#if selected.otherNames.length > 0}{" "}· also played as {selected.otherNames.join(", ")}{/if}
         </p>

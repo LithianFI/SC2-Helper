@@ -33,6 +33,8 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 - Compare two games: "Compare with…" on a game page picks one of your games (same matchup first) or a
   replay file. Both games' figures, workers, supply and bank charts, and build orders side by side; each
   side can show either player.
+- Opponents' MMR: the game page shows both players' MMR in 1v1s, and the Opponents tab, the Live tab's
+  opponent lookup and the game page's opponent card show their latest known MMR.
 - Your 1v1 MMR, read from each replay: My stats shows the latest one, how much it moved over the games
   shown, and a chart. Games outside the ladder carry your last ladder MMR.
 

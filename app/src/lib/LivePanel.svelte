@@ -117,6 +117,7 @@
                   <strong>{known.name}</strong>
                   <span class="muted">
                     {known.games} {known.games === 1 ? "game" : "games"}, {known.wins}–{known.losses} · {known.races.join(", ")}
+                    {#if known.mmr !== null}· MMR {known.mmr}{/if}
                     · last {endedAt(known.lastPlayedUnix)}
                   </span>
                 </div>

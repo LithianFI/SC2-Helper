@@ -753,3 +753,29 @@ fn owner_rating_is_listed_for_one_versus_one_only() {
     // Newest first.
     assert_eq!(ratings, [None, Some(4002)]);
 }
+
+#[test]
+fn opponents_carry_their_latest_known_rating() {
+    let mut store = Store::open_in_memory().unwrap();
+    let rated = |ended_at_unix, mmr| {
+        let mut game = replay(ended_at_unix);
+        game.players[0].mmr = mmr;
+        game
+    };
+    save(
+        &mut store,
+        &stamp("a.SC2Replay", 10),
+        &rated(100, Some(3500)),
+        1,
+    );
+    save(
+        &mut store,
+        &stamp("b.SC2Replay", 10),
+        &rated(200, Some(3600)),
+        1,
+    );
+    // The newest game has no rating, so the one before it counts.
+    save(&mut store, &stamp("c.SC2Replay", 10), &rated(300, None), 1);
+    let opponent = &store.opponents(GameModes::WithTeamGames).unwrap()[0];
+    assert_eq!(opponent.mmr, Some(3600));
+}

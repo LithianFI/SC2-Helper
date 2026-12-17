@@ -166,6 +166,16 @@
     );
   }
 
+  /** The other player in a 1v1, whose rating shows next to their name. */
+  const opponentId = $derived(detail?.players.find((player) => player.playerId !== detail?.playerId)?.playerId ?? null);
+
+  /** " (3941)" after a name in 1v1s; team games carry each player's 1v1 rating, not a team one. */
+  function mmrText(id: number | null): string {
+    if (detail === null || detail.players.length !== 2) return "";
+    const mmr = detail.players.find((player) => player.playerId === id)?.mmr ?? null;
+    return mmr === null ? "" : ` (${mmr})`;
+  }
+
   onMount(() => loadDetail(playerId));
 </script>
 
@@ -208,7 +218,7 @@
     <p class="meta">
       <span class="muted">
         {endedAt(detail.endedAtUnix)} · {gameTime(detail.durationSeconds)} ·
-        {detail.playerName} vs {detail.opponents.join(", ") || "nobody"}
+        {detail.playerName}{mmrText(detail.playerId)} vs {detail.opponents.join(", ") || "nobody"}{mmrText(opponentId)}
       </span>
       {#if "file" in game}<span class="muted" title={game.file}>· opened from a file, not in your library</span>{/if}
       {#if !detail.isOwner}
@@ -234,6 +244,7 @@
           <strong>{opponent.name}</strong>
           <span class="muted nowrap">
             played {opponent.games} {opponent.games === 1 ? "time" : "times"} ({opponent.wins}–{opponent.losses})
+            {#if opponent.mmr !== null}· latest MMR {opponent.mmr}{/if}
           </span>
           {#each opponent.labels as label (label)}<span class="chip">{label}</span>{/each}
           <span class="note muted" title={opponent.note}>{isEditing ? "" : opponent.note}</span>
