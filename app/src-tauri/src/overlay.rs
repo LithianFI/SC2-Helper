@@ -180,9 +180,7 @@ impl Overlay {
             .setting(ENABLED_SETTING)?
             .is_some_and(|value| value == "true");
         let corner = OverlayCorner::from_setting(store.setting(CORNER_SETTING)?.as_deref());
-        let screen = store
-            .setting(SCREEN_SETTING)?
-            .filter(|key| !key.is_empty());
+        let screen = store.setting(SCREEN_SETTING)?.filter(|key| !key.is_empty());
         #[cfg(target_os = "linux")]
         let (layer_shell, placement_note) = load_layer_shell();
         #[cfg(not(target_os = "linux"))]

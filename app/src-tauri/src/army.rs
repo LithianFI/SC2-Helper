@@ -141,7 +141,8 @@ fn side_row(sides: &[&FightSide]) -> FightSideRow {
             count,
         })
         .collect();
-    row.losses_to.sort_by_key(|loss| std::cmp::Reverse(loss.count));
+    row.losses_to
+        .sort_by_key(|loss| std::cmp::Reverse(loss.count));
     row
 }
 

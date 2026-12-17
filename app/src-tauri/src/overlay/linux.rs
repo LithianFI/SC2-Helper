@@ -7,9 +7,9 @@ use super::{OverlayCorner, ScreenInfo};
 use gtk::gdk;
 use gtk::glib::object::ObjectType;
 use gtk::prelude::{MonitorExt, WidgetExt};
-use tauri::{PhysicalPosition, PhysicalSize};
 use libloading::Library;
 use std::ffi::{CStr, c_char, c_int, c_void};
+use tauri::{PhysicalPosition, PhysicalSize};
 
 const LIBRARY_NAME: &str = "libgtk-layer-shell.so.0";
 const NAMESPACE: &CStr = c"sc2-helper-overlay";
@@ -137,7 +137,10 @@ pub fn screen_info(monitor: &gdk::Monitor) -> ScreenInfo {
     let geometry = monitor.geometry();
     let scale = monitor.scale_factor();
     ScreenInfo {
-        name: monitor.model().map(|name| name.to_string()).unwrap_or_default(),
+        name: monitor
+            .model()
+            .map(|name| name.to_string())
+            .unwrap_or_default(),
         position: PhysicalPosition::new(geometry.x() * scale, geometry.y() * scale),
         size: PhysicalSize::new(
             (geometry.width() * scale) as u32,
@@ -174,4 +177,3 @@ fn deliver_dropped_configure(window: &gtk::ApplicationWindow) {
 fn describe(error: libloading::Error) -> String {
     format!("{LIBRARY_NAME} is too old: {error}")
 }
-
