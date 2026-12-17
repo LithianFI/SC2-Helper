@@ -305,6 +305,7 @@
       onOpenOpponent={openOpponent}
       timeFilter={{ time: filters.gameTime, phases: filters.gamePhases, onChange: changeGameTime }}
       {workerTargets}
+      compareChoices={games}
     />
   {/key}
 {/snippet}

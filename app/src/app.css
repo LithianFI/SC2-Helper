@@ -39,6 +39,8 @@
   --danger-hover: rgba(224, 108, 108, 0.15);
   --warn: #e0b050;
   --benchmark: #c9a0ff;
+  /* The second game on the compare page; the first uses --accent. */
+  --compare-second: #ff9f5a;
 
   /* Charts. Canvas can't mix colours with CSS, so bands are spelled out. */
   --chart-grid: #1a2f4d;

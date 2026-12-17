@@ -39,6 +39,9 @@ export const CHART = {
   get benchmarkBand() {
     return cssColor("--benchmark-band");
   },
+  get compareSecond() {
+    return cssColor("--compare-second");
+  },
 };
 
 /** Page roles for drawing a whole card on a canvas (the exported game summary). */

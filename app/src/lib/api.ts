@@ -245,6 +245,8 @@ export interface GameDetail {
   secondBaseSeconds: number | null;
   thirdBaseSeconds: number | null;
   tags: OpeningTag[];
+  /** The shown player's figures as the lists have them, worked out from the replay; `id` is 0. */
+  record: GameRecord;
 }
 
 /** From `playerId`'s view if given; see `GameDetail.playerId`. */

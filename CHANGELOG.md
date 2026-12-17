@@ -30,6 +30,9 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   scroll together.
 - Open any replay without adding it to your games: "Open replay…" on the Games tab, or drop the file onto
   the window. It opens from your view if you played in it, otherwise the winner's.
+- Compare two games: "Compare with…" on a game page picks one of your games (same matchup first) or a
+  replay file. Both games' figures, workers, supply and bank charts, and build orders side by side; each
+  side can show either player.
 - Your 1v1 MMR, read from each replay: My stats shows the latest one, how much it moved over the games
   shown, and a chart. Games outside the ladder carry your last ladder MMR.
 

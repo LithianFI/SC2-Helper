@@ -1,11 +1,12 @@
 //! The single-game page's data, built from a re-read replay and its analysis.
 
-use crate::commands::{MinuteRow, TagRow, minute_row, tag_row};
+use crate::commands::{GameRow, MinuteRow, TagRow, minute_row, tag_row, to_row};
 use sc2_analysis::{
     AnalysisSettings, Period, PlayerAnalysis, StartEvidence, analyse_player, chrono_casts,
     chrono_text, opening_tags, readable_name, start_evidence, step_start,
 };
 use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
+use sc2_store::{GameSummary, PlayerMetrics, SummaryTag};
 use serde::Serialize;
 
 /// The usable supply cap; providers beyond it add nothing.
@@ -42,6 +43,9 @@ pub struct GameDetail {
     pub third_base_seconds: Option<f64>,
     /// Opening tags of the shown player and their opponents, by time.
     pub tags: Vec<TagRow>,
+    /// The shown player's figures as the lists have them, worked out from the replay, so any
+    /// game and player (opened files, opponents) compares like a stored game. `id` is 0.
+    pub record: GameRow,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,8 +174,36 @@ pub fn game_detail(
         third_base_seconds: timings
             .and_then(|timings| timings.third_base)
             .map(GameLoop::as_seconds),
-        tags: tags_seen_by(replay, player, analysis.as_ref()),
+        tags: tags_seen_by(replay, player, analysis.as_ref())
+            .iter()
+            .map(|SummaryTag { is_own, tag }| tag_row(tag, *is_own))
+            .collect(),
+        record: record(replay, player, analysis.as_ref()),
     })
+}
+
+fn record(replay: &Replay, player: &Player, analysis: Option<&PlayerAnalysis>) -> GameRow {
+    let summary = GameSummary {
+        id: 0,
+        kind: sc2_library::classify(replay, player.toon),
+        map: replay.map.clone(),
+        ended_at_unix: replay.ended_at_unix,
+        duration: replay.duration,
+        game_build: replay.game_build,
+        owner_race: Some(player.race),
+        owner_result: Some(player.result),
+        matchup: Some(replay.matchup_for(player)),
+        owner_metrics: analysis.map(|analysis| PlayerMetrics {
+            timings: analysis.timings.clone(),
+            checkpoints: analysis.checkpoints.clone(),
+            minutes: analysis.minutes.clone(),
+        }),
+        tags: tags_seen_by(replay, player, analysis),
+        opponent_names: opponent_names(replay, player),
+        // As stored: a rating in 1v1s only.
+        owner_mmr: player.mmr.filter(|_| replay.players.len() == 2),
+    };
+    to_row(&player.toon.to_string(), summary)
 }
 
 /// The player's own tags (already in their analysis) and their opponents', by time.
@@ -179,19 +211,19 @@ fn tags_seen_by(
     replay: &Replay,
     player: &Player,
     analysis: Option<&PlayerAnalysis>,
-) -> Vec<TagRow> {
+) -> Vec<SummaryTag> {
     let own = analysis
         .into_iter()
-        .flat_map(|analysis| &analysis.opening)
-        .map(|tag| tag_row(tag, true));
+        .flat_map(|analysis| analysis.opening.iter().cloned())
+        .map(|tag| SummaryTag { is_own: true, tag });
     let opponents = replay
         .players
         .iter()
         .filter(|other| other.team != player.team)
         .flat_map(|other| opening_tags(replay, other.player_id))
-        .map(|tag| tag_row(&tag, false));
-    let mut tags: Vec<TagRow> = own.chain(opponents).collect();
-    tags.sort_by(|a, b| a.seconds.total_cmp(&b.seconds));
+        .map(|tag| SummaryTag { is_own: false, tag });
+    let mut tags: Vec<SummaryTag> = own.chain(opponents).collect();
+    tags.sort_by_key(|tag| tag.tag.at);
     tags
 }
 

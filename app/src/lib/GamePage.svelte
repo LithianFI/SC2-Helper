@@ -6,8 +6,8 @@
     gameDetail,
     listOpponents,
     saveExport,
+    storedId,
     type ExportKind,
-    type BuildStepRow,
     type GameDetail,
     type GameRef,
     type GamePhases,
@@ -25,6 +25,9 @@
   import { describeFailure, type Failure } from "./errors";
   import SaveBuildPanel from "./SaveBuildPanel.svelte";
   import TagChips from "./TagChips.svelte";
+  import BuildTable from "./BuildTable.svelte";
+  import ComparePicker from "./ComparePicker.svelte";
+  import ComparePage from "./ComparePage.svelte";
   import { endedAt, gameTime } from "./format";
   import TimeChart from "./TimeChart.svelte";
   import Timeline from "./Timeline.svelte";
@@ -48,6 +51,7 @@
     onOpenOpponent = () => {},
     timeFilter = null,
     workerTargets = [],
+    compareChoices = [],
   }: {
     game: GameRef;
     playerId?: number | null;
@@ -57,6 +61,8 @@
     proRows?: GameRow[];
     onOpenOpponent?: (toon: string) => void;
     workerTargets?: MatchupTargets[];
+    /** Games offered to compare this one with: the owner's, newest first. */
+    compareChoices?: GameRow[];
     timeFilter?: { time: GameTime; phases: GamePhases; onChange: (time: GameTime) => void } | null;
   } = $props();
 
@@ -66,6 +72,9 @@
   /** The shown player's matchup's worker targets. */
   const targets = $derived(workerTargets.find((entry) => entry.matchup === detail?.matchup)?.targets ?? []);
   let isSavingBuild = $state(false);
+  let isPickingCompare = $state(false);
+  /** The game this one is being compared with; the compare page shows while set. */
+  let comparedGame = $state<GameRef | null>(null);
   let loadError = $state<Failure | null>(null);
   /** This game's opponents as the opponent database knows them (own games only). */
   let opponents = $state<OpponentRow[]>([]);
@@ -160,6 +169,18 @@
   onMount(() => loadDetail(playerId));
 </script>
 
+{#if comparedGame !== null && detail !== null}
+  <ComparePage
+    sides={[
+      { game, playerId: detail.playerId },
+      { game: comparedGame, playerId: null },
+    ]}
+    backLabel="Game"
+    onBack={() => (comparedGame = null)}
+    {timeFilter}
+    {workerTargets}
+  />
+{:else}
 <main>
   <div class="top">
     <button onclick={onBack}>← {backLabel}</button>
@@ -171,6 +192,7 @@
       <div class="actions">
         <button onclick={() => exportAs("png")} title="A summary card to share, e.g. in chat">Export image…</button>
         <button onclick={() => exportAs("json")} title="All of this game's figures, for tools">Export JSON…</button>
+        {#if !isPickingCompare}<button onclick={() => (isPickingCompare = true)}>Compare with…</button>{/if}
         {#if !isSavingBuild}<button onclick={() => (isSavingBuild = true)}>Save as build…</button>{/if}
       </div>
     {/if}
@@ -256,6 +278,19 @@
       </p>
     {/if}
 
+    {#if isPickingCompare}
+      <ComparePicker
+        games={compareChoices}
+        currentId={storedId(game)}
+        matchup={detail.matchup}
+        onPick={(picked) => {
+          isPickingCompare = false;
+          comparedGame = picked;
+        }}
+        onClose={() => (isPickingCompare = false)}
+      />
+    {/if}
+
     {#if isSavingBuild}
       {#key detail.playerId}
         <SaveBuildPanel {game} shownPlayerId={detail.playerId} onClose={() => (isSavingBuild = false)} />
@@ -315,7 +350,7 @@
       <div class="builds">
         <section class="build panel" aria-label="Build order of {detail.playerName}">
           <h3 class="heading" title={detail.playerName}>{detail.playerName}</h3>
-          {@render buildTable(detail.build)}
+          <BuildTable steps={detail.build} />
         </section>
         {#if opponentBuild !== null}
           <section class="build panel" aria-label="Build order of {opponentBuild.name}">
@@ -333,33 +368,15 @@
             {:else}
               <h3 class="heading" title={opponentBuild.name}>{opponentBuild.name}</h3>
             {/if}
-            {@render buildTable(opponentBuild.build)}
+            <BuildTable steps={opponentBuild.build} />
           </section>
         {/if}
       </div>
     </div>
   {/if}
 </main>
+{/if}
 
-{#snippet buildTable(steps: BuildStepRow[])}
-  <table>
-    <tbody>
-      {#each steps as step, index (index)}
-        <tr class={step.kind}>
-          <td class="time" title={step.isEstimated ? "Estimated from when it finished" : "Started"}
-            >{step.isEstimated ? "≈" : ""}{gameTime(step.seconds)}</td
-          >
-          <td>{step.name}</td>
-          <td class="done" title="Finished">
-            {step.finishedSeconds === null ? "" : `done ${gameTime(step.finishedSeconds)}`}
-          </td>
-        </tr>
-      {:else}
-        <tr><td class="muted">No build recorded</td></tr>
-      {/each}
-    </tbody>
-  </table>
-{/snippet}
 
 <style>
   .game-time {
@@ -485,28 +502,6 @@
     padding: var(--space-2) 0;
     background: var(--panel-solid);
   }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-  }
-  td {
-    padding: 2px 0;
-  }
-  .time {
-    width: 52px;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .researched td:last-child {
-    color: var(--accent);
-  }
-  /* Casts are many; quieter than the build itself. */
-  .done {
-    text-align: right;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
   .build .heading {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -520,8 +515,5 @@
   .shown-player select {
     padding-top: 0;
     padding-bottom: 0;
-  }
-  .chrono td:last-child {
-    color: var(--muted);
   }
 </style>

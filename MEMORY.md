@@ -33,7 +33,10 @@ self-hosted server to compare stats across the team (separate app).
 - UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phases 1–3 done (Live's opponent
   lookup already had record + usual openings; MMR added, see My stats data). Phase 4a done: open a
   replay file (`GameRef` = `{stored: id}` | `{file: path}` for game page, drafts, plan check; owner = an
-  included account in it, else winner's view; plan check picks aren't kept for files). Next: 4b compare two games. Viewer later (user OK to
+  included account in it, else winner's view; plan check picks aren't kept for files). 4b done: "Compare with…"
+  (`ComparePicker`, `ComparePage` inside GamePage; figures from `GameDetail.record` = the shown player's
+  GameRow worked out from the replay, so files/opponents compare too; second game colour `--compare-second`).
+  UI rework phases done. Viewer later (user OK to
   defer): parse UnitPositions into the model then (not stored; game page re-parses).
 
 ## In-game overlay (`overlay.rs`, Live tab controls)
