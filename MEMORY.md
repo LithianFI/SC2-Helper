@@ -107,7 +107,7 @@ self-hosted server to compare stats across the team (separate app).
   poll isn't one). `LiveView` carries `buildId`/`isDrawnBuild` so guide + overlay show what the cues follow.
 - List sorts saved as `list.games_sort` / `list.opponents_sort` ("key:desc"), default newest first. Games list
   shows opponent names under the matchup (no room for a column at 1024). Settings lists all 9 replay matchups.
-  Empty unit/count = from the text (`buildEdit.ts`). Leaving the tab asks; closing the window does not yet.
+  Empty unit/count = from the text (`buildEdit.ts`). Leaving the tab or closing the window asks (close: `UnsavedEdits` flag, Rust holds the close, emits `close-requested`).
 
 ## Replay format facts (verified on 113 real replays, builds 97563/98310/98745)
 - `s2protocol` 6.1.0 parses all of them (~10 ms each); unknown builds fall back to the 87702 decoder.

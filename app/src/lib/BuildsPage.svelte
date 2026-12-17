@@ -10,6 +10,7 @@
     listBuilds,
     saveBuild,
     selectBuild,
+    setUnsavedEdits,
     type Build,
     type BuildsView,
   } from "./api";
@@ -199,6 +200,14 @@
   function removeStep(index: number) {
     draft?.steps.splice(index, 1);
   }
+
+  // Closing the window asks first while this is true; leaving the page drops the edits.
+  $effect(() => {
+    const report = (failure: unknown) =>
+      (error = describeFailure("Could not tell the app about unsaved changes; closing the window won't ask.", failure));
+    setUnsavedEdits(isDirty).catch(report);
+    return () => setUnsavedEdits(false).catch(report);
+  });
 
   onMount(() => {
     knownBuildUnits().then(

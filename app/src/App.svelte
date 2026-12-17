@@ -8,6 +8,8 @@
     listReferenceRows,
     listSorts,
     onLibraryChanged,
+    onCloseRequested,
+    closeMainWindow,
     onReplayDropped,
     gameKey,
     storedId,
@@ -256,6 +258,12 @@
       (error) => (appError = describeFailure("Could not load the worker targets.", error)),
     );
     const unlistenDrop = onReplayDropped(openReplayFile);
+    // Only sent while the Builds tab has unsaved edits; it asks as it does for tab switches.
+    const unlistenClose = onCloseRequested(() => {
+      const close = () => closeMainWindow().catch((error) => (appError = describeFailure("Could not close the window.", error)));
+      if (buildsPage) buildsPage.leaveDraft(close);
+      else close();
+    });
     const unlisten = onLibraryChanged((next) => {
       // Progress only updates the status; reloading every game is kept for real changes.
       const hasNewGames = next.gamesVersion !== status?.gamesVersion;
@@ -271,6 +279,7 @@
       clearInterval(ticker);
       unlisten.then((stop) => stop());
       unlistenDrop.then((stop) => stop());
+      unlistenClose.then((stop) => stop());
     };
   });
 </script>

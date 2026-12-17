@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::State;
 
 const BUILDS_FOLDER: &str = "builds";
@@ -672,4 +673,27 @@ mod tests {
         let build = sc2_live::parse_build(&id, EXAMPLE_MATCHUP, EXAMPLE_BUILD).unwrap();
         assert!(build.steps.len() > 10);
     }
+}
+
+/// Whether the Builds tab holds edits not saved yet; closing the main window asks first then.
+#[derive(Default)]
+pub struct UnsavedEdits(pub AtomicBool);
+
+/// Sent to the main window when it was asked to close with unsaved edits; it closes itself
+/// through [`close_main_window`] once the edits may go.
+pub const CLOSE_REQUESTED_EVENT: &str = "close-requested";
+
+#[tauri::command]
+pub fn set_unsaved_edits(unsaved: State<'_, UnsavedEdits>, has_unsaved: bool) {
+    unsaved.0.store(has_unsaved, Ordering::Relaxed);
+}
+
+/// Closes the calling window without asking again: the user already chose to drop the edits.
+#[tauri::command]
+pub fn close_main_window(
+    window: tauri::Window,
+    unsaved: State<'_, UnsavedEdits>,
+) -> Result<(), String> {
+    unsaved.0.store(false, Ordering::Relaxed);
+    window.destroy().map_err(|error| error.to_string())
 }

@@ -189,6 +189,13 @@ export const setAccountIncluded = (account: string, isIncluded: boolean) =>
 export const addStarcraftFolder = (path: string) => invoke<void>("add_starcraft_folder", { path });
 export const removeStarcraftFolder = (path: string) => invoke<void>("remove_starcraft_folder", { path });
 
+/** Tells the app whether the Builds tab holds unsaved edits, so closing the window asks first. */
+export const setUnsavedEdits = (hasUnsaved: boolean) => invoke<void>("set_unsaved_edits", { hasUnsaved });
+/** Closes the main window (and the app) without asking about unsaved edits again. */
+export const closeMainWindow = () => invoke<void>("close_main_window");
+/** The window was asked to close while edits were unsaved; it stays open until `closeMainWindow`. */
+export const onCloseRequested = (handler: () => void): Promise<UnlistenFn> => listen("close-requested", handler);
+
 export const onLibraryChanged = (handler: (status: LibraryStatus) => void): Promise<UnlistenFn> =>
   listen<LibraryStatus>("library-changed", (event) => handler(event.payload));
 

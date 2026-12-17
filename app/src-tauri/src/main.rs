@@ -19,7 +19,7 @@ mod settings;
 mod worker_targets;
 
 use std::sync::Arc;
-use tauri::{Manager, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 /// The window from tauri.conf.json; closing it quits, even with the overlay window open.
 const MAIN_WINDOW_LABEL: &str = "main";
@@ -58,9 +58,20 @@ fn main() {
             app.manage(overlay);
             Ok(())
         })
+        .manage(builds::UnsavedEdits::default())
         .on_window_event(|window, event| {
-            if window.label() == MAIN_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed) {
-                window.app_handle().exit(0);
+            if window.label() != MAIN_WINDOW_LABEL {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } if has_unsaved_edits(window) => {
+                    api.prevent_close();
+                    if let Err(error) = window.emit(builds::CLOSE_REQUESTED_EVENT, ()) {
+                        eprintln!("failed to ask about unsaved edits: {error}");
+                    }
+                }
+                WindowEvent::Destroyed => window.app_handle().exit(0),
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -73,6 +84,8 @@ fn main() {
             builds::live_build_options,
             builds::set_live_build_options,
             builds::compare_build,
+            builds::set_unsaved_edits,
+            builds::close_main_window,
             builds::planned_build,
             builds::pick_game_build,
             builds::save_build,
@@ -117,4 +130,11 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to start SC2 Helper");
+}
+
+fn has_unsaved_edits(window: &tauri::Window) -> bool {
+    window
+        .state::<builds::UnsavedEdits>()
+        .0
+        .load(std::sync::atomic::Ordering::Relaxed)
 }
