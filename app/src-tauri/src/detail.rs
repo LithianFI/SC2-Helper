@@ -31,6 +31,8 @@ pub struct GameDetail {
     pub opponent_toons: Vec<String>,
     pub build: Vec<BuildStepRow>,
     pub workers_built: u32,
+    /// Builds of the players on other teams, in player id order.
+    pub opponent_builds: Vec<OpponentBuild>,
     pub series: StatsSeries,
     pub supply_blocks: Vec<TimeRange>,
     pub probe_gaps: Vec<TimeRange>,
@@ -48,6 +50,15 @@ pub struct GamePlayerView {
     pub player_id: u8,
     pub name: String,
     pub race: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpponentBuild {
+    pub player_id: u8,
+    pub name: String,
+    pub race: &'static str,
+    pub build: Vec<BuildStepRow>,
 }
 
 #[derive(Debug, Serialize)]
@@ -137,6 +148,7 @@ pub fn game_detail(
             .collect(),
         build: build_rows(replay, player.player_id),
         workers_built: build.map_or(0, |build| build.workers_built),
+        opponent_builds: opponent_builds(replay, player),
         series: stats_series(&replay.stats, player.player_id),
         supply_blocks: ranges(
             analysis
@@ -189,6 +201,20 @@ pub fn opponent_names(replay: &Replay, player: &Player) -> Vec<String> {
         .iter()
         .filter(|other| other.team != player.team)
         .map(|other| other.name.clone())
+        .collect()
+}
+
+fn opponent_builds(replay: &Replay, player: &Player) -> Vec<OpponentBuild> {
+    replay
+        .players
+        .iter()
+        .filter(|other| other.team != player.team)
+        .map(|other| OpponentBuild {
+            player_id: other.player_id,
+            name: other.name.clone(),
+            race: other.race.name(),
+            build: build_rows(replay, other.player_id),
+        })
         .collect()
 }
 

@@ -24,6 +24,9 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 - New figures: APM, army trade (army resources destroyed per army resource lost), and when you started
   your first +1 and +2. They are on My stats, the Benchmarks tab and the Recent tab's review. Your games
   are re-analysed once to add them.
+- Terran opening "Factory expand" (Barracks, Factory, then Command Center). Most untagged Terran players
+  opened this way; your games are re-analysed once to add it.
+- The game page shows the opponent's build order next to yours (pick the opponent in team games).
 - Your 1v1 MMR, read from each replay: My stats shows the latest one, how much it moved over the games
   shown, and a chart. Games outside the ladder carry your last ladder MMR.
 

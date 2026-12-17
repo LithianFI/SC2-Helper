@@ -234,6 +234,8 @@ export interface GameDetail {
   opponentToons: string[];
   build: BuildStepRow[];
   workersBuilt: number;
+  /** Builds of the players on other teams, in player id order. */
+  opponentBuilds: { playerId: number; name: string; race: string; build: BuildStepRow[] }[];
   series: StatsSeries;
   supplyBlocks: TimeRange[];
   probeGaps: TimeRange[];

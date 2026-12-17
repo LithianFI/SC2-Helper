@@ -27,6 +27,7 @@ pub const ONE_BASE: &str = "One base";
 pub const NEXUS_FIRST: &str = "Nexus first";
 pub const CC_FIRST: &str = "CC first";
 pub const RAX_EXPAND: &str = "Rax expand";
+pub const FACTORY_EXPAND: &str = "Factory expand";
 pub const POOL_FIRST: &str = "Pool first";
 pub const HATCH_FIRST: &str = "Hatch first";
 pub const THREE_HATCH_BEFORE_POOL: &str = "3 Hatch before pool";
@@ -327,6 +328,18 @@ impl<'a> Context<'a> {
                 format!("Command Center at {cc}, before a Factory"),
             ));
         }
+        // The usual Reaper, 2 gas, Factory, CC; a Starport before the CC makes it 1-1-1 instead.
+        if let (Some(barracks), Some(factory), Some(cc)) = (barracks, factory, expansion)
+            && barracks.created_at < factory.created_at
+            && factory.created_at < cc
+            && starport.is_none_or(|starport| cc < starport.created_at)
+        {
+            tags.push(tag(
+                FACTORY_EXPAND,
+                cc,
+                format!("Factory at {}, Command Center at {cc}", factory.created_at),
+            ));
+        }
         if let (Some(_), Some(_), Some(starport)) = (barracks, factory, starport)
             && expansion.is_none_or(|cc| starport.created_at < cc)
         {
@@ -568,6 +581,17 @@ mod tests {
             ],
         );
         assert_eq!(names(&one_one_one), [ONE_ONE_ONE]);
+        let factory_expand = replay(
+            Race::Terran,
+            "CommandCenter",
+            vec![
+                structure(PLAYER, "Barracks", 40.0, OWN_MAIN),
+                structure(PLAYER, "Factory", 105.0, OWN_MAIN),
+                structure(PLAYER, "CommandCenter", 145.0, NATURAL),
+                structure(PLAYER, "Starport", 180.0, OWN_MAIN),
+            ],
+        );
+        assert_eq!(names(&factory_expand), [FACTORY_EXPAND]);
     }
 
     #[test]

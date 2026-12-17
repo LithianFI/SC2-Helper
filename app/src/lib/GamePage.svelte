@@ -7,6 +7,7 @@
     listOpponents,
     saveExport,
     type ExportKind,
+    type BuildStepRow,
     type GameDetail,
     type GamePhases,
     type GameRow,
@@ -69,6 +70,11 @@
   let opponents = $state<OpponentRow[]>([]);
   /** Opponents whose note editor is open. */
   let editingToons = $state<string[]>([]);
+  /** Whose build shows beside the shown player's, in team games; by default the first opponent's. */
+  let opponentBuildId = $state<number | null>(null);
+  const opponentBuild = $derived(
+    detail?.opponentBuilds.find((entry) => entry.playerId === opponentBuildId) ?? detail?.opponentBuilds[0] ?? null,
+  );
 
   const CHART_HEIGHT = 160;
   const SECONDS_PER_MINUTE = 60;
@@ -254,7 +260,7 @@
       {/key}
     {/if}
 
-    <div class="layout">
+    <div class="layout" class:with-opponent={opponentBuild !== null}>
       <div class="charts">
         <Timeline
           durationSeconds={detail.durationSeconds}
@@ -303,29 +309,52 @@
         />
       </div>
 
-      <section class="build panel">
-        <h3 class="heading">Build order</h3>
-        <table>
-          <tbody>
-            {#each detail.build as step, index (index)}
-              <tr class={step.kind}>
-                <td class="time" title={step.isEstimated ? "Estimated from when it finished" : "Started"}
-                  >{step.isEstimated ? "≈" : ""}{gameTime(step.seconds)}</td
-                >
-                <td>{step.name}</td>
-                <td class="done" title="Finished">
-                  {step.finishedSeconds === null ? "" : `done ${gameTime(step.finishedSeconds)}`}
-                </td>
-              </tr>
-            {:else}
-              <tr><td class="muted">No build recorded</td></tr>
-            {/each}
-          </tbody>
-        </table>
+      <section class="build panel" aria-label="Build order of {detail.playerName}">
+        <h3 class="heading" title={detail.playerName}>{detail.playerName}</h3>
+        {@render buildTable(detail.build)}
       </section>
+      {#if opponentBuild !== null}
+        <section class="build panel" aria-label="Build order of {opponentBuild.name}">
+          {#if detail.opponentBuilds.length > 1}
+            <select
+              class="build-picker"
+              aria-label="Opponent whose build is shown"
+              value={opponentBuild.playerId}
+              onchange={(event) => (opponentBuildId = Number(event.currentTarget.value))}
+            >
+              {#each detail.opponentBuilds as entry (entry.playerId)}
+                <option value={entry.playerId}>{entry.name} ({entry.race})</option>
+              {/each}
+            </select>
+          {:else}
+            <h3 class="heading" title={opponentBuild.name}>{opponentBuild.name}</h3>
+          {/if}
+          {@render buildTable(opponentBuild.build)}
+        </section>
+      {/if}
     </div>
   {/if}
 </main>
+
+{#snippet buildTable(steps: BuildStepRow[])}
+  <table>
+    <tbody>
+      {#each steps as step, index (index)}
+        <tr class={step.kind}>
+          <td class="time" title={step.isEstimated ? "Estimated from when it finished" : "Started"}
+            >{step.isEstimated ? "≈" : ""}{gameTime(step.seconds)}</td
+          >
+          <td>{step.name}</td>
+          <td class="done" title="Finished">
+            {step.finishedSeconds === null ? "" : `done ${gameTime(step.finishedSeconds)}`}
+          </td>
+        </tr>
+      {:else}
+        <tr><td class="muted">No build recorded</td></tr>
+      {/each}
+    </tbody>
+  </table>
+{/snippet}
 
 <style>
   .game-time {
@@ -411,6 +440,10 @@
     gap: var(--space-4);
     align-items: start;
   }
+  /* The shown player's build and their opponent's side by side. */
+  .layout.with-opponent {
+    grid-template-columns: minmax(0, 1fr) repeat(2, 250px);
+  }
   .charts {
     display: flex;
     flex-direction: column;
@@ -450,6 +483,15 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .build .heading {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .build-picker {
+    width: 100%;
+    margin-bottom: var(--space-1);
   }
   /* Sits in the line of game facts, so no taller than its text. */
   .shown-player select {

@@ -24,7 +24,7 @@ self-hosted server to compare stats across the team (separate app).
   review queue (`ReviewQueue`: 5 worst losses of last 30 (user), score = Σ `flagOf` severity = distance past
   the pros' band / band width, or past the fallback limit / limit; no "reviewed" mark yet (user: later)). Whole games, pros too (`proWholeRows`).
   ⚠ flag logic shared in `flags.ts` (benchmark band, else fallback limits). Games tab = list only.
-  Game page tiles: Macro/Economy/Timings columns. Window 1440×900, min 1280×720 (user, 2026-12-17; 1080p at 125 %);
+  Game page tiles: Macro/Economy/Timings columns; builds of shown player + opponent side by side (user). Window 1440×900, min 1280×720 (user, 2026-12-17; 1080p at 125 %);
   Games list at 1280 needs 1229 of 1246 px. Tabs never shrink, status ellipsizes.
 - Header is sticky; it sets `--header-height`, and every sticky part of a page offsets `top` by it.
   Sub-views within a page use the shared `.tab-strip` (Builds editor, Benchmarks Values | Replays).
@@ -58,6 +58,8 @@ self-hosted server to compare stats across the team (separate app).
 - Both players tagged (user); rules/thresholds documented in the module (from 70 own + 59 pro 1v1s).
   Lone forward Pylons aren't proxies (pro warp-in Pylons). `player_tags` (v6), rewritten on re-import.
 - List has Your opening + Opponent opening columns (since the 1280 minimum).
+- Terran (2026-12-17): all 146 untagged 1v1 Terrans (own + pro) went Rax → Factory → CC → "Factory expand" (Starport
+  before the CC stays 1-1-1). Analysis v12.
 - Zerg (2026-12-17, 3,093 Zerg 1v1 players: own, pro, tester): untagged were all hatch-first → "Hatch first"
   (2nd Hatchery before the Pool), "3 Hatch before pool" replaces it (24 players). Not tagged, no signal:
   ling speed (finishes 3:27–3:40 for most) and roach rush (drones at warren/4:00 show no gap).
@@ -166,7 +168,7 @@ self-hosted server to compare stats across the team (separate app).
 - Its build (v9): picked for the game (`game_builds`, by game_key) → ran live (`live_builds` via
   `live_record.rs`; matched on open: matchup, length ±5 s, end ±10 min; unverified) → current selection.
 
-## My stats data (v11 analysis, schema v12)
+## My stats data (schema v12)
 - APM = Cmd + CmdUpdateTarget* + SelectionDelta + ControlGroupUpdate per real minute (`Replay.actions`,
   per minute in `player_minutes.actions`); pros median ~330, user ~172. Kept out of the review queue (always
   below pros). Army trade = army killed / army lost (tracker `*_army` only) over the span, per minute.
