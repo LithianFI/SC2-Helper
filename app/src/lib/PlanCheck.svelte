@@ -1,12 +1,26 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { compareBuild, listBuilds, pickGameBuild, plannedBuild, type Build, type StepCheck } from "./api";
+  import {
+    compareBuild,
+    listBuilds,
+    pickGameBuild,
+    plannedBuild,
+    storedId,
+    type Build,
+    type GameRef,
+    type PlannedBuild,
+    type StepCheck,
+  } from "./api";
   import { gameTime } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
 
   /** `playerId`: whose build is checked, the player the game page shows. */
-  let { gameId, playerId, matchup }: { gameId: number; playerId: number; matchup: string } = $props();
+  let { game, playerId, matchup }: { game: GameRef; playerId: number; matchup: string } = $props();
+
+  /** Only stored games keep a picked build; an opened file has no record to keep it in. */
+  const gameId = $derived(storedId(game));
+  const NOTHING_PLANNED: PlannedBuild = { buildId: null, source: "none" };
 
   /** Within this many seconds of the plan counts as on time. */
   const ON_TIME_SECONDS = 5;
@@ -32,7 +46,7 @@
   async function compare(id: string) {
     buildId = id;
     try {
-      checks = await compareBuild(gameId, id, playerId);
+      checks = await compareBuild(game, id, playerId);
       loadError = null;
     } catch (error) {
       loadError = describeFailure("Could not check this game against the build.", error);
@@ -41,6 +55,10 @@
 
   /** Saves the choice for this game, then checks against it. */
   async function pick(id: string) {
+    if (gameId === null) {
+      await compare(id);
+      return;
+    }
     try {
       await pickGameBuild(gameId, id);
       source = "picked";
@@ -54,7 +72,7 @@
 
   onMount(async () => {
     try {
-      const [view, planned] = await Promise.all([listBuilds(), plannedBuild(gameId, matchup)]);
+      const [view, planned] = await Promise.all([listBuilds(), gameId === null ? NOTHING_PLANNED : plannedBuild(gameId, matchup)]);
       builds = view.builds.filter((build) => build.matchup === matchup);
       const recorded = builds.find((build) => build.id === planned.buildId);
       if (planned.source !== "none" && recorded) {

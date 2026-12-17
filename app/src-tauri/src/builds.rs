@@ -1,7 +1,7 @@
 //! Build-order files for live mode: `<app data>/builds/<matchup>/*.toml`, read on every
 //! request so edits show up without restarting. The chosen build per matchup is a store setting.
 
-use crate::commands::load_game;
+use crate::commands::{GameRef, default_player, load_game};
 use crate::cues::CueControl;
 use crate::detail::shown_player;
 use crate::library::Library;
@@ -502,7 +502,7 @@ pub struct StepCheckView {
 pub fn compare_build(
     folder: State<'_, BuildsFolder>,
     library: State<'_, Library>,
-    game_id: i64,
+    game: GameRef,
     build_id: String,
     player_id: Option<u8>,
 ) -> Result<Vec<StepCheckView>, String> {
@@ -511,9 +511,10 @@ pub fn compare_build(
         .into_iter()
         .find(|build| build.id == build_id)
         .ok_or_else(|| format!("build {build_id} not found"))?;
-    let (replay, owner) = load_game(&library, game_id)?;
+    let (replay, owner) = load_game(&library, &game)?;
+    let player_id = player_id.or_else(|| default_player(&game, &replay, owner));
     let player = shown_player(&replay, owner, player_id)
-        .ok_or_else(|| format!("game {game_id}: the replay has no players"))?;
+        .ok_or_else(|| format!("{game}: the replay has no players"))?;
     let empty = sc2_model::PlayerBuild {
         player_id: player.player_id,
         steps: Vec::new(),

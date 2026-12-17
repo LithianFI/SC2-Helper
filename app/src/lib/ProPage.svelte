@@ -124,7 +124,7 @@
 {#if selected !== null}
   {#key selected}
     <GamePage
-      gameId={selected.gameId}
+      game={{ stored: selected.gameId }}
       playerId={selected.playerId}
       backLabel="Benchmarks"
       onBack={() => (selected = null)}

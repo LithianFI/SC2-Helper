@@ -9,6 +9,7 @@
     type ExportKind,
     type BuildStepRow,
     type GameDetail,
+    type GameRef,
     type GamePhases,
     type GameRow,
     type GameTime,
@@ -33,12 +34,12 @@
   import StatTile from "./StatTile.svelte";
   import { MIN_BENCHMARK_GAMES, benchmarkLookup } from "./trends";
 
-  /** `row` is given for the owner's own games, which are then compared with `proRows`.
+  /** `game` is a stored game or an opened replay file. `row` is given for the owner's own games, which are then compared with `proRows`.
    * `backLabel` names where `onBack` goes, e.g. "Opponents". `playerId` picks whose view to show
    * first (e.g. the player a reference filter matched); by default the owner's. `timeFilter` is the
    * part of the game the figures cover, shared with the lists; without it, the whole game. */
   let {
-    gameId,
+    game,
     playerId = null,
     onBack,
     backLabel,
@@ -48,7 +49,7 @@
     timeFilter = null,
     workerTargets = [],
   }: {
-    gameId: number;
+    game: GameRef;
     playerId?: number | null;
     onBack: () => void;
     backLabel: string;
@@ -147,7 +148,7 @@
   }
 
   function loadDetail(wantedPlayerId: number | null) {
-    gameDetail(gameId, wantedPlayerId).then(
+    gameDetail(game, wantedPlayerId).then(
       (loaded) => {
         detail = loaded;
         if (row !== null) loadOpponents(loaded.opponentToons);
@@ -187,6 +188,7 @@
         {endedAt(detail.endedAtUnix)} · {gameTime(detail.durationSeconds)} ·
         {detail.playerName} vs {detail.opponents.join(", ") || "nobody"}
       </span>
+      {#if "file" in game}<span class="muted" title={game.file}>· opened from a file, not in your library</span>{/if}
       {#if !detail.isOwner}
         <label class="shown-player">
           <span class="muted">Showing</span>
@@ -256,7 +258,7 @@
 
     {#if isSavingBuild}
       {#key detail.playerId}
-        <SaveBuildPanel {gameId} shownPlayerId={detail.playerId} onClose={() => (isSavingBuild = false)} />
+        <SaveBuildPanel {game} shownPlayerId={detail.playerId} onClose={() => (isSavingBuild = false)} />
       {/key}
     {/if}
 
@@ -272,7 +274,7 @@
           ]}
         />
         {#key detail.playerId}
-          <PlanCheck {gameId} playerId={detail.playerId} matchup={detail.matchup} />
+          <PlanCheck {game} playerId={detail.playerId} matchup={detail.matchup} />
         {/key}
         <div class="pair">
           <TimeChart
@@ -309,29 +311,32 @@
         />
       </div>
 
-      <section class="build panel" aria-label="Build order of {detail.playerName}">
-        <h3 class="heading" title={detail.playerName}>{detail.playerName}</h3>
-        {@render buildTable(detail.build)}
-      </section>
-      {#if opponentBuild !== null}
-        <section class="build panel" aria-label="Build order of {opponentBuild.name}">
-          {#if detail.opponentBuilds.length > 1}
-            <select
-              class="build-picker"
-              aria-label="Opponent whose build is shown"
-              value={opponentBuild.playerId}
-              onchange={(event) => (opponentBuildId = Number(event.currentTarget.value))}
-            >
-              {#each detail.opponentBuilds as entry (entry.playerId)}
-                <option value={entry.playerId}>{entry.name} ({entry.race})</option>
-              {/each}
-            </select>
-          {:else}
-            <h3 class="heading" title={opponentBuild.name}>{opponentBuild.name}</h3>
-          {/if}
-          {@render buildTable(opponentBuild.build)}
+      <!-- One scroll for both builds, so they stay side by side. -->
+      <div class="builds">
+        <section class="build panel" aria-label="Build order of {detail.playerName}">
+          <h3 class="heading" title={detail.playerName}>{detail.playerName}</h3>
+          {@render buildTable(detail.build)}
         </section>
-      {/if}
+        {#if opponentBuild !== null}
+          <section class="build panel" aria-label="Build order of {opponentBuild.name}">
+            {#if detail.opponentBuilds.length > 1}
+              <select
+                class="build-picker"
+                aria-label="Opponent whose build is shown"
+                value={opponentBuild.playerId}
+                onchange={(event) => (opponentBuildId = Number(event.currentTarget.value))}
+              >
+                {#each detail.opponentBuilds as entry (entry.playerId)}
+                  <option value={entry.playerId}>{entry.name} ({entry.race})</option>
+                {/each}
+              </select>
+            {:else}
+              <h3 class="heading" title={opponentBuild.name}>{opponentBuild.name}</h3>
+            {/if}
+            {@render buildTable(opponentBuild.build)}
+          </section>
+        {/if}
+      </div>
     </div>
   {/if}
 </main>
@@ -436,13 +441,12 @@
   }
   .layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 260px;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-4);
     align-items: start;
   }
-  /* The shown player's build and their opponent's side by side. */
-  .layout.with-opponent {
-    grid-template-columns: minmax(0, 1fr) repeat(2, 250px);
+  .layout.with-opponent .builds {
+    grid-auto-columns: 250px;
   }
   .charts {
     display: flex;
@@ -455,12 +459,31 @@
     gap: var(--space-3);
   }
   /* Stays in view while the charts scroll past. */
-  .build {
+  .builds {
     position: sticky;
     top: calc(var(--header-height) + var(--space-3));
-    padding: var(--space-2) var(--space-3);
     max-height: calc(100vh - var(--header-height) - 2 * var(--space-3));
     overflow-y: auto;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 260px;
+    gap: var(--space-3);
+    align-items: start;
+  }
+  .build {
+    padding: 0 var(--space-3) var(--space-2);
+  }
+  /* Names stay in view while the builds scroll. */
+  .build .heading,
+  .build-picker {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .build .heading {
+    margin: 0;
+    padding: var(--space-2) 0;
+    background: var(--panel-solid);
   }
   table {
     border-collapse: collapse;
@@ -491,7 +514,7 @@
   }
   .build-picker {
     width: 100%;
-    margin-bottom: var(--space-1);
+    margin: var(--space-2) 0;
   }
   /* Sits in the line of game facts, so no taller than its text. */
   .shown-player select {

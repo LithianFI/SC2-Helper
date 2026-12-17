@@ -2,7 +2,7 @@
 //! writes it as a new build file.
 
 use crate::builds::BuildsFolder;
-use crate::commands::load_game;
+use crate::commands::{GameRef, default_player, load_game};
 use crate::detail::{opponent_names, shown_player};
 use crate::library::Library;
 use sc2_analysis::{
@@ -55,13 +55,14 @@ pub struct DraftStepView {
 #[tauri::command]
 pub fn draft_build_from_game(
     library: State<'_, Library>,
-    game_id: i64,
+    game: GameRef,
     player_id: Option<u8>,
     cutoff_seconds: f64,
     include_chrono: bool,
 ) -> Result<BuildDraftView, String> {
-    let (replay, owner) = load_game(&library, game_id)?;
-    let player = draft_player(&replay, player_id, shown_player(&replay, owner, None))?;
+    let (replay, owner) = load_game(&library, &game)?;
+    let default = default_player(&game, &replay, owner);
+    let player = draft_player(&replay, player_id, shown_player(&replay, owner, default))?;
     let steps = draft(&replay, player, cutoff_seconds, include_chrono)?;
     Ok(BuildDraftView {
         players: replay.players.iter().map(draft_player_view).collect(),
@@ -84,7 +85,7 @@ pub fn draft_build_from_game(
 pub fn save_build_from_game(
     folder: State<'_, BuildsFolder>,
     library: State<'_, Library>,
-    game_id: i64,
+    game: GameRef,
     player_id: u8,
     cutoff_seconds: f64,
     include_chrono: bool,
@@ -94,7 +95,7 @@ pub fn save_build_from_game(
     if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
         return Err(format!("the name must be 1–{MAX_NAME_CHARS} characters"));
     }
-    let (replay, _) = load_game(&library, game_id)?;
+    let (replay, _) = load_game(&library, &game)?;
     let player = draft_player(&replay, Some(player_id), None)?;
     let steps = draft(&replay, player, cutoff_seconds, include_chrono)?;
     let build = NewBuild {

@@ -6,7 +6,8 @@ use crate::live::{LiveView, SharedLiveView};
 use sc2_analysis::MinuteStats;
 use sc2_model::{GameLoop, Replay, ToonHandle};
 use sc2_store::{GameKind, GameSource, GameSummary, SummaryTag};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use tauri::State;
 
 #[derive(Debug, Serialize)]
@@ -229,8 +230,48 @@ pub fn library_status(library: State<'_, Library>) -> Result<LibraryStatus, Stri
         .map_err(|error| error.to_string())
 }
 
-/// Re-reads a stored game's replay (~10 ms); also returns whose game it is, if anyone's.
-pub fn load_game(library: &Library, id: i64) -> Result<(Replay, Option<ToonHandle>), String> {
+/// A game the pages can show: one in the library, or a replay file opened without importing it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GameRef {
+    Stored(i64),
+    File(PathBuf),
+}
+
+impl std::fmt::Display for GameRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Stored(id) => write!(f, "game {id}"),
+            Self::File(path) => write!(f, "{}", path.display()),
+        }
+    }
+}
+
+/// Re-reads the game's replay (~10 ms); also returns whose game it is, if anyone's. An opened
+/// file belongs to whichever of the owner's accounts played in it.
+pub fn load_game(
+    library: &Library,
+    game: &GameRef,
+) -> Result<(Replay, Option<ToonHandle>), String> {
+    match game {
+        GameRef::Stored(id) => load_stored_game(library, *id),
+        GameRef::File(path) => {
+            let replay = load_replay_file(path)?;
+            let own_toons: Vec<ToonHandle> = {
+                let folders = library.folders.lock().map_err(|error| error.to_string())?;
+                folders.iter().map(|folder| folder.toon).collect()
+            };
+            let owner = replay
+                .players
+                .iter()
+                .map(|player| player.toon)
+                .find(|toon| own_toons.contains(toon));
+            Ok((replay, owner))
+        }
+    }
+}
+
+fn load_stored_game(library: &Library, id: i64) -> Result<(Replay, Option<ToonHandle>), String> {
     let file = {
         let store = library.store.lock().map_err(|error| error.to_string())?;
         store.game_file(id).map_err(|error| error.to_string())?
@@ -244,16 +285,37 @@ pub fn load_game(library: &Library, id: i64) -> Result<(Replay, Option<ToonHandl
     Ok((replay, owner))
 }
 
-/// Re-reads the game's replay for the single-game page, from `player_id`'s view if given.
+/// The path comes from the frontend (file dialog or a drop), so it is checked before reading.
+fn load_replay_file(path: &std::path::Path) -> Result<Replay, String> {
+    if !sc2_library::is_replay_file(path) || !path.is_file() {
+        return Err(format!("{} is not a replay file", path.display()));
+    }
+    sc2_library::parse_replay(path).map_err(|error| error.to_string())
+}
+
+/// Whose view to show when none was asked for: for an opened file the owner didn't play in,
+/// the winner's; otherwise `None`, leaving it to [`crate::detail::shown_player`].
+pub fn default_player(game: &GameRef, replay: &Replay, owner: Option<ToonHandle>) -> Option<u8> {
+    if !matches!(game, GameRef::File(_)) || owner.is_some() {
+        return None;
+    }
+    replay
+        .players
+        .iter()
+        .find(|player| player.result == sc2_model::GameResult::Win)
+        .map(|player| player.player_id)
+}
+
 #[tauri::command]
 pub fn game_detail(
     library: State<'_, Library>,
-    id: i64,
+    game: GameRef,
     player_id: Option<u8>,
 ) -> Result<GameDetail, String> {
-    let (replay, owner) = load_game(&library, id)?;
+    let (replay, owner) = load_game(&library, &game)?;
+    let player_id = player_id.or_else(|| default_player(&game, &replay, owner));
     crate::detail::game_detail(&replay, owner, player_id)
-        .ok_or_else(|| format!("game {id}: the replay has no players"))
+        .ok_or_else(|| format!("{game}: the replay has no players"))
 }
 
 #[tauri::command]
@@ -261,4 +323,66 @@ pub fn live_state(live: State<'_, SharedLiveView>) -> Result<LiveView, String> {
     live.lock()
         .map(|view| view.clone())
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sc2_model::{GameResult, Player, Race};
+
+    const OWN_TOON: ToonHandle = ToonHandle {
+        region: 2,
+        realm: 1,
+        id: 1,
+    };
+
+    fn player(player_id: u8, result: GameResult) -> Player {
+        Player {
+            player_id,
+            user_id: None,
+            name: format!("p{player_id}"),
+            clan_tag: None,
+            race: Race::Protoss,
+            result,
+            team: player_id,
+            toon: ToonHandle {
+                id: u64::from(player_id),
+                ..OWN_TOON
+            },
+            is_human: true,
+            mmr: None,
+        }
+    }
+
+    fn replay() -> Replay {
+        Replay {
+            map: "Test LE".into(),
+            ended_at_unix: 0,
+            game_build: 98745,
+            duration: GameLoop(13440),
+            players: vec![player(1, GameResult::Loss), player(2, GameResult::Win)],
+            builds: vec![],
+            stats: vec![],
+            units: vec![],
+            commands: vec![],
+            actions: vec![],
+        }
+    }
+
+    #[test]
+    fn opened_files_show_the_winner_unless_the_owner_played() {
+        let file = GameRef::File("game.SC2Replay".into());
+        assert_eq!(default_player(&file, &replay(), None), Some(2));
+        assert_eq!(default_player(&file, &replay(), Some(OWN_TOON)), None);
+        assert_eq!(default_player(&GameRef::Stored(1), &replay(), None), None);
+    }
+
+    #[test]
+    fn only_replay_files_are_read() {
+        let error = load_replay_file(std::path::Path::new("/etc/passwd")).unwrap_err();
+        assert!(error.contains("not a replay file"), "{error}");
+        let missing =
+            load_replay_file(std::path::Path::new("/nowhere/game.SC2Replay")).unwrap_err();
+        assert!(missing.contains("not a replay file"), "{missing}");
+    }
 }

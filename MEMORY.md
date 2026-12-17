@@ -31,9 +31,10 @@ self-hosted server to compare stats across the team (separate app).
 - Overflow check: headless Chromium + scratch Vite config mocking Tauri, `node_modules` symlinked in.
 - Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release. Next: army/trades.
 - UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phases 1–3 done (Live's opponent
-  lookup already had record + usual openings; MMR added, see My stats data). Next: 4 open a single
-  replay (not imported, winner's view, file picker + drop) + compare two games. Viewer later: parse
-  UnitPositions into the model during 4 (not stored; game page re-parses).
+  lookup already had record + usual openings; MMR added, see My stats data). Phase 4a done: open a
+  replay file (`GameRef` = `{stored: id}` | `{file: path}` for game page, drafts, plan check; owner = an
+  included account in it, else winner's view; plan check picks aren't kept for files). Next: 4b compare two games. Viewer later (user OK to
+  defer): parse UnitPositions into the model then (not stored; game page re-parses).
 
 ## In-game overlay (`overlay.rs`, Live tab controls)
 - Optional (off by default), shown only while a game (not replay) loads/plays, plus a 6 s Preview; corner setting.

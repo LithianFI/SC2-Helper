@@ -1,6 +1,7 @@
 // Typed wrappers around the Rust commands in src-tauri/src/commands.rs.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 
 export type GameKind = "played" | "observed" | "noOpponent" | "versusAi";
 
@@ -247,8 +248,27 @@ export interface GameDetail {
 }
 
 /** From `playerId`'s view if given; see `GameDetail.playerId`. */
-export const gameDetail = (id: number, playerId: number | null = null) =>
-  invoke<GameDetail>("game_detail", { id, playerId });
+/** A game the pages can show: one in the library, or a replay file opened without importing it. */
+export type GameRef = { stored: number } | { file: string };
+
+/** The stored game's id; null for an opened file. */
+export const storedId = (game: GameRef): number | null => ("stored" in game ? game.stored : null);
+
+/** Tells games apart, e.g. to redraw a page for another game. */
+export const gameKey = (game: GameRef): string => ("stored" in game ? `stored:${game.stored}` : `file:${game.file}`);
+
+const REPLAY_EXTENSION = ".sc2replay";
+
+/** Calls `onDrop` with the first replay among files dropped onto the window. */
+export const onReplayDropped = (onDrop: (path: string) => void): Promise<UnlistenFn> =>
+  getCurrentWebview().onDragDropEvent((event) => {
+    if (event.payload.type !== "drop") return;
+    const replay = event.payload.paths.find((path) => path.toLowerCase().endsWith(REPLAY_EXTENSION));
+    if (replay !== undefined) onDrop(replay);
+  });
+
+export const gameDetail = (game: GameRef, playerId: number | null = null) =>
+  invoke<GameDetail>("game_detail", { game, playerId });
 
 export type ExportKind = "png" | "json";
 /** Writes an export to a path from a save dialog; returns where it went (an extension may be added). */
@@ -381,8 +401,8 @@ export interface StepCheck {
   isEstimated: boolean;
 }
 
-export const compareBuild = (gameId: number, buildId: string, playerId: number) =>
-  invoke<StepCheck[]>("compare_build", { gameId, buildId, playerId });
+export const compareBuild = (game: GameRef, buildId: string, playerId: number) =>
+  invoke<StepCheck[]>("compare_build", { game, buildId, playerId });
 
 export interface PlannedBuild {
   /** Null when neither picked nor recorded live. */
@@ -492,19 +512,19 @@ export interface BuildDraft {
 
 /** `playerId` null: the page's player, else the first with a known race. */
 export const draftBuildFromGame = (
-  gameId: number,
+  game: GameRef,
   playerId: number | null,
   cutoffSeconds: number,
   includeChrono: boolean,
-) => invoke<BuildDraft>("draft_build_from_game", { gameId, playerId, cutoffSeconds, includeChrono });
+) => invoke<BuildDraft>("draft_build_from_game", { game, playerId, cutoffSeconds, includeChrono });
 /** Returns the new build's id, e.g. "PvT/hero-pvt-washout-le.toml". */
 export const saveBuildFromGame = (
-  gameId: number,
+  game: GameRef,
   playerId: number,
   cutoffSeconds: number,
   includeChrono: boolean,
   name: string,
-) => invoke<string>("save_build_from_game", { gameId, playerId, cutoffSeconds, includeChrono, name });
+) => invoke<string>("save_build_from_game", { game, playerId, cutoffSeconds, includeChrono, name });
 
 export interface OpponentRow {
   /** Account id, the opponent's identity across name changes. */

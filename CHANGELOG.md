@@ -26,7 +26,10 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   are re-analysed once to add them.
 - Terran opening "Factory expand" (Barracks, Factory, then Command Center). Most untagged Terran players
   opened this way; your games are re-analysed once to add it.
-- The game page shows the opponent's build order next to yours (pick the opponent in team games).
+- The game page shows the opponent's build order next to yours (pick the opponent in team games); both
+  scroll together.
+- Open any replay without adding it to your games: "Open replay…" on the Games tab, or drop the file onto
+  the window. It opens from your view if you played in it, otherwise the winner's.
 - Your 1v1 MMR, read from each replay: My stats shows the latest one, how much it moved over the games
   shown, and a chart. Games outside the ladder carry your last ladder MMR.
 

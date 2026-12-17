@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
   import {
     gameFilters,
     libraryStatus,
@@ -7,6 +8,9 @@
     listReferenceRows,
     listSorts,
     onLibraryChanged,
+    onReplayDropped,
+    gameKey,
+    storedId,
     setGameFilters,
     setListSort,
     setTiltStreak,
@@ -15,6 +19,7 @@
     tiltStreak as loadTiltStreak,
     type GameFilters,
     type GameRecord,
+    type GameRef,
     type GameTime,
     type LibraryStatus,
     type ListSort,
@@ -75,7 +80,7 @@
   ];
   let tab = $state<Tab>("games");
   /** The game page open on a tab, so Back returns to where it was opened from. */
-  let openGames = $state<Partial<Record<Tab, number>>>({});
+  let openGames = $state<Partial<Record<Tab, GameRef>>>({});
   let buildsPage = $state<BuildsPage | undefined>();
   /** The player open on the Opponents tab. */
   let opponentToon = $state<string | null>(null);
@@ -171,8 +176,23 @@
   }
 
   function openFromLive(id: number) {
-    openGames.recent = id;
+    openGames.recent = { stored: id };
     selectTab("recent");
+  }
+
+  /** Shows a replay file on the Games tab without importing it. */
+  function openReplayFile(path: string) {
+    openGames.games = { file: path };
+    selectTab("games");
+  }
+
+  async function chooseReplayFile() {
+    try {
+      const path = await openFileDialog({ filters: [{ name: "StarCraft II replay", extensions: ["SC2Replay"] }] });
+      if (path !== null) openReplayFile(path);
+    } catch (error) {
+      appError = describeFailure("Could not open the file picker.", error);
+    }
   }
 
   function openOpponent(toon: string) {
@@ -235,6 +255,7 @@
       (saved) => (workerTargets = saved),
       (error) => (appError = describeFailure("Could not load the worker targets.", error)),
     );
+    const unlistenDrop = onReplayDropped(openReplayFile);
     const unlisten = onLibraryChanged((next) => {
       status = next;
       refresh();
@@ -247,6 +268,7 @@
     return () => {
       clearInterval(ticker);
       unlisten.then((stop) => stop());
+      unlistenDrop.then((stop) => stop());
     };
   });
 </script>
@@ -272,13 +294,13 @@
   <div class="app-error"><ErrorNote failure={appError} /></div>
 {/if}
 
-{#snippet gamePage(gameId: number, backLabel: string)}
-  {#key gameId}
+{#snippet gamePage(game: GameRef, backLabel: string)}
+  {#key gameKey(game)}
     <GamePage
-      {gameId}
+      {game}
       {backLabel}
       onBack={() => (openGames[tab] = undefined)}
-      row={games.find((game) => game.id === gameId) ?? null}
+      row={games.find((candidate) => candidate.id === storedId(game)) ?? null}
       {proRows}
       onOpenOpponent={openOpponent}
       timeFilter={{ time: filters.gameTime, phases: filters.gamePhases, onChange: changeGameTime }}
@@ -315,7 +337,7 @@
       games={includedWholeGames}
       proRows={proWholeRows}
       {session}
-      onOpen={(id) => (openGames.recent = id)}
+      onOpen={(id) => (openGames.recent = { stored: id })}
     />
   {/if}
 {:else if tab === "trends"}
@@ -335,7 +357,7 @@
       bind:search={opponentSearch}
       sort={sorts.opponents}
       onSortChange={(next) => changeSort("opponents", next)}
-      onOpenGame={(id) => (openGames.opponents = id)}
+      onOpenGame={(id) => (openGames.opponents = { stored: id })}
     />
   {/if}
 {:else if tab === "builds"}
@@ -393,6 +415,9 @@
         <input type="checkbox" bind:checked={showOtherGames} />
         Show observed games, games vs AI and games without an opponent
       </label>
+      <button onclick={chooseReplayFile} title="Look at a replay without adding it to your games; or drop one onto the window"
+        >Open replay…</button
+      >
       <span class="count">
         {visibleGames.length} games
         <SettingsFilterNote {filters} onEdit={() => selectTab("settings")} />
@@ -404,7 +429,7 @@
     {/if}
 
     <div class="panel">
-      <GameTable games={visibleGames} {proRows} onSelect={(id) => (openGames.games = id)} empty={noGames} />
+      <GameTable games={visibleGames} {proRows} onSelect={(id) => (openGames.games = { stored: id })} empty={noGames} />
     </div>
   </main>
 {/if}

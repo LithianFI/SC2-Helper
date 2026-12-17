@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { draftBuildFromGame, saveBuildFromGame, type BuildDraft } from "./api";
+  import { draftBuildFromGame, saveBuildFromGame, type BuildDraft, type GameRef } from "./api";
   import { gameTime, parseGameTime } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
@@ -7,10 +7,10 @@
   /** Drafts a build order from one player's opening in the game and saves it as a build file,
    * starting with `shownPlayerId`, the player the game page shows. */
   let {
-    gameId,
+    game,
     shownPlayerId,
     onClose,
-  }: { gameId: number; shownPlayerId: number; onClose: () => void } = $props();
+  }: { game: GameRef; shownPlayerId: number; onClose: () => void } = $props();
 
   // Past the opening it is no longer a build order (user decision); adjustable per build.
   const DEFAULT_CUTOFF = "6:00";
@@ -37,7 +37,7 @@
     const withChrono = includeChrono;
     if (cutoff === null) return;
     const request = ++latestRequest;
-    draftBuildFromGame(gameId, wanted, cutoff, withChrono).then(
+    draftBuildFromGame(game, wanted, cutoff, withChrono).then(
       (loaded) => {
         if (request !== latestRequest) return;
         draft = loaded;
@@ -55,7 +55,7 @@
     if (draft === null || cutoffSeconds === null) return;
     isSaving = true;
     try {
-      savedId = await saveBuildFromGame(gameId, draft.playerId, cutoffSeconds, includeChrono, name);
+      savedId = await saveBuildFromGame(game, draft.playerId, cutoffSeconds, includeChrono, name);
       error = null;
     } catch (failure) {
       error = describeFailure("Could not save the build.", failure);
