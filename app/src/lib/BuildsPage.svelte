@@ -299,7 +299,7 @@
         {#each knownUnits as unit (unit)}<option value={unitName(unit)}></option>{/each}
       </datalist>
 
-      <div class="editor-tabs" role="tablist">
+      <div class="tab-strip editor-tabs" role="tablist">
         {@render editorTabButton("steps", "Steps", draft.steps.length, hasStepProblem)}
         {@render editorTabButton("reminders", "Reminders", draft.reminders.length, hasReminderProblem)}
       </div>
@@ -522,26 +522,7 @@
   }
   /* Underlined tabs rather than boxes, so they read as views of one build, not actions. */
   .editor-tabs {
-    display: flex;
-    gap: var(--space-1);
-    border-bottom: 1px solid var(--border);
     margin-bottom: calc(-1 * var(--space-2));
-  }
-  .editor-tabs button {
-    border: none;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    background: none;
-    padding: var(--space-1) var(--space-3);
-    color: var(--muted);
-  }
-  .editor-tabs button:hover:not(:disabled) {
-    color: var(--text);
-    background: none;
-  }
-  .editor-tabs button.active {
-    color: var(--text);
-    border-bottom-color: var(--accent);
   }
   .count {
     color: var(--muted);
@@ -564,7 +545,7 @@
   .confirm {
     /* Sticky so a tab switch from a scrolled-down editor still shows the question. */
     position: sticky;
-    top: var(--space-2);
+    top: calc(var(--header-height) + var(--space-2));
     z-index: 1;
     padding: var(--space-2) var(--space-3);
     background: var(--panel-solid);

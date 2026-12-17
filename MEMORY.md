@@ -19,10 +19,19 @@ self-hosted server to compare stats across the team (separate app).
   `app.css` imported first. Errors: `describeFailure` + `<ErrorNote>`, never raw `String(error)`.
   A game page opens inside the tab that opened it; Back returns there. Live first; Settings at the bar's end.
 - Games tab "Latest game" card (`recap.ts`): vs own average of previous 20 in matchup, ≥5 (user: not pros).
-  Game page tiles: Macro/Economy/Timings columns. Window min 1024×640; tabs never shrink, status ellipsizes.
+  Game page tiles: Macro/Economy/Timings columns. Window 1440×900, min 1280×720 (user, 2026-12-17; 1080p at 125 %);
+  Games list at 1280 needs 1229 of 1246 px. Tabs never shrink, status ellipsizes.
+- Header is sticky; it sets `--header-height`, and every sticky part of a page offsets `top` by it.
+  Sub-views within a page use the shared `.tab-strip` (Builds editor, Benchmarks Values | Replays).
 - Overflow check: headless Chromium + scratch Vite config mocking Tauri, `node_modules` symlinked in.
 - Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release. Next: win-rate breakdowns +
   rating trend (`scaled_rating`, unverified) → army/trades.
+- UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phase 1 done (sticky header, size,
+  renames, Benchmarks values, Zerg tags). Next: 2 Recent tab (session + last 5 cards, review queue), Games = list
+  only, Live idle = latest game + opponent's usual openings/record; 3 My stats (win rates by matchup/map/opening/
+  length/session game, rating, APM, army trades, upgrades, focus goal); 4 open a single replay (not imported,
+  winner's view, file picker + drop) + compare two games. Viewer later: parse UnitPositions into the model
+  during 3/4 (not stored; game page re-parses).
 
 ## In-game overlay (`overlay.rs`, Live tab controls)
 - Optional (off by default), shown only while a game (not replay) loads/plays, plus a 6 s Preview; corner setting.
@@ -46,7 +55,11 @@ self-hosted server to compare stats across the team (separate app).
 ## Opening tags (`sc2_analysis::opening_tags`, `openings.rs`)
 - Both players tagged (user); rules/thresholds documented in the module (from 70 own + 59 pro 1v1s).
   Lone forward Pylons aren't proxies (pro warp-in Pylons). `player_tags` (v6), rewritten on re-import.
-- List shows opponent tags only (two columns overflow at 1024); own tags in Opening filter and game page.
+- List has Your opening + Opponent opening columns (since the 1280 minimum).
+- Zerg (2026-12-17, 3,093 Zerg 1v1 players: own, pro, tester): untagged were all hatch-first → "Hatch first"
+  (2nd Hatchery before the Pool), "3 Hatch before pool" replaces it (24 players). Not tagged, no signal:
+  ling speed (finishes 3:27–3:40 for most) and roach rush (drones at warren/4:00 show no gap).
+  Extractor trick (cancelled Extractor ~0:14) was the Zerg "first gas" until cancels left build steps (v9).
 
 ## Opponent database (`sc2-store/src/opponents.rs`, Opponents tab)
 - Opponent = human on the other team in own `played` games ≥60 s, by toon; team games per setting (`GameModes`).
@@ -66,11 +79,12 @@ self-hosted server to compare stats across the team (separate app).
   in the Faugus prefix next to the user's `948824`.
 
 ## Reference (pro) replay library
-- Tab "Reference" ("Pro" sounded paid: user); code keeps `ProPage`. Matchup + Opening filters: same player.
+- Tab "Benchmarks" (was "Reference"; "Pro" sounded paid: user); code keeps `ProPage`. Values view (default)
+  = `BenchmarkValues` table, metric × matchup; Replays view = the list. Matchup + Opening filters: same player.
 - Setting `library.reference_folders` (newline-separated), recursive scan + watch, no overlap with own; removing
   deletes games, not files. `games.source` (v5); empty `owner_toon`, `reference:` game_key prefix.
 - Benchmarks: `list_reference_rows` (one GameRow per pro player); `trends.ts` `benchmark()` = median +
-  25–75 % band per matchup, ≥5 games (user chose a band); Trends, game page tiles. Games list flags a value
+  25–75 % band per matchup, ≥5 games (user chose a band); My stats, game page tiles. Games list flags a value
   (⚠) only when worse than the band (user choice), else fixed fallback limits.
 - Build lists skip hallucinations (creator ability `Hallucination*`) and ForceField. Chrono casts
   (`chrono_casts`, target type at cast) are muted rows on the game page and draft steps behind
@@ -95,7 +109,8 @@ self-hosted server to compare stats across the team (separate app).
   event with that player id. Do NOT match `working_set_slot_id` to `PlayerSetup.slot_id` (wrong when observed).
 - Names are SC2 markup: `&lt;Clan&gt;<sp/>Name`. Commands carry only a numeric ability id (Chrono = 724).
 - Tracker stats every 160 loops from loop 1; supply already /4096; cap can exceed 200. Unit tag =
-  (index << 18) | recycle. `UnitBorn.creator` = producer. `UnitDied` includes morphs/cancels (no killer).
+  (index << 18) | recycle. `UnitBorn.creator` = producer. `UnitDied` includes morphs (no killer) and cancels
+  (killer = the owner; `build.rs` drops cancelled Started steps: unfinished + killer none/owner).
 - Warp-ins, structures, add-ons appear as `UnitInit` (Started); trained units as `UnitBorn` (Produced).
   Morphs are only `UnitTypeChange`, at the finish (`CommandCenter→OrbitalCommand`, `X→BanelingCocoon→Baneling`).
 - Research commands = (ability id, command index) per building, e.g. 239/1 = Blink (`abilities.rs`, verified
@@ -123,11 +138,11 @@ self-hosted server to compare stats across the team (separate app).
 - Time-based metrics live only per game minute (`player_minutes`, schema v10 dropped the whole-game columns;
   `minutes.rs`). Frontend `timeRange.ts` sums a span's minutes, then takes ratios/SQ (formula is TS-only now).
   "Game time" filter (whole default, early/mid/late from `filter.game_phases` 6/12, custom whole minutes;
-  `game_time.rs`) on Games/Trends/game page, pros windowed alike; latest-game/session cards stay whole game.
+  `game_time.rs`) on Games/My stats/game page, pros windowed alike; latest-game/session cards stay whole game.
 - Worker targets per matchup (`workers.targets` = "PvZ=5:44,7:66", whole minutes, ≤8): game page tiles +
-  dashed chart line, Trends "Worker targets hit (%)". No serde_json in the app crate (plain-text settings).
-- Bump `ANALYSIS_VERSION` when a metric changes → re-import. Kinds played/observed/no_opponent/vs_ai; only played in Trends.
-- Settings `filter.include_team_games`, `filter.hidden_matchups`, `filter.recency` ("all"/"days:N"; Trends'
+  dashed chart line, My stats "Worker targets hit (%)". No serde_json in the app crate (plain-text settings).
+- Bump `ANALYSIS_VERSION` when a metric changes → re-import. Kinds played/observed/no_opponent/vs_ai; only played in My stats.
+- Settings `filter.include_team_games`, `filter.hidden_matchups`, `filter.recency` ("all"/"days:N"; My stats'
   Last 20/50 within it). Filtering frontend-only (`filters.ts`). Games < 60 s stored, not listed (user).
 - Game page re-parses (`Store::game_file`, `parse_replay`); payload in `detail.rs`. Charts: uPlot.
 

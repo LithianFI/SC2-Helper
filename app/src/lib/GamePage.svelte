@@ -243,7 +243,7 @@
     {#if comparedRow !== null && !hasProComparison}
       <p class="muted">
         {proRows.length === 0
-          ? "Add reference replays on the Reference tab to compare with pros."
+          ? "Add reference replays on the Benchmarks tab to compare with pros."
           : `Fewer than ${MIN_BENCHMARK_GAMES} pro games in ${comparedRow.matchup} to compare with.`}
       </p>
     {/if}
@@ -424,9 +424,9 @@
   /* Stays in view while the charts scroll past. */
   .build {
     position: sticky;
-    top: var(--space-3);
+    top: calc(var(--header-height) + var(--space-3));
     padding: var(--space-2) var(--space-3);
-    max-height: calc(100vh - 2 * var(--space-3));
+    max-height: calc(100vh - var(--header-height) - 2 * var(--space-3));
     overflow-y: auto;
   }
   table {

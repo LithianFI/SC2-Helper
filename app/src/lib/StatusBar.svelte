@@ -5,7 +5,7 @@
   /** `sections`: the main navigation, next to the title; `end`: navigation set apart at the far right. */
   let { status, sections, end }: { status: LibraryStatus | null; sections: Snippet; end: Snippet } = $props();
 
-  const state = $derived.by(() => {
+  const statusText = $derived.by(() => {
     if (!status) return "Starting…";
     if (status.isImporting) {
       if (status.importTotal === 0) return "Importing replays…";
@@ -14,13 +14,19 @@
     if (status.isWatching) return "Watching for new games";
     return "Not watching";
   });
+
+  let height = $state(0);
+  // Sticky parts of each page sit below the header, which can change height with the font.
+  $effect(() => {
+    document.documentElement.style.setProperty("--header-height", `${height}px`);
+  });
 </script>
 
-<header>
+<header bind:offsetHeight={height}>
   <div class="title">SC2 Helper</div>
   <nav aria-label="Sections">{@render sections()}</nav>
   {#if status}
-    <div class="item state" class:active={status.isImporting || status.isWatching} title={state}>{state}</div>
+    <div class="item state" class:active={status.isImporting || status.isWatching} title={statusText}>{statusText}</div>
     <div class="item folders">
       {#if status.folders.length === 0}
         No replay folders found
@@ -41,13 +47,17 @@
       </span>
     {/if}
   {:else}
-    <div class="item state">{state}</div>
+    <div class="item state">{statusText}</div>
   {/if}
   <nav class="end" aria-label="App">{@render end()}</nav>
 </header>
 
 <style>
+  /* Stays in view while the page scrolls; above content such as charts and popovers. */
   header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
     display: flex;
     align-items: stretch;
     gap: var(--space-4);

@@ -71,7 +71,8 @@ pub struct UnitLife {
     /// When it left the game. Besides deaths in combat this includes units consumed by
     /// morphs (Drones into buildings, High Templar into Archons) and cancelled construction.
     pub died_at: Option<GameLoop>,
-    /// The player whose unit killed it; `None` for the non-combat removals above.
+    /// The player whose unit killed it; `None` for most non-combat removals above. A cancelled
+    /// structure reads as killed by its own owner.
     pub killed_by: Option<u8>,
     /// The unit that produced it (e.g. the Nexus for a Probe), when the replay records one.
     pub creator: Option<UnitTag>,

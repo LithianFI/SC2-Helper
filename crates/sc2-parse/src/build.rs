@@ -2,7 +2,7 @@
 
 use s2protocol::tracker_events::{ReplayTrackerEvent, TrackerEvent};
 use sc2_model::{BuildStep, BuildStepKind, GameLoop, PlayerBuild, UnitTag};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const WORKERS: &[&str] = &["Probe", "SCV", "Drone"];
 
@@ -67,10 +67,12 @@ const COSMETIC_UPGRADE_PREFIXES: &[&str] = &["Spray", "Reward", "GameHeart"];
 pub fn player_builds(tracker: &[TrackerEvent]) -> Vec<PlayerBuild> {
     let mut builds: BTreeMap<u8, PlayerBuild> = BTreeMap::new();
     let mut units = UnitTypes::default();
+    let mut unfinished = Unfinished::default();
     let mut now: u32 = 0;
     for event in tracker {
         now += event.delta;
         let morph = units.track(&event.event);
+        unfinished.track(&event.event);
         // Units present at loop 0 are the starting units, not part of the build.
         if now == 0 {
             continue;
@@ -85,19 +87,75 @@ pub fn player_builds(tracker: &[TrackerEvent]) -> Vec<PlayerBuild> {
         });
         match step {
             Classified::Worker => build.workers_built += 1,
-            Classified::Step(kind, name) => build.steps.push(BuildStep {
-                at: GameLoop(now),
-                kind,
-                name: name.to_owned(),
-                producer: producer(&event.event),
-            }),
+            Classified::Step(kind, name) => {
+                unfinished.started(&event.event, player_id, build.steps.len());
+                build.steps.push(BuildStep {
+                    at: GameLoop(now),
+                    kind,
+                    name: name.to_owned(),
+                    producer: producer(&event.event),
+                });
+            }
         }
     }
+    unfinished.remove_cancelled(&mut builds);
     // Player 0 is the neutral player (rocks, minerals).
     builds
         .into_values()
         .filter(|build| build.player_id != 0)
         .collect()
+}
+
+/// Started steps whose structure (or warp-in) isn't finished yet, so a cancel can take the step
+/// back out: the extractor trick's Extractor would otherwise be the first gas at 0:14.
+#[derive(Default)]
+struct Unfinished {
+    /// Unit tag → (player, index of its step in that player's build).
+    by_tag: HashMap<(u32, u32), (u8, usize)>,
+    cancelled: HashSet<(u8, usize)>,
+}
+
+impl Unfinished {
+    fn started(&mut self, event: &ReplayTrackerEvent, player_id: u8, step_index: usize) {
+        if let ReplayTrackerEvent::UnitInit(unit) = event {
+            let tag = (unit.unit_tag_index, unit.unit_tag_recycle);
+            self.by_tag.insert(tag, (player_id, step_index));
+        }
+    }
+
+    fn track(&mut self, event: &ReplayTrackerEvent) {
+        match event {
+            ReplayTrackerEvent::UnitDone(unit) => {
+                self.by_tag
+                    .remove(&(unit.unit_tag_index, unit.unit_tag_recycle));
+            }
+            ReplayTrackerEvent::UnitDied(unit) => {
+                let step = self
+                    .by_tag
+                    .remove(&(unit.unit_tag_index, unit.unit_tag_recycle));
+                // Gone before it finished, "killed" by its owner (or no one): cancelled. Replays
+                // record a cancel as the owner's kill. Destroyed by the enemy while building, it
+                // stays, as it was really started.
+                if let Some(step) = step
+                    && unit.killer_player_id.is_none_or(|killer| killer == step.0)
+                {
+                    self.cancelled.insert(step);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn remove_cancelled(&self, builds: &mut BTreeMap<u8, PlayerBuild>) {
+        for build in builds.values_mut() {
+            let mut index = 0;
+            build.steps.retain(|_| {
+                let is_kept = !self.cancelled.contains(&(build.player_id, index));
+                index += 1;
+                is_kept
+            });
+        }
+    }
 }
 
 /// Each unit's owner and current type by tag, since type changes carry neither.
@@ -201,7 +259,8 @@ fn is_cosmetic(upgrade: &str) -> bool {
 mod tests {
     use super::*;
     use s2protocol::tracker_events::{
-        UnitBornEvent, UnitInitEvent, UnitTypeChangeEvent, UpgradeEvent,
+        UnitBornEvent, UnitDiedEvent, UnitDoneEvent, UnitInitEvent, UnitTypeChangeEvent,
+        UpgradeEvent,
     };
 
     fn born(delta: u32, player: u8, unit: &str) -> TrackerEvent {
@@ -301,6 +360,64 @@ mod tests {
             unit.unit_tag_recycle = 1;
         }
         event
+    }
+
+    fn done(delta: u32, index: u32) -> TrackerEvent {
+        TrackerEvent {
+            delta,
+            event: ReplayTrackerEvent::UnitDone(UnitDoneEvent {
+                unit_tag_index: index,
+                unit_tag_recycle: 1,
+            }),
+        }
+    }
+
+    fn died(delta: u32, index: u32, killer: Option<u8>) -> TrackerEvent {
+        TrackerEvent {
+            delta,
+            event: ReplayTrackerEvent::UnitDied(UnitDiedEvent {
+                unit_tag_index: index,
+                unit_tag_recycle: 1,
+                killer_player_id: killer,
+                x: 0,
+                y: 0,
+                killer_unit_tag_index: None,
+                killer_unit_tag_recycle: None,
+                cause: Default::default(),
+            }),
+        }
+    }
+
+    #[test]
+    fn cancelled_structures_are_not_steps() {
+        let events = vec![
+            born(0, 1, "Hatchery"),
+            // The extractor trick: started and cancelled before it finishes.
+            init_tagged(314, 1, 1, "Extractor"),
+            died(50, 1, Some(1)),
+            init_tagged(700, 2, 1, "Hatchery"),
+            init_tagged(300, 3, 1, "Extractor"),
+            // Destroyed while building: still started.
+            init_tagged(100, 4, 1, "SpawningPool"),
+            died(200, 4, Some(2)),
+            done(500, 3),
+            // Finished, then gone without a killer: not a cancel.
+            died(100, 3, None),
+        ];
+        let builds = player_builds(&events);
+        let steps: Vec<_> = builds[0]
+            .steps
+            .iter()
+            .map(|step| (step.at.0, step.name.as_str()))
+            .collect();
+        assert_eq!(
+            steps,
+            [
+                (1064, "Hatchery"),
+                (1364, "Extractor"),
+                (1464, "SpawningPool")
+            ]
+        );
     }
 
     #[test]

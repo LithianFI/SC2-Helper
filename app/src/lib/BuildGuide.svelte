@@ -323,7 +323,7 @@
   }
   .next {
     position: sticky;
-    top: 0;
+    top: var(--header-height);
     z-index: 1;
     margin-top: var(--space-3);
     padding: var(--space-3) var(--space-4) var(--space-3);

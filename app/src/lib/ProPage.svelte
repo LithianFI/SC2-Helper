@@ -1,6 +1,9 @@
 <script lang="ts">
   import {
     listReferenceGames,
+    type GamePhases,
+    type GameRow,
+    type GameTime,
     type LibraryStatus,
     type ReferenceGame,
     type ReferencePlayer,
@@ -10,9 +13,32 @@
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
+  import BenchmarkValues from "./BenchmarkValues.svelte";
 
-  /** `onOpenSettings`: the reference folders are chosen there. */
-  let { status, onOpenSettings }: { status: LibraryStatus | null; onOpenSettings: () => void } = $props();
+  /** `onOpenSettings`: the reference folders are chosen there. `proRows`: the same games, one row per
+   * player, over the chosen game time, for the benchmark values. */
+  let {
+    status,
+    onOpenSettings,
+    proRows,
+    time,
+    phases,
+    onTimeChange,
+  }: {
+    status: LibraryStatus | null;
+    onOpenSettings: () => void;
+    proRows: GameRow[];
+    time: GameTime;
+    phases: GamePhases;
+    onTimeChange: (time: GameTime) => void;
+  } = $props();
+
+  type View = "values" | "replays";
+  const VIEWS: { view: View; label: string }[] = [
+    { view: "values", label: "Values" },
+    { view: "replays", label: "Replays" },
+  ];
+  let view = $state<View>("values");
 
   const ALL_MATCHUPS = "all";
   const ALL_OPENINGS = "all";
@@ -100,109 +126,146 @@
     <GamePage
       gameId={selected.gameId}
       playerId={selected.playerId}
-      backLabel="Reference"
+      backLabel="Benchmarks"
       onBack={() => (selected = null)}
     />
   {/key}
 {:else}
   <main>
-    <div class="filters">
-      <label>
-        Matchup
-        <select bind:value={matchup}>
-          <option value={ALL_MATCHUPS}>All</option>
-          {#each matchups as option (option)}
-            <option value={option}>{option}</option>
-          {/each}
-        </select>
-      </label>
-      <label>
-        Opening
-        <select bind:value={opening}>
-          <option value={ALL_OPENINGS}>All</option>
-          {#each openings as option (option)}
-            <option value={option}>{option}</option>
-          {/each}
-        </select>
-      </label>
-      <label>
-        Player
-        <input type="search" bind:value={playerSearch} placeholder="Name" />
-      </label>
-      <span class="count">
-        {#if status?.isImporting}Importing… ·{/if}
-        {visibleGames.length} games
-      </span>
+    <p class="muted lead">
+      Replays from your reference folders, such as pro replay packs. They set the values your own games are compared
+      with on the Games and My stats tabs and on game pages.
+    </p>
+    <div class="tab-strip views" role="tablist">
+      {#each VIEWS as option (option.view)}
+        <button
+          role="tab"
+          id="benchmarks-{option.view}-tab"
+          aria-controls="benchmarks-{option.view}"
+          aria-selected={view === option.view}
+          class:active={view === option.view}
+          onclick={() => (view = option.view)}>{option.label}</button
+        >
+      {/each}
     </div>
 
     {#if error}
       <ErrorNote failure={error} />
     {/if}
 
-    <div class="panel">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Map</th>
-            <th>Players</th>
-            <th title="Hover a tag for the evidence">Openings</th>
-            <th class="num">Length</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each visibleGames as game (game.id)}
-            <tr class="clickable" tabindex="0" onclick={() => openGame(game)} onkeydown={(event) => openOnEnter(event, game)}>
-              <td>{endedAt(game.endedAtUnix)}</td>
-              <td>{game.map}</td>
-              <td>
-                {#each teams(game) as team, index (index)}
-                  <!-- Expressions keep their spaces; Svelte trims plain text at tag edges. -->
-                  {#if index > 0}<span class="muted">{" vs "}</span>{/if}
-                  {#each team as player, position (player.name + position)}
-                    {#if position > 0}{", "}{/if}
-                    <span class:win={player.result === "Win"} title={player.result}>
-                      {player.name} <span class="race">{player.race.charAt(0)}</span>
-                    </span>
-                  {/each}
-                {/each}
-              </td>
-              <td class="openings">
-                {#each teams(game) as team, index (index)}
-                  {#if index > 0}<span class="muted">{" vs "}</span>{/if}
-                  {#each team as player, position (player.name + position)}
-                    <TagChips tags={player.tags} />
-                  {/each}
-                {/each}
-              </td>
-              <td class="num">{gameTime(game.durationSeconds)}</td>
-            </tr>
-          {:else}
-            <tr>
-              <td colspan="5" class="empty">
-                {#if !isLoaded}
-                  {error ? "Reference games could not be loaded." : "Loading reference games…"}
-                {:else if games.length === 0}
-                  {#if folders.length === 0}No reference folders yet.
-                    <button class="link" onclick={onOpenSettings}>Add one in Settings</button>
-                  {:else if status?.isImporting}Importing replays…
-                  {:else}No replays in these folders yet.{/if}
-                {:else}
-                  No games match these filters.
-                  <button class="link" onclick={clearFilters}>Clear filters</button>
-                {/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+    {#if view === "values"}
+      <div role="tabpanel" id="benchmarks-values" aria-labelledby="benchmarks-values-tab">
+        {#if folders.length === 0}
+          <p class="muted">
+            No reference folders yet. <button class="link" onclick={onOpenSettings}>Add one in Settings</button>
+          </p>
+        {:else}
+          <BenchmarkValues {proRows} {time} {phases} {onTimeChange} />
+        {/if}
+      </div>
+    {:else}
+      <div role="tabpanel" id="benchmarks-replays" aria-labelledby="benchmarks-replays-tab">
+        <div class="filters">
+          <label>
+            Matchup
+            <select bind:value={matchup}>
+              <option value={ALL_MATCHUPS}>All</option>
+              {#each matchups as option (option)}
+                <option value={option}>{option}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            Opening
+            <select bind:value={opening}>
+              <option value={ALL_OPENINGS}>All</option>
+              {#each openings as option (option)}
+                <option value={option}>{option}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            Player
+            <input type="search" bind:value={playerSearch} placeholder="Name" />
+          </label>
+          <span class="count">
+            {#if status?.isImporting}Importing… ·{/if}
+            {visibleGames.length} games
+          </span>
+        </div>
+
+        <div class="panel">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Map</th>
+                <th>Players</th>
+                <th title="Hover a tag for the evidence">Openings</th>
+                <th class="num">Length</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each visibleGames as game (game.id)}
+                <tr class="clickable" tabindex="0" onclick={() => openGame(game)} onkeydown={(event) => openOnEnter(event, game)}>
+                  <td>{endedAt(game.endedAtUnix)}</td>
+                  <td>{game.map}</td>
+                  <td>
+                    {#each teams(game) as team, index (index)}
+                      <!-- Expressions keep their spaces; Svelte trims plain text at tag edges. -->
+                      {#if index > 0}<span class="muted">{" vs "}</span>{/if}
+                      {#each team as player, position (player.name + position)}
+                        {#if position > 0}{", "}{/if}
+                        <span class:win={player.result === "Win"} title={player.result}>
+                          {player.name} <span class="race">{player.race.charAt(0)}</span>
+                        </span>
+                      {/each}
+                    {/each}
+                  </td>
+                  <td class="openings">
+                    {#each teams(game) as team, index (index)}
+                      {#if index > 0}<span class="muted">{" vs "}</span>{/if}
+                      {#each team as player, position (player.name + position)}
+                        <TagChips tags={player.tags} />
+                      {/each}
+                    {/each}
+                  </td>
+                  <td class="num">{gameTime(game.durationSeconds)}</td>
+                </tr>
+              {:else}
+                <tr>
+                  <td colspan="5" class="empty">
+                    {#if !isLoaded}
+                      {error ? "Reference games could not be loaded." : "Loading reference games…"}
+                    {:else if games.length === 0}
+                      {#if folders.length === 0}No reference folders yet.
+                        <button class="link" onclick={onOpenSettings}>Add one in Settings</button>
+                      {:else if status?.isImporting}Importing replays…
+                      {:else}No replays in these folders yet.{/if}
+                    {:else}
+                      No games match these filters.
+                      <button class="link" onclick={clearFilters}>Clear filters</button>
+                    {/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {/if}
   </main>
 {/if}
 
 <style>
   main {
     padding: var(--space-3) var(--space-4);
+  }
+  .lead {
+    margin: 0 0 var(--space-2);
+  }
+  .views {
+    margin-bottom: var(--space-3);
   }
   .filters {
     display: flex;
@@ -221,7 +284,7 @@
   }
   th {
     position: sticky;
-    top: 0;
+    top: var(--header-height);
     background: var(--panel-solid);
     padding: 10px 12px;
     border-bottom: 1px solid var(--border-strong);

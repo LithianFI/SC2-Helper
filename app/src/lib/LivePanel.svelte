@@ -158,9 +158,9 @@
   }
   aside {
     position: sticky;
-    top: var(--space-3);
+    top: calc(var(--header-height) + var(--space-3));
     margin-top: var(--space-4);
-    max-height: calc(100vh - 24px);
+    max-height: calc(100vh - var(--header-height) - 2 * var(--space-3));
     overflow-y: auto;
   }
   .game {

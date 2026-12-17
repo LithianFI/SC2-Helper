@@ -153,7 +153,7 @@
     <p class="muted">No folders yet. Subfolders are included, so a whole replay pack can be added at once.</p>
   {/each}
   <div><button class="primary" disabled={isSaving} onclick={addReference}>Add folder…</button></div>
-  <p class="muted hint">Games to compare against on the Reference and Trends tabs, such as pro replay packs.</p>
+  <p class="muted hint">Games to compare against on the Benchmarks and My stats tabs, such as pro replay packs.</p>
 </section>
 
 {#if error}<ErrorNote failure={error} />{/if}

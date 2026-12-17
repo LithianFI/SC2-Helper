@@ -7,13 +7,23 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ### Added
 - The status bar shows import progress ("Importing replays… 1,234 / 7,104"), and games appear in the
   lists while a large import runs instead of all at once at the end.
+- Zerg openings "Hatch first" and "3 Hatch before pool". Most Zerg players used to have no opening tag;
+  your games are re-analysed once to add them.
+- The Benchmarks tab shows the benchmark values themselves (median and middle half per matchup, over the
+  chosen game time) next to the list of replays they come from.
+- The Games list has its own Opponent and Your opening columns.
 
 ### Changed
+- The tab bar stays at the top while you scroll.
+- The window opens at 1440×900 and can't be made smaller than 1280×720.
+- Tabs renamed: Trends is now My stats, and Reference is now Benchmarks.
 - Your own replay folders are now read with their subfolders, so replays sorted into folders inside
   `Replays/Multiplayer` are imported and new ones there are picked up. Replays in them that you did not
   play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.
 
 ### Fixed
+- Cancelled buildings no longer count as built. With the extractor trick, a Zerg's first gas read 0:14 and
+  the cancelled Extractor showed up in the build order, in planned-vs-actual and in "Save as build".
 - A replay saved before the game started (zero length) stopped the whole import, on every start: games
   after it, and any account folders after it, were never imported.
 - One replay that cannot be analysed no longer stops the import; it is counted as unreadable and the

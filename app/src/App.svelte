@@ -68,10 +68,10 @@
   const SECTIONS: { tab: Tab; label: string }[] = [
     { tab: "live", label: "Live" },
     { tab: "games", label: "Games" },
-    { tab: "trends", label: "Trends" },
+    { tab: "trends", label: "My stats" },
     { tab: "opponents", label: "Opponents" },
     { tab: "builds", label: "Builds" },
-    { tab: "pro", label: "Reference" },
+    { tab: "pro", label: "Benchmarks" },
   ];
   let tab = $state<Tab>("games");
   /** The game page open on a tab, so Back returns to where it was opened from. */
@@ -320,7 +320,14 @@
 {:else if tab === "builds"}
   <BuildsPage bind:this={buildsPage} playedMaps={mapsPlayed} />
 {:else if tab === "pro"}
-  <ProPage {status} onOpenSettings={() => selectTab("settings")} />
+  <ProPage
+    {status}
+    onOpenSettings={() => selectTab("settings")}
+    {proRows}
+    time={filters.gameTime}
+    phases={filters.gamePhases}
+    onTimeChange={changeGameTime}
+  />
 {:else if tab === "settings"}
   <SettingsPage
     {status}

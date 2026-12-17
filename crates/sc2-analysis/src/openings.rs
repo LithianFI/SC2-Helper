@@ -28,6 +28,8 @@ pub const NEXUS_FIRST: &str = "Nexus first";
 pub const CC_FIRST: &str = "CC first";
 pub const RAX_EXPAND: &str = "Rax expand";
 pub const POOL_FIRST: &str = "Pool first";
+pub const HATCH_FIRST: &str = "Hatch first";
+pub const THREE_HATCH_BEFORE_POOL: &str = "3 Hatch before pool";
 pub const ONE_ONE_ONE: &str = "1-1-1";
 pub const THREE_RAX: &str = "3-Rax";
 pub const STARGATE: &str = "Stargate";
@@ -240,9 +242,25 @@ impl<'a> Context<'a> {
         let name = match self.race {
             Race::Protoss => NEXUS_FIRST,
             Race::Terran => CC_FIRST,
+            Race::Zerg => HATCH_FIRST,
             _ => return Vec::new(),
         };
-        if first_production.is_none_or(|production| expansion.created_at < production.created_at) {
+        let is_before_production = |unit: &UnitLife| {
+            first_production.is_none_or(|production| unit.created_at < production.created_at)
+        };
+        if is_before_production(expansion) {
+            // The rarer, greedier plan replaces Hatch first rather than adding to it.
+            let third = self
+                .expansions()
+                .nth(1)
+                .filter(|unit| is_before_production(unit));
+            if let (Race::Zerg, Some(third)) = (self.race, third) {
+                let detail = format!(
+                    "Third Hatchery at {}, before a Spawning Pool",
+                    third.created_at
+                );
+                return vec![tag(THREE_HATCH_BEFORE_POOL, third.created_at, detail)];
+            }
             let detail = format!(
                 "{} at {}",
                 readable_name(&expansion.unit_type),
@@ -574,6 +592,38 @@ mod tests {
     }
 
     #[test]
+    fn zerg_hatcheries_before_the_pool() {
+        let hatch_first = replay(
+            Race::Zerg,
+            "Hatchery",
+            vec![
+                structure(PLAYER, "Hatchery", 47.0, NATURAL),
+                structure(PLAYER, "SpawningPool", 70.0, OWN_MAIN),
+                structure(PLAYER, "Hatchery", 120.0, OWN_MAIN),
+            ],
+        );
+        assert_eq!(names(&hatch_first), [HATCH_FIRST]);
+        let three_hatch = replay(
+            Race::Zerg,
+            "Hatchery",
+            vec![
+                structure(PLAYER, "Hatchery", 47.0, NATURAL),
+                structure(PLAYER, "Hatchery", 80.0, OWN_MAIN),
+                structure(PLAYER, "SpawningPool", 95.0, OWN_MAIN),
+            ],
+        );
+        let tags = opening_tags(&three_hatch, PLAYER);
+        assert_eq!(
+            tags.iter().map(|tag| tag.name.as_str()).collect::<Vec<_>>(),
+            [THREE_HATCH_BEFORE_POOL]
+        );
+        assert_eq!(
+            tags[0].detail,
+            "Third Hatchery at 1:20, before a Spawning Pool"
+        );
+    }
+
+    #[test]
     fn fast_lair_and_early_research() {
         let mut lair = replay(
             Race::Zerg,
@@ -583,7 +633,7 @@ mod tests {
         lair.units[0]
             .type_changes
             .push((GameLoop::from_seconds(200.0), "Lair".into()));
-        assert_eq!(names(&lair), [FAST_LAIR]);
+        assert_eq!(names(&lair), [HATCH_FIRST, FAST_LAIR]);
 
         let mut blink = replay(
             Race::Protoss,

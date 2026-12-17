@@ -64,6 +64,8 @@
   --space-6: 32px;
 
   --radius: 3px;
+  /* Set by the header, which stays in view; sticky parts of a page sit below it. */
+  --header-height: 0px;
 
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
@@ -291,6 +293,29 @@ html[data-pointer] :is(button, select, [tabindex]):focus-visible {
 }
 .data-table tr.clickable:focus-visible {
   outline-offset: -2px;
+}
+
+/* Switches between views within a page (role="tablist" of buttons, the shown one .active). */
+.tab-strip {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+.tab-strip button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: var(--space-1) var(--space-3);
+  color: var(--muted);
+}
+.tab-strip button:hover:not(:disabled) {
+  color: var(--text);
+  background: none;
+}
+.tab-strip button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 
 /* Explanations that open on hover or focus; a click focuses, so it opens them too. */

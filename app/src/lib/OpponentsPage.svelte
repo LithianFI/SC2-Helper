@@ -167,8 +167,8 @@
     gap: var(--space-2);
     /* The list scrolls inside the window instead of stretching the page. */
     position: sticky;
-    top: var(--space-2);
-    max-height: calc(100vh - 90px);
+    top: calc(var(--header-height) + var(--space-2));
+    max-height: calc(100vh - var(--header-height) - 2 * var(--space-2));
     box-sizing: border-box;
   }
   .count {

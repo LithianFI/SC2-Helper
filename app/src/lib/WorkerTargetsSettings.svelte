@@ -102,7 +102,7 @@
     {#if problem}<span class="error">{problem} Not saved until fixed.</span>{/if}
   </div>
   <p class="muted hint">
-    Workers you aim to have by a time. The game page marks them on the Workers chart, and Trends shows how often
+    Workers you aim to have by a time. The game page marks them on the Workers chart, and My stats shows how often
     you reach them.
   </p>
 </section>

@@ -133,7 +133,7 @@
       days
       {#if !isDaysValid}<span class="error">1 to {MAX_DAYS}</span>{/if}
     </label>
-    <p class="muted hint">Trends' "Last 20 / 50" choice picks from the games in this range.</p>
+    <p class="muted hint">My stats' "Last 20 / 50" choice picks from the games in this range.</p>
   </section>
 
   <section class="panel">
@@ -150,12 +150,12 @@
     </div>
     {#if phasesProblem}<span class="error">{phasesProblem}</span>{/if}
     <p class="muted hint">
-      For the "Game time" choice on the Games, Trends and game pages: early, mid or late game, or the whole game.
+      For the "Game time" choice on the Games, My stats and game pages: early, mid or late game, or the whole game.
     </p>
   </section>
 
   <p class="muted">
-    These choose what the Games and Trends tabs show. Every replay is still imported, so changes apply
+    These choose what the Games and My stats tabs show. Every replay is still imported, so changes apply
     straight away.
   </p>
 

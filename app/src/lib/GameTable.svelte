@@ -73,7 +73,14 @@
       <th>Date</th>
       <th>Map</th>
       <th>Matchup</th>
+      <th>Opponent</th>
       <th>Result</th>
+      <th>
+        Your <span class="nowrap">opening<Info
+          label="Your opening"
+          text="What you opened with, read from the replay. Hover a tag for what it is based on."
+        /></span>
+      </th>
       <th>
         Opponent <span class="nowrap">opening<Info
           label="Opponent opening"
@@ -116,12 +123,10 @@
           {:else if game.kind === "noOpponent"}<span class="chip muted">no opponent</span>
           {:else if game.kind === "versusAi"}<span class="chip muted">vs AI</span>
           {:else}{game.matchup ?? "–"}{/if}
-          {#if game.opponentNames.length > 0}
-            {@const names = game.opponentNames.join(", ")}
-            <span class="opponent muted" title={names}>{names}</span>
-          {/if}
         </td>
+        <td class="opponent" title={game.opponentNames.join(", ")}>{game.opponentNames.join(", ") || "–"}</td>
         <td class={game.result?.toLowerCase()}>{game.result ?? "–"}</td>
+        <td class="tags"><TagChips tags={game.tags.filter((tag) => tag.isOwn)} /></td>
         <td class="tags"><TagChips tags={game.tags.filter((tag) => !tag.isOwn)} /></td>
         <td class="num">{gameTime(game.durationSeconds)}</td>
         {@render figure(seconds(game.supplyBlockedSeconds), flagReason(game, METRICS.supplyBlocked))}
@@ -129,35 +134,32 @@
         {@render figure(percent(game.probeIdlePercent ?? game.larvaIdlePercent), flagReason(game, idleMetric(game)))}
       </tr>
     {:else}
-      <tr><td colspan="9" class="empty">{@render empty()}</td></tr>
+      <tr><td colspan="11" class="empty">{@render empty()}</td></tr>
     {/each}
   </tbody>
 </table>
 
 <style>
-  /* Under the matchup, so the list needs no extra column at the narrowest window. */
+  /* Long names and team games' several opponents cut off; the full list is in the tooltip. */
   .opponent {
-    display: block;
     max-width: 120px;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 12px;
   }
   th {
     position: sticky;
-    top: 0;
+    top: var(--header-height);
     background: var(--panel-solid);
-    padding: 10px 12px;
+    padding: 10px;
     border-bottom: 1px solid var(--border-strong);
   }
   td {
-    padding: 6px 12px;
+    padding: 6px 10px;
     white-space: nowrap;
   }
   /* Long tag lists cut off; each tag's full evidence is in its tooltip. */
   .tags {
-    max-width: 170px;
+    max-width: 150px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
