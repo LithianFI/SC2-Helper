@@ -99,6 +99,6 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
 ## Known debt
 - Placeholder icon. No navigation history (list scroll is kept: `scrollMemory.ts`; Opponents' inner list isn't).
 - Zergling pairs count 2 in drafts. Live build matching on open is unverified.
-- "Nexus idle" sums per-Nexus idle time (two idle 10 s = 20 s): intended (user), the tile says so.
-- No Terran production-idle model (SCV gaps, Orbital/PF morphs): wanted soon (user).
+- Town hall idle = Nexus + CC (`worker_production.rs`), summed per town hall (intended, user); OC/PF morphs
+  and flying excluded, CCs that never made an SCV skipped. Internal names `probe*`/`nexusIdle` kept.
 - Not verified in the real app: open replay, compare page, close prompt, MMR displays.

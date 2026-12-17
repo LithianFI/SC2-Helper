@@ -106,12 +106,13 @@ function macroFacts(turn: TurningPoint, sides: Sides): string[] {
   return facts;
 }
 
-/** Per race, as its model measures it; null for Terran (no model yet) or when low. */
+/** Per race, as its model measures it; null when low. */
 function productionIdle(side: TurnMacro, possessive: string): string | null {
   const share = side.productionIdleShare;
   if (share === null || share < PRODUCTION_IDLE_SHARE) return null;
   const percent = `${Math.round(share * 100)} % of the time`;
   if (side.race === "Protoss") return `${possessive} Nexuses idle ${percent}`;
+  if (side.race === "Terran") return `${possessive} Command Centers idle ${percent}`;
   if (side.race === "Zerg") return `${possessive} Hatcheries sat on 3+ larvae ${percent}`;
   return null;
 }

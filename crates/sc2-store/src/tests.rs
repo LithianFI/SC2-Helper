@@ -64,7 +64,7 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
             ..KeyTimings::default()
         },
         chrono: None,
-        probe_production: None,
+        worker_production: None,
         inject: None,
         larvae: None,
         opening: vec![opening_tag(player_id)],

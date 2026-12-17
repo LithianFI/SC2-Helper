@@ -25,7 +25,7 @@
   /** Chrono for Protoss, inject for Zerg: one column, as there is no room for two. */
   const macroMetric = (game: GameRow) =>
     game.chronoUsedPercent !== null ? METRICS.chronoUsed : METRICS.injectUptime;
-  /** Nexus idle for Protoss, idle larva for Zerg, likewise. */
+  /** Town hall idle for Protoss and Terran, idle larva for Zerg, likewise. */
   const idleMetric = (game: GameRow) => (game.larvaIdlePercent !== null ? METRICS.larvaIdle : METRICS.nexusIdle);
 </script>
 
@@ -67,9 +67,9 @@
         /></span>
       </th>
       <th class="num">
-        Nexus / larva <span class="nowrap">idle<Info
-          label="Nexus / larva idle"
-          text="Protoss: Nexus time not spent making Probes, while below 70 workers. Zerg: Hatchery time sitting at 3 or more larvae. Over the chosen game time. {FLAG_NOTE}"
+        Town hall / larva <span class="nowrap">idle<Info
+          label="Town hall / larva idle"
+          text="Protoss and Terran: Nexus or Command Center time not spent making workers, while below 70 workers (morphing and flying don't count). Zerg: Hatchery time sitting at 3 or more larvae. Over the chosen game time. {FLAG_NOTE}"
           align="end"
         /></span>
       </th>

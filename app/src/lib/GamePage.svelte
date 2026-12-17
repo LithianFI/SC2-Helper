@@ -344,8 +344,8 @@
           durationSeconds={detail.durationSeconds}
           lanes={[
             { label: "Supply blocked", ranges: detail.supplyBlocks, color: CHART.supplyBlock },
-            ...(detail.race === "Protoss"
-              ? [{ label: "Probe gaps", ranges: detail.probeGaps, color: CHART.probeGap }]
+            ...(detail.race === "Protoss" || detail.race === "Terran"
+              ? [{ label: "Worker gaps", ranges: detail.probeGaps, color: CHART.probeGap }]
               : []),
           ]}
         />

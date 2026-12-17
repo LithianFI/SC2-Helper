@@ -38,9 +38,11 @@ function macroTiles(detail: GameDetail, span: MinuteSpan, compared: Compared): T
   const tiles: TileSpec[] = [];
   if (values.probeIdlePercent !== null) {
     tiles.push(
-      tile("Nexus idle", "Macro", `${Math.round(values.probeIdlePercent)}%`, {
-        detail: `${Math.round(figures.probeIdleSeconds ?? 0)}s over all Nexuses`,
-        info: "Nexus time not spent making Probes, summed over Nexuses, while below 70 workers.",
+      tile("Town hall idle", "Macro", `${Math.round(values.probeIdlePercent)}%`, {
+        detail: `${Math.round(figures.probeIdleSeconds ?? 0)}s over all town halls`,
+        info:
+          "Nexus or Command Center time not spent making workers, summed over them, while below 70 workers. " +
+          "Morphing into an Orbital or Planetary Fortress and flying don't count.",
         metric: METRICS.nexusIdle,
         metricValue: compared(values.probeIdlePercent),
       }),

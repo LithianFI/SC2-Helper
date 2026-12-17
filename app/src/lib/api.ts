@@ -46,6 +46,7 @@ export interface GameRow extends GameRecord {
   chronoUsedPercent: number | null;
   /** Zerg: share of Hatchery time under inject. */
   injectUptimePercent: number | null;
+  /** Town hall idle: Nexus or Command Center; named for Probes, as stored before Terran had it. */
   probeIdlePercent: number | null;
   /** Zerg: share of Hatchery time sitting at three or more larvae. */
   larvaIdlePercent: number | null;
@@ -74,7 +75,8 @@ export interface MinuteRow {
   incomeTotal: number;
   /** In casts: used, energy that came in, energy lost at full. */
   chrono: { casts: number; available: number; wasted: number } | null;
-  /** Nexus time not making Probes, out of the time it could (below the worker target). */
+  /** Nexus or Command Center time not making workers, out of the time it could (below the worker
+   * target). Named for Probes, as stored before Terran had it. */
   probes: IdleMinute | null;
   /** Hatchery time under inject, out of the time it could be. */
   inject: { injects: number; injectedSeconds: number; possibleSeconds: number } | null;
@@ -294,8 +296,8 @@ export interface TurnArmy {
 export interface TurnMacro {
   race: string;
   supplyBlockedSeconds: number;
-  /** Share (0–1) of town hall time: Protoss Nexus time not making Probes; Zerg Hatchery time at three or
-   * more larvae; null for Terran. */
+  /** Share (0–1) of town hall time: Nexus or Command Center time not making workers; Zerg Hatchery time
+   * at three or more larvae. */
   productionIdleShare: number | null;
   /** At the turn. */
   workers: number;
@@ -329,6 +331,7 @@ export interface GameDetail {
   /** 1v1s only; null when the lead never got decisive. */
   turningPoint: TurningPoint | null;
   supplyBlocks: TimeRange[];
+  /** When Nexuses or Command Centers weren't making workers. */
   probeGaps: TimeRange[];
   /** As in the games list. */
   minutes: MinuteRow[];

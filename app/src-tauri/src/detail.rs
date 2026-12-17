@@ -42,6 +42,7 @@ pub struct GameDetail {
     /// When the game turned for good, from the shown player's side; 1v1s only.
     pub turning_point: Option<TurningPointView>,
     pub supply_blocks: Vec<TimeRange>,
+    /// When Nexuses or Command Centers weren't making workers.
     pub probe_gaps: Vec<TimeRange>,
     /// Time-based figures by game minute, as in the games list.
     pub minutes: Vec<MinuteRow>,
@@ -174,7 +175,7 @@ pub fn game_detail(
         probe_gaps: ranges(
             analysis
                 .as_ref()
-                .and_then(|analysis| analysis.probe_production.as_ref())
+                .and_then(|analysis| analysis.worker_production.as_ref())
                 .map(|production| &production.idle[..]),
         ),
         minutes: analysis.as_ref().map_or_else(Vec::new, |analysis| {

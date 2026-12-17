@@ -20,7 +20,7 @@
       metric: (game) => (game.chronoUsedPercent !== null ? METRICS.chronoUsed : METRICS.injectUptime),
     },
     {
-      label: "Nexus / larva idle (%)",
+      label: "Town hall / larva idle (%)",
       metric: (game) => (game.larvaIdlePercent !== null ? METRICS.larvaIdle : METRICS.nexusIdle),
     },
     { label: "Workers at 6:00", metric: () => METRICS.workersAt6 },

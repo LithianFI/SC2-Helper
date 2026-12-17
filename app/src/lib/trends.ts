@@ -70,9 +70,10 @@ export const METRICS: Record<MetricKey, TrendMetric> = {
     format: whole,
     isHigherBetter: true,
   },
+  // Keyed "nexusIdle" from before Terran had it: saved focus goals name the key.
   nexusIdle: {
     key: "nexusIdle",
-    label: "Nexus idle (%)",
+    label: "Town hall idle (%)",
     value: (game) => game.probeIdlePercent,
     format: whole,
     isHigherBetter: false,

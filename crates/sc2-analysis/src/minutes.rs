@@ -5,7 +5,7 @@ use crate::chrono::{ChronoMinute, ChronoUsage};
 use crate::inject::InjectUsage;
 use crate::larvae::LarvaUsage;
 use crate::period::{self, Period};
-use crate::probes::ProbeProduction;
+use crate::worker_production::WorkerProduction;
 use sc2_model::{GameLoop, StatsSnapshot};
 
 /// One minute `[m:00, m+1:00)`; the game's last minute may be partial.
@@ -23,7 +23,8 @@ pub struct MinuteStats {
     pub income_total: f64,
     /// Protoss.
     pub chrono: Option<ChronoMinute>,
-    /// Protoss: Nexus time not making Probes, out of the time it could.
+    /// Protoss and Terran: town hall time not training workers, out of the time it could.
+    /// Named for Probes, as stored before Terran had it.
     pub probes: Option<IdleMinute>,
     /// Zerg: Hatchery time under inject, out of the time it could be.
     pub inject: Option<InjectMinute>,
@@ -54,7 +55,7 @@ pub struct MinuteInputs<'a> {
     pub snapshots: &'a [&'a StatsSnapshot],
     pub supply_blocks: &'a [Period],
     pub chrono: Option<&'a ChronoUsage>,
-    pub probes: Option<&'a ProbeProduction>,
+    pub probes: Option<&'a WorkerProduction>,
     pub inject: Option<&'a InjectUsage>,
     pub larvae: Option<&'a LarvaUsage>,
     /// When the player's actions happened.

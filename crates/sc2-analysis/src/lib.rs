@@ -11,11 +11,11 @@ mod larvae;
 mod minutes;
 mod openings;
 mod period;
-mod probes;
 mod review;
 mod supply;
 mod timings;
 mod turn_context;
+mod worker_production;
 mod workers;
 
 pub use build_check::{
@@ -30,17 +30,17 @@ pub use larvae::LarvaUsage;
 pub use minutes::{IdleMinute, InjectMinute, MinuteStats};
 pub use openings::{OpeningTag, opening_tags};
 pub use period::Period;
-pub use probes::ProbeProduction;
 pub use review::{TurnCause, TurningPoint, turning_point};
 pub use timings::KeyTimings;
 pub use turn_context::{ArmySide, FightContext, MacroContext, MacroSide};
+pub use worker_production::WorkerProduction;
 pub use workers::{CHECKPOINT_MINUTES, Checkpoint};
 
 use sc2_model::{Command, GameLoop, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 13;
+pub const ANALYSIS_VERSION: u32 = 14;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -69,8 +69,8 @@ pub struct PlayerAnalysis {
     pub timings: KeyTimings,
     /// Protoss only; also `None` when the game build's ability ids are unknown.
     pub chrono: Option<ChronoUsage>,
-    /// Protoss only.
-    pub probe_production: Option<ProbeProduction>,
+    /// Town halls not training workers: Protoss and Terran.
+    pub worker_production: Option<WorkerProduction>,
     /// Zerg only.
     pub inject: Option<InjectUsage>,
     /// Zerg only.
@@ -99,10 +99,15 @@ pub fn analyse_player(
     let cap_steps = supply::cap_steps(&replay.units, player_id);
     let supply_blocks = supply::supply_blocks(&snapshots, &cap_steps, replay.duration);
 
-    let (chrono, probe_production) = if player.race == Race::Protoss {
-        protoss_metrics(replay, player_id, &snapshots, settings)
-    } else {
-        (None, None)
+    let (chrono, worker_production) = match player.race {
+        Race::Protoss => protoss_metrics(replay, player_id, &snapshots, settings),
+        Race::Terran => (
+            None,
+            Some(terran_worker_production(
+                replay, player_id, &snapshots, settings,
+            )),
+        ),
+        _ => (None, None),
     };
     let (inject, larvae) = if player.race == Race::Zerg {
         let not_maxed = supply::not_maxed(&snapshots, replay.duration);
@@ -127,7 +132,7 @@ pub fn analyse_player(
         snapshots: &snapshots,
         supply_blocks: &supply_blocks,
         chrono: chrono.as_ref(),
-        probes: probe_production.as_ref(),
+        probes: worker_production.as_ref(),
         inject: inject.as_ref(),
         larvae: larvae.as_ref(),
         actions: &action_times(replay, player_id),
@@ -149,7 +154,7 @@ pub fn analyse_player(
         checkpoints: workers::checkpoints(&snapshots, replay.duration),
         timings,
         chrono,
-        probe_production,
+        worker_production,
         inject,
         larvae,
         opening: opening_tags(replay, player_id),
@@ -243,7 +248,7 @@ fn protoss_metrics(
     player_id: u8,
     snapshots: &[&StatsSnapshot],
     settings: &AnalysisSettings,
-) -> (Option<ChronoUsage>, Option<ProbeProduction>) {
+) -> (Option<ChronoUsage>, Option<WorkerProduction>) {
     let nexuses: Vec<&UnitLife> = replay
         .units
         .iter()
@@ -254,8 +259,9 @@ fn protoss_metrics(
 
     let chrono = abilities::chrono_boost(replay.game_build)
         .map(|_| chrono::chrono_usage(&nexuses, &chrono_casts, replay.duration));
-    let probes = probes::probe_production(&probes::ProbeInputs {
-        nexuses: &nexuses,
+    let probes = worker_production::worker_production(&worker_production::WorkerInputs {
+        town_halls: &nexuses,
+        worker: PROBE,
         units: &replay.units,
         chrono_casts: &chrono_casts,
         snapshots,
@@ -263,4 +269,41 @@ fn protoss_metrics(
         game_end: replay.duration,
     });
     (chrono, Some(probes))
+}
+
+const PROBE: &str = "Probe";
+const SCV: &str = "SCV";
+/// Orbital Commands and Planetary Fortresses keep the type they started as.
+const COMMAND_CENTER: &str = "CommandCenter";
+
+/// Command Centers that never train an SCV are left out: they are macro Orbitals, built for
+/// MULEs and scans (30 % of pro Terrans' Command Centers, in half their games), and would count
+/// as idle until the worker target. An expansion that never made an SCV is missed with them.
+fn terran_worker_production(
+    replay: &Replay,
+    player_id: u8,
+    snapshots: &[&StatsSnapshot],
+    settings: &AnalysisSettings,
+) -> WorkerProduction {
+    let trained_from: HashSet<UnitTag> = replay
+        .units
+        .iter()
+        .filter(|unit| unit.owner == player_id && unit.unit_type == SCV)
+        .filter_map(|unit| unit.creator)
+        .collect();
+    let command_centers: Vec<&UnitLife> = replay
+        .units
+        .iter()
+        .filter(|unit| unit.owner == player_id && unit.unit_type == COMMAND_CENTER)
+        .filter(|unit| trained_from.contains(&unit.tag))
+        .collect();
+    worker_production::worker_production(&worker_production::WorkerInputs {
+        town_halls: &command_centers,
+        worker: SCV,
+        units: &replay.units,
+        chrono_casts: &[],
+        snapshots,
+        worker_target: settings.worker_target,
+        game_end: replay.duration,
+    })
 }

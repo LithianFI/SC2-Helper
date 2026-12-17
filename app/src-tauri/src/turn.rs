@@ -44,8 +44,8 @@ pub struct TurnEconomy {
 pub struct MacroSideView {
     pub race: &'static str,
     pub supply_blocked_seconds: f64,
-    /// Share (0–1) of town hall time: Protoss Nexus time not making Probes; Zerg Hatchery time
-    /// at three or more larvae; null for Terran.
+    /// Share (0–1) of town hall time: Nexus or Command Center time not making workers; Zerg
+    /// Hatchery time at three or more larvae.
     pub production_idle_share: Option<f64>,
     /// At the turn.
     pub workers: i32,

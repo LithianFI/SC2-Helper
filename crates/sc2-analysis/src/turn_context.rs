@@ -1,6 +1,6 @@
 //! What else was going on when a game turned: each side's macro around the turn, and for a
-//! fight, the armies that met. Race-neutral except production idle, which has a model for
-//! Protoss (Nexus not making Probes) and Zerg (Hatchery sitting on three or more larvae) only.
+//! fight, the armies that met. Production idle is per race: town halls not training workers
+//! (Protoss, Terran), Hatcheries sitting on three or more larvae (Zerg).
 
 use crate::fights::Fight;
 use crate::period::Period;
@@ -25,10 +25,10 @@ pub struct MacroContext {
 pub struct MacroSide {
     /// Within the turn's window.
     pub supply_blocked_seconds: f64,
-    /// Within the window, as a share (0–1) of the time town halls could produce: Protoss Nexus
-    /// time not making Probes (below the worker target), Zerg Hatchery time at three or more
-    /// larvae. A share, as town hall seconds summed over three Nexuses read as more idle time
-    /// than the window had. `None` for Terran, and when no town hall could produce.
+    /// Within the window, as a share (0–1) of the time town halls could produce: Nexus or
+    /// Command Center time not training workers (below the worker target), Zerg Hatchery time
+    /// at three or more larvae. A share, as town hall seconds summed over three Nexuses read as
+    /// more idle time than the window had. `None` when no town hall could produce.
     pub production_idle_share: Option<f64>,
     /// At the turn.
     pub workers: i32,
@@ -84,8 +84,8 @@ fn macro_side(
         .map(|player| player.race);
     // (idle, could produce) per town hall.
     let production = analysis.as_ref().and_then(|analysis| match race {
-        Some(Race::Protoss) => analysis
-            .probe_production
+        Some(Race::Protoss | Race::Terran) => analysis
+            .worker_production
             .as_ref()
             .map(|production| (&production.idle, &production.counted)),
         Some(Race::Zerg) => analysis

@@ -49,7 +49,7 @@ const FIGURES: { label: string; metric: TrendMetric; unit: string }[] = [
   { label: "Supply blocked", metric: METRICS.supplyBlocked, unit: "s" },
   { label: "Chrono used", metric: METRICS.chronoUsed, unit: "%" },
   { label: "Inject uptime", metric: METRICS.injectUptime, unit: "%" },
-  { label: "Nexus idle", metric: METRICS.nexusIdle, unit: "%" },
+  { label: "Town hall idle", metric: METRICS.nexusIdle, unit: "%" },
   { label: "Idle larva", metric: METRICS.larvaIdle, unit: "%" },
   { label: "Workers at 6:00", metric: METRICS.workersAt6, unit: "" },
   { label: "Spending quotient", metric: METRICS.spendingQuotient, unit: "" },

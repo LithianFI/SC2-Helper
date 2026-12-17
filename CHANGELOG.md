@@ -5,6 +5,11 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Terran worker production gaps: Command Centers not making SCVs, like Nexuses not making Probes. Time
+  morphing into an Orbital Command or Planetary Fortress and time flying don't count, and Command Centers
+  that never make an SCV (macro Orbitals) are left out. "Nexus idle" is now "Town hall idle" and covers
+  both races, on the game page, the lists, My stats, Benchmarks and "Decided" ("your Command Centers idle
+  62 % of the time"); the game page's worker chart shows the gaps. Your games are re-analysed once.
 - "Decided" on the latest game card and at the top of the game page: when your 1v1 turned for good and
   why, macro first. For example "Fell behind for good at 7:22: you were supply blocked 16 s; your Nexuses
   idle 55 % of the time", or "a fight at 7:32 (26 army supply to their 65) cost 3,800 army and 16 workers
