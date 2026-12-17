@@ -5,6 +5,8 @@ use sc2_analysis::{ANALYSIS_VERSION, AnalysisSettings, PlayerAnalysis, analyse_p
 use sc2_model::{Replay, ToonHandle};
 use sc2_store::{FileStamp, GameKind, GameSource, NewGame, Store, StoreResult};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::time::UNIX_EPOCH;
 
 const REPLAY_EXTENSION: &str = "SC2Replay";
@@ -54,8 +56,11 @@ pub fn is_replay_file(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(REPLAY_EXTENSION))
 }
 
-/// Imports the files, calling `on_outcome` after each. Store errors abort; bad replays are
-/// recorded and skipped.
+/// Imports the files, calling `on_outcome` after each, in the order they finish. Store errors
+/// abort; bad replays are recorded and skipped.
+///
+/// Reading and analysing (~17 ms of CPU per replay) runs on several threads; saving stays on
+/// this one, the only user of `store`, as SQLite takes one writer at a time and saving is cheap.
 pub fn import_files(
     store: &mut Store,
     files: &[PathBuf],
@@ -63,10 +68,49 @@ pub fn import_files(
     settings: &AnalysisSettings,
     mut on_outcome: impl FnMut(&ImportOutcome),
 ) -> StoreResult<()> {
+    let mut pending = Vec::new();
     for path in files {
-        on_outcome(&import_file(store, path, source, settings)?);
+        match check_file(store, path)? {
+            FileCheck::Needed(stamp) => pending.push(stamp),
+            FileCheck::Done(outcome) => on_outcome(&outcome),
+        }
     }
-    Ok(())
+    let readers = reader_count(pending.len());
+    let next = AtomicUsize::new(0);
+    let (sender, read_games) = mpsc::sync_channel(readers * QUEUED_PER_READER);
+    std::thread::scope(|scope| {
+        for _ in 0..readers {
+            let sender = sender.clone();
+            let (next, pending) = (&next, &pending);
+            scope.spawn(move || {
+                while let Some(stamp) = pending.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let read = read_game_safely(&stamp.path, source, settings);
+                    // The receiver is gone only when saving failed; nothing more is wanted.
+                    if sender.send((stamp, read)).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(sender);
+        // Returning early drops the receiver, which stops the readers before the scope joins them.
+        for (stamp, read) in read_games {
+            on_outcome(&save(store, stamp, source, read)?);
+        }
+        Ok(())
+    })
+}
+
+/// Threads left for the game and the UI while a large import reads replays.
+const RESERVED_THREADS: usize = 2;
+/// Read games waiting to be saved, per reader; bounds memory if saving falls behind.
+const QUEUED_PER_READER: usize = 2;
+
+fn reader_count(files: usize) -> usize {
+    let available = std::thread::available_parallelism().map_or(1, usize::from);
+    available
+        .saturating_sub(RESERVED_THREADS)
+        .clamp(1, files.max(1))
 }
 
 /// Replay files in the folder and its subfolders. Unreadable folders are skipped;
@@ -97,17 +141,50 @@ pub fn import_file(
     source: GameSource,
     settings: &AnalysisSettings,
 ) -> StoreResult<ImportOutcome> {
+    match check_file(store, path)? {
+        FileCheck::Needed(stamp) => {
+            let read = read_game_safely(path, source, settings);
+            save(store, &stamp, source, read)
+        }
+        FileCheck::Done(outcome) => Ok(outcome),
+    }
+}
+
+enum FileCheck {
+    Needed(FileStamp),
+    /// Nothing to read: unchanged since its import, or gone.
+    Done(ImportOutcome),
+}
+
+fn check_file(store: &Store, path: &Path) -> StoreResult<FileCheck> {
     let stamp = match file_stamp(path) {
         Ok(stamp) => stamp,
         // Vanished or unreadable; nothing to record against.
-        Err(error) => return Ok(ImportOutcome::Failed(error.to_string())),
+        Err(error) => return Ok(FileCheck::Done(ImportOutcome::Failed(error.to_string()))),
     };
-    if !store.needs_import(&stamp, ANALYSIS_VERSION)? {
-        return Ok(ImportOutcome::Unchanged);
-    }
-    // A crash on one odd replay must not stop the import; it is recorded like a bad file.
-    let read = std::panic::catch_unwind(|| read_game(path, source, settings))
-        .unwrap_or_else(|panic| Err(format!("crashed while reading: {}", panic_text(&*panic))));
+    Ok(if store.needs_import(&stamp, ANALYSIS_VERSION)? {
+        FileCheck::Needed(stamp)
+    } else {
+        FileCheck::Done(ImportOutcome::Unchanged)
+    })
+}
+
+/// A crash on one odd replay must not stop the import; it is recorded like a bad file.
+fn read_game_safely(
+    path: &Path,
+    source: GameSource,
+    settings: &AnalysisSettings,
+) -> Result<ReadGame, String> {
+    std::panic::catch_unwind(|| read_game(path, source, settings))
+        .unwrap_or_else(|panic| Err(format!("crashed while reading: {}", panic_text(&*panic))))
+}
+
+fn save(
+    store: &mut Store,
+    stamp: &FileStamp,
+    source: GameSource,
+    read: Result<ReadGame, String>,
+) -> StoreResult<ImportOutcome> {
     let ReadGame {
         replay,
         kind,
@@ -115,13 +192,13 @@ pub fn import_file(
     } = match read {
         Ok(game) => game,
         Err(message) => {
-            store.save_failure(&stamp, &message, ANALYSIS_VERSION)?;
+            store.save_failure(stamp, &message, ANALYSIS_VERSION)?;
             return Ok(ImportOutcome::Failed(message));
         }
     };
     store.save_game(
         &NewGame {
-            file: &stamp,
+            file: stamp,
             source,
             kind,
             replay: &replay,
@@ -294,5 +371,46 @@ mod tests {
         names.sort();
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(names, vec!["deep.sc2replay", "top.SC2Replay"]);
+    }
+
+    #[test]
+    fn parallel_import_records_every_file_once() {
+        let root =
+            std::env::temp_dir().join(format!("sc2-library-parallel-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // Not replays: each is read on a reader thread and recorded as a failure.
+        let files: Vec<PathBuf> = (0..20)
+            .map(|index| {
+                let path = root.join(format!("game{index}.SC2Replay"));
+                std::fs::write(&path, b"not a replay").unwrap();
+                path
+            })
+            .collect();
+        let mut store = Store::open_in_memory().unwrap();
+        let settings = AnalysisSettings::default();
+        let import = |store: &mut Store| {
+            let mut outcomes = Vec::new();
+            import_files(store, &files, GameSource::Reference, &settings, |outcome| {
+                outcomes.push(outcome.clone());
+            })
+            .unwrap();
+            outcomes
+        };
+
+        let first = import(&mut store);
+        let second = import(&mut store);
+        std::fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(first.len(), files.len());
+        assert!(
+            first
+                .iter()
+                .all(|outcome| matches!(outcome, ImportOutcome::Failed(_)))
+        );
+        assert_eq!(
+            second,
+            vec![ImportOutcome::Unchanged; files.len()],
+            "failures are remembered"
+        );
     }
 }
