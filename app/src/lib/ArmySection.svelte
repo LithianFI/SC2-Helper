@@ -9,7 +9,15 @@
     ownLabel,
     enemyLabel,
     chartHeight,
-  }: { army: ArmyView; ownLabel: string; enemyLabel: string; chartHeight: number } = $props();
+    decidingFight = null,
+  }: {
+    army: ArmyView;
+    ownLabel: string;
+    enemyLabel: string;
+    chartHeight: number;
+    /** Index into `army.fights` of the fight that decided the game, marked in the list. */
+    decidingFight?: number | null;
+  } = $props();
 
   const VERDICT_TEXT: Record<Fight["verdict"], string> = { won: "Won", lost: "Lost", even: "Even" };
   const VERDICT_CLASS: Record<Fight["verdict"], string> = { won: "win", lost: "loss", even: "muted" };
@@ -73,10 +81,13 @@
         </tr>
       </thead>
       <tbody>
-        {#each army.fights as fight (fight.startSeconds)}
+        {#each army.fights as fight, index (fight.startSeconds)}
           <tr>
             <td class="nowrap num">{gameTime(fight.startSeconds)}–{gameTime(fight.endSeconds)}</td>
-            <td class={VERDICT_CLASS[fight.verdict]}>{VERDICT_TEXT[fight.verdict]}</td>
+            <td>
+              <span class={VERDICT_CLASS[fight.verdict]}>{VERDICT_TEXT[fight.verdict]}</span>
+              {#if index === decidingFight}<div class="chip" title="The fight that turned the game for good">Decided</div>{/if}
+            </td>
             {#each [fight.own, fight.enemy] as side, index (index)}
               <td class="side">
                 <span class="num">{side.armyLost} lost</span>

@@ -12,8 +12,10 @@ mod minutes;
 mod openings;
 mod period;
 mod probes;
+mod review;
 mod supply;
 mod timings;
+mod turn_context;
 mod workers;
 
 pub use build_check::{
@@ -29,7 +31,9 @@ pub use minutes::{IdleMinute, InjectMinute, MinuteStats};
 pub use openings::{OpeningTag, opening_tags};
 pub use period::Period;
 pub use probes::ProbeProduction;
+pub use review::{TurnCause, TurningPoint, turning_point};
 pub use timings::KeyTimings;
+pub use turn_context::{ArmySide, FightContext, MacroContext, MacroSide};
 pub use workers::{CHECKPOINT_MINUTES, Checkpoint};
 
 use sc2_model::{Command, GameLoop, Race, Replay, StatsSnapshot, UnitLife, UnitTag};

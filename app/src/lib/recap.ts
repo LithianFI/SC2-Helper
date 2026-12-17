@@ -1,5 +1,6 @@
 // The latest game's key figures against the player's own recent games, for the Games tab.
 import type { GameRow } from "./api";
+import { flagOf, type BenchmarkFor } from "./flags";
 import { METRICS, average, compare, difference, type Comparison, type TrendMetric } from "./trends";
 
 /** How many earlier games in the matchup the latest is compared with. */
@@ -8,6 +9,9 @@ export const RECAP_WINDOW = 20;
 export const RECAP_MIN_GAMES = 5;
 /** Keeps relative gaps finite when the average is near zero (e.g. 0 s supply blocked). */
 const MIN_SCALE = 1;
+/** A figure this close to the average (as a share of it) isn't what went well or badly: 85 s
+ * against a usual 87 s topped "best" only because those times barely vary. */
+const MIN_RELATIVE_GAP = 0.1;
 
 export interface RecapFigure {
   label: string;
@@ -15,6 +19,8 @@ export interface RecapFigure {
   value: string;
   /** Null when too few earlier games have this figure. */
   average: string | null;
+  /** Worse than three in four pro games in the matchup (or past the rough guide). */
+  isPastPros: boolean;
   delta: string | null;
   verdict: Comparison | null;
 }
@@ -47,7 +53,7 @@ interface Scored {
 }
 
 /** `games` newest first, as the Games tab has them; null without a played game. */
-export function latestGameRecap(games: GameRow[]): Recap | null {
+export function latestGameRecap(games: GameRow[], proBenchmark: BenchmarkFor): Recap | null {
   const index = games.findIndex((game) => game.kind === "played");
   if (index === -1) return null;
   const game = games[index];
@@ -55,7 +61,9 @@ export function latestGameRecap(games: GameRow[]): Recap | null {
     .slice(index + 1)
     .filter((other) => other.kind === "played" && other.matchup === game.matchup)
     .slice(0, RECAP_WINDOW);
-  const scored = FIGURES.flatMap(({ label, metric, unit }) => scoreFigure(label, metric, unit, game, earlier));
+  const scored = FIGURES.flatMap(({ label, metric, unit }) =>
+    scoreFigure(label, metric, unit, game, earlier, proBenchmark),
+  );
   return {
     game,
     earlierCount: earlier.length,
@@ -66,7 +74,14 @@ export function latestGameRecap(games: GameRow[]): Recap | null {
 }
 
 /** None when the game lacks the figure; no comparison when too few earlier games have it. */
-function scoreFigure(label: string, metric: TrendMetric, unit: string, game: GameRow, earlier: GameRow[]): Scored[] {
+function scoreFigure(
+  label: string,
+  metric: TrendMetric,
+  unit: string,
+  game: GameRow,
+  earlier: GameRow[],
+  proBenchmark: BenchmarkFor,
+): Scored[] {
   const value = metric.value(game);
   if (value === null) return [];
   const known = earlier.map(metric.value).filter((other): other is number => other !== null);
@@ -79,15 +94,18 @@ function scoreFigure(label: string, metric: TrendMetric, unit: string, game: Gam
     average: usual === null ? null : format(usual),
     delta: usual === null ? null : `${difference(metric, value, usual)}${unit}`,
     verdict: usual === null ? null : compare(metric, value, usual),
+    isPastPros: flagOf(game, metric, proBenchmark) !== null,
   };
   if (usual === null) return [{ figure, score: 0 }];
   const relative = (value - usual) / Math.max(Math.abs(usual), MIN_SCALE);
   return [{ figure, score: metric.isHigherBetter ? relative : -relative }];
 }
 
-/** The figure furthest on the given side of its average, if any is on that side. */
+/** The figure furthest on the given side of its average, if any is clearly on that side. */
 function extreme(scored: Scored[], side: "better" | "worse"): RecapFigure | null {
-  const candidates = scored.filter((item) => item.figure.verdict === side);
+  const candidates = scored.filter(
+    (item) => item.figure.verdict === side && Math.abs(item.score) >= MIN_RELATIVE_GAP,
+  );
   if (candidates.length === 0) return null;
   const pick = candidates.reduce((most, item) =>
     side === "better" ? (item.score > most.score ? item : most) : item.score < most.score ? item : most,

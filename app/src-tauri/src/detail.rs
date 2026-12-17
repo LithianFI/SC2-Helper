@@ -2,9 +2,10 @@
 
 use crate::army::{ArmyView, army_view};
 use crate::commands::{GameRow, MinuteRow, TagRow, minute_row, tag_row, to_row};
+use crate::turn::{TurningPointView, turning_point_view};
 use sc2_analysis::{
     AnalysisSettings, Period, PlayerAnalysis, StartEvidence, analyse_player, chrono_casts,
-    chrono_text, opening_tags, readable_name, start_evidence, step_start,
+    chrono_text, fights, opening_tags, readable_name, start_evidence, step_start,
 };
 use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
 use sc2_store::{GameSummary, PlayerMetrics, SummaryTag};
@@ -38,6 +39,8 @@ pub struct GameDetail {
     pub series: StatsSeries,
     /// Army value of both sides and the fights, from the shown player's side.
     pub army: ArmyView,
+    /// When the game turned for good, from the shown player's side; 1v1s only.
+    pub turning_point: Option<TurningPointView>,
     pub supply_blocks: Vec<TimeRange>,
     pub probe_gaps: Vec<TimeRange>,
     /// Time-based figures by game minute, as in the games list.
@@ -129,6 +132,7 @@ pub fn game_detail(
     let analysis = analyse_player(replay, player.player_id, &AnalysisSettings::default());
     let build = replay.build_of(player.player_id);
     let timings = analysis.as_ref().map(|analysis| &analysis.timings);
+    let game_fights = fights(replay);
     Some(GameDetail {
         map: replay.map.clone(),
         ended_at_unix: replay.ended_at_unix,
@@ -160,7 +164,8 @@ pub fn game_detail(
         workers_built: build.map_or(0, |build| build.workers_built),
         opponent_builds: opponent_builds(replay, player),
         series: stats_series(&replay.stats, player.player_id),
-        army: army_view(replay, player),
+        army: army_view(replay, player, &game_fights),
+        turning_point: turning_point_view(replay, player, &game_fights),
         supply_blocks: ranges(
             analysis
                 .as_ref()

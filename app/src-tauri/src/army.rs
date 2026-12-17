@@ -2,7 +2,7 @@
 //! shown player's side (their team in team games).
 
 use crate::detail::chart_snapshots;
-use sc2_analysis::{Fight, FightSide, fights, readable_name};
+use sc2_analysis::{Fight, FightSide, readable_name};
 use sc2_model::{Player, Replay};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -65,7 +65,8 @@ pub struct UnitsLostRow {
     pub count: u32,
 }
 
-pub fn army_view(replay: &Replay, player: &Player) -> ArmyView {
+/// `fights`: the game's, as `sc2_analysis::fights` finds them.
+pub fn army_view(replay: &Replay, player: &Player, fights: &[Fight]) -> ArmyView {
     let is_own = |player_id: u8| {
         replay
             .players
@@ -86,7 +87,7 @@ pub fn army_view(replay: &Replay, player: &Player) -> ArmyView {
             .collect(),
         own_value: values.values().map(|(own, _)| *own).collect(),
         enemy_value: values.values().map(|(_, enemy)| *enemy).collect(),
-        fights: fights(replay)
+        fights: fights
             .iter()
             .map(|fight| fight_row(fight, &is_own))
             .collect(),

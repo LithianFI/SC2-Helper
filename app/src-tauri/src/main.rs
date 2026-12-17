@@ -17,6 +17,7 @@ mod opponents;
 mod overlay;
 mod reference;
 mod settings;
+mod turn;
 mod worker_targets;
 
 use std::sync::Arc;

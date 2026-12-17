@@ -264,6 +264,46 @@ export interface ArmyView {
   fights: Fight[];
 }
 
+/** When the game turned for good, from the shown player's side. */
+export interface TurningPoint {
+  /** The last moment the lead was on the losing side. */
+  atSeconds: number;
+  /** Before the opening was over: the winner led from early on. */
+  isEarly: boolean;
+  decidedSeconds: number;
+  /** The shown player's lead in resources invested when it was decided; negative behind. */
+  lead: number;
+  /** Into `army.fights`, when a fight decided it. */
+  fightIndex: number | null;
+  /** The armies that met in that fight. */
+  fight: { own: TurnArmy; enemy: TurnArmy; ownTopKiller: string | null } | null;
+  /** When no fight did: income per minute over the turn, banked when decided. */
+  economy: { ownIncome: number; enemyIncome: number; ownBanked: number; enemyBanked: number } | null;
+  /** Each side's macro from a minute before the turn until it was decided. */
+  own: TurnMacro;
+  enemy: TurnMacro;
+}
+
+export interface TurnArmy {
+  armySupply: number;
+  /** Highest finished combat upgrade levels of any kind. */
+  weapons: number;
+  armor: number;
+}
+
+export interface TurnMacro {
+  race: string;
+  supplyBlockedSeconds: number;
+  /** Share (0–1) of town hall time: Protoss Nexus time not making Probes; Zerg Hatchery time at three or
+   * more larvae; null for Terran. */
+  productionIdleShare: number | null;
+  /** At the turn. */
+  workers: number;
+  bases: number;
+  /** When it was decided. */
+  isMaxed: boolean;
+}
+
 export interface GameDetail {
   map: string;
   endedAtUnix: number;
@@ -286,6 +326,8 @@ export interface GameDetail {
   opponentBuilds: { playerId: number; name: string; race: string; build: BuildStepRow[] }[];
   series: StatsSeries;
   army: ArmyView;
+  /** 1v1s only; null when the lead never got decisive. */
+  turningPoint: TurningPoint | null;
   supplyBlocks: TimeRange[];
   probeGaps: TimeRange[];
   /** As in the games list. */

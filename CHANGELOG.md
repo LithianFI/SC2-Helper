@@ -5,6 +5,15 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- "Decided" on the latest game card and at the top of the game page: when your 1v1 turned for good and
+  why, macro first. For example "Fell behind for good at 7:22: you were supply blocked 16 s; your Nexuses
+  idle 55 % of the time", or "a fight at 7:32 (26 army supply to their 65) cost 3,800 army and 16 workers
+  for 1,800 army and 4 workers". It looks at supply blocks, idle production (Nexuses for Protoss, larvae
+  for Zerg), unspent resources, workers, bases and income for both sides, and for fights the army supply
+  and upgrades. The game page lists everything found and marks the fight in the Fights list. Team games
+  and close games get no line.
+- The latest game card's "Best"/"Worst" are now "Went well"/"Cost you", only for figures at least 10 %
+  off your usual, and "Cost you" gets ⚠ when it is also worse than three in four pro games.
 - The status bar shows import progress ("Importing replays… 1,234 / 7,104"), and games appear in the
   lists while a large import runs instead of all at once at the end.
 - Zerg openings "Hatch first" and "3 Hatch before pool". Most Zerg players used to have no opening tag;

@@ -70,7 +70,8 @@ pub fn upgrade_starts(
     (first_start(1), first_start(2))
 }
 
-fn combat_upgrade_level(name: &str) -> Option<u8> {
+/// The level of a combat upgrade ("ProtossGroundWeaponsLevel2" → 2); `None` for other research.
+pub(crate) fn combat_upgrade_level(name: &str) -> Option<u8> {
     let (kind, level) = name.rsplit_once(UPGRADE_LEVEL_PREFIX)?;
     if !COMBAT_UPGRADE_KINDS.iter().any(|part| kind.ends_with(part)) {
         return None;

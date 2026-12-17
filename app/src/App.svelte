@@ -48,6 +48,7 @@
   import { GAME_SORT_OPTIONS, NEWEST_FIRST, sortGames } from "./lib/listSort";
   import { playedMaps } from "./lib/buildMaps";
   import { latestGameRecap } from "./lib/recap";
+  import { benchmarkLookup } from "./lib/trends";
   import RecentPage from "./lib/RecentPage.svelte";
   import { DEFAULT_TILT_STREAK, latestSession } from "./lib/session";
 
@@ -154,7 +155,7 @@
     })),
   );
   // From what the settings include, not the list's filters: always the game just played.
-  const recap = $derived(latestGameRecap(includedWholeGames));
+  const recap = $derived(latestGameRecap(includedWholeGames, benchmarkLookup(proWholeRows)));
   let tiltStreak = $state(DEFAULT_TILT_STREAK);
   /** Ticks so a session stops counting as ongoing while the app sits open. */
   let nowUnix = $state(Date.now() / 1000);

@@ -90,6 +90,8 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   lost, one quiet interval bridged, ≥400 in all (30 s windows chained pro skirmishes into 8-min fights). Resources
   from snapshots (no cost table across patches); deaths name units with modes folded, free units skipped, killer
   typed at the kill ("killed by" + tooltip). Even = within 20 %. Exploded Banelings aren't in `army_lost`.
+- Turning point (`review.rs`/`turn_context.rs`, 1v1, not stored): lead = ∫income − banked − lost; banks at
+  the decision; idle ≥50 % of window (lower fired in wins). Card Went well/Cost you: ≥10 % off own usual.
 - APM = Cmd + target updates + selection + control groups per real minute; kept out of the review queue.
 - Sessions: games ≤1 h apart, ≥2; tilt note after `session.tilt_streak` losses, screen only (user).
 - Focus goal `stats.focus_goal` = `metric:since_unix:games`. Worker targets `workers.targets` per matchup.
@@ -98,4 +100,5 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
 - Placeholder icon. No navigation history (list scroll is kept: `scrollMemory.ts`; Opponents' inner list isn't).
 - Zergling pairs count 2 in drafts. Live build matching on open is unverified.
 - "Nexus idle" sums per-Nexus idle time (two idle 10 s = 20 s): intended (user), the tile says so.
+- No Terran production-idle model (SCV gaps, Orbital/PF morphs): wanted soon (user).
 - Not verified in the real app: open replay, compare page, close prompt, MMR displays.

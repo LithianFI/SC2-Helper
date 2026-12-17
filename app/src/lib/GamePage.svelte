@@ -37,6 +37,7 @@
   import { TILE_GROUPS, gameTiles } from "./gameTiles";
   import StatTile from "./StatTile.svelte";
   import { MIN_BENCHMARK_GAMES, benchmarkLookup } from "./trends";
+  import { turnSummary } from "./turningPoint";
 
   /** `game` is a stored game or an opened replay file. `row` is given for the owner's own games, which are then compared with `proRows`.
    * `backLabel` names where `onBack` goes, e.g. "Opponents". `playerId` picks whose view to show
@@ -168,6 +169,8 @@
   }
 
   /** The other player in a 1v1, whose rating shows next to their name. */
+  const turn = $derived(detail ? turnSummary(detail) : null);
+
   const opponentId = $derived(detail?.players.find((player) => player.playerId !== detail?.playerId)?.playerId ?? null);
 
   /** " (3941)" after a name in 1v1s; team games carry each player's 1v1 rating, not a team one. */
@@ -244,6 +247,25 @@
         {#if tags.length > 0}<span><span class="muted">{side.label}:</span> <TagChips {tags} showTimes /></span>{/if}
       {/each}
     </p>
+    {#if turn}
+      <section class="decided" aria-label="What decided the game">
+        <p>
+          <span class="muted">Decided:</span>
+          <strong class={turn.isWin ? "win" : "loss"}>{turn.headline}</strong>
+          <span class="muted" title="Lead in resources invested (spent on what is still alive), you minus your opponent"
+            >({turn.lead})</span
+          >
+        </p>
+        {#if turn.fight !== null || turn.facts.length > 0}
+          <ul>
+            {#if turn.fight !== null}<li>{turn.fight}</li>{/if}
+            {#each turn.facts as fact (fact)}<li>{fact}</li>{/each}
+          </ul>
+        {:else}
+          <p class="muted">{turn.reason}</p>
+        {/if}
+      </section>
+    {/if}
 
     {#each opponents as opponent (opponent.toon)}
       {@const isEditing = editingToons.includes(opponent.toon)}
@@ -364,7 +386,12 @@
           ]}
         />
         {#key detail.playerId}
-          <ArmySection army={detail.army} chartHeight={CHART_HEIGHT} {...armyLabels} />
+          <ArmySection
+            army={detail.army}
+            chartHeight={CHART_HEIGHT}
+            {...armyLabels}
+            decidingFight={detail.turningPoint?.fightIndex ?? null}
+          />
         {/key}
       </div>
 
@@ -435,6 +462,16 @@
     align-items: baseline;
     gap: var(--space-1) var(--space-5);
     margin: var(--space-2) 0 var(--space-3);
+  }
+  .decided {
+    margin: 0 0 var(--space-3);
+  }
+  .decided p {
+    margin: 0;
+  }
+  .decided ul {
+    margin: var(--space-1) 0 0;
+    padding-left: var(--space-5);
   }
   .opponent {
     padding: var(--space-2) var(--space-3);
