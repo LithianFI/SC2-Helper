@@ -10,6 +10,7 @@
   } from "./api";
   import { endedAt, gameTime } from "./format";
   import GamePage from "./GamePage.svelte";
+  import { rememberScroll } from "./scrollMemory";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
@@ -76,7 +77,17 @@
     const player =
       game.players.find((candidate) => isMatchingPlayer(candidate) && isSearchedPlayer(candidate)) ??
       game.players.find(isMatchingPlayer);
+    restoreScroll = rememberScroll();
     selected = { gameId: game.id, playerId: player?.playerId ?? null };
+  }
+
+  /** Puts the list back where it was when the game page closes. */
+  let restoreScroll: (() => Promise<void>) | null = null;
+
+  function closeGame() {
+    selected = null;
+    restoreScroll?.();
+    restoreScroll = null;
   }
 
   /** Matchup and opening must hold for the same player: "PvT + Blink" is a Protoss who went Blink. */
@@ -127,7 +138,7 @@
       game={{ stored: selected.gameId }}
       playerId={selected.playerId}
       backLabel="Benchmarks"
-      onBack={() => (selected = null)}
+      onBack={closeGame}
     />
   {/key}
 {:else}

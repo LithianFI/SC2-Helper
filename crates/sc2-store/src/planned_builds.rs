@@ -96,6 +96,8 @@ impl Store {
     }
 
     /// The live record closest in time to the game's end with the same matchup and length.
+    /// A record against a Random opponent ("PvR") matches whatever race they turned out to
+    /// be: the Client API never reveals it.
     fn live_build_near(
         &self,
         matchup: &str,
@@ -105,7 +107,7 @@ impl Store {
         self.connection
             .query_row(
                 "SELECT build_id FROM live_builds
-                 WHERE matchup = ?1
+                 WHERE matchup IN (?1, ?6)
                    AND ended_at_unix BETWEEN ?2 - ?4 AND ?2 + ?4
                    AND abs(duration_seconds - ?3) <= ?5
                  ORDER BY abs(ended_at_unix - ?2)
@@ -115,10 +117,17 @@ impl Store {
                     ended_at_unix,
                     duration_seconds,
                     MAX_END_GAP_SECONDS,
-                    MAX_LENGTH_GAP_SECONDS
+                    MAX_LENGTH_GAP_SECONDS,
+                    versus_random(matchup)
                 ],
                 |row| row.get(0),
             )
             .optional()
     }
+}
+
+/// "PvZ" → "PvR": the same player's side against a Random opponent.
+fn versus_random(matchup: &str) -> String {
+    let own = matchup.split_once('v').map_or(matchup, |(own, _)| own);
+    format!("{own}vR")
 }

@@ -56,6 +56,12 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.
 
 ### Fixed
+- Games from a non-English StarCraft II client showed the players' race as "Unknown", which broke their
+  matchup, filters and benchmarks. Races are now read from each player's starting town hall; your games are
+  re-analysed once.
+- Going back from a game page returns to the same place in the list instead of its top.
+- Against a Random opponent, the game page now finds the build you ran live (it was saved as "PvR" while the
+  replay says e.g. "PvZ"), and Planned vs actual offers your vs-Random builds too.
 - Cancelled buildings no longer count as built. With the extractor trick, a Zerg's first gas read 0:14 and
   the cancelled Extractor showed up in the build order, in planned-vs-actual and in "Save as build".
 - A replay saved before the game started (zero length) stopped the whole import, on every start: games

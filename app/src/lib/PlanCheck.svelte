@@ -12,6 +12,7 @@
     type StepCheck,
   } from "./api";
   import { gameTime } from "./format";
+  import { versusRandom } from "./matchups";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
 
@@ -73,7 +74,11 @@
   onMount(async () => {
     try {
       const [view, planned] = await Promise.all([listBuilds(), gameId === null ? NOTHING_PLANNED : plannedBuild(gameId, matchup)]);
-      builds = view.builds.filter((build) => build.matchup === matchup);
+      // Builds for a Random opponent fit any opponent race; the replay shows the race they rolled.
+      builds = [
+        ...view.builds.filter((build) => build.matchup === matchup),
+        ...view.builds.filter((build) => build.matchup !== matchup && build.matchup === versusRandom(matchup)),
+      ];
       const recorded = builds.find((build) => build.id === planned.buildId);
       if (planned.source !== "none" && recorded) {
         source = planned.source;
@@ -106,7 +111,9 @@
       <h3 class="heading">Planned vs actual</h3>
       {#if builds.length > 0}
         <select value={buildId} onchange={(event) => pick(event.currentTarget.value)} aria-label="Planned build">
-          {#each builds as build (build.id)}<option value={build.id}>{build.name}</option>{/each}
+          {#each builds as build (build.id)}<option value={build.id}
+              >{build.name}{build.matchup === matchup ? "" : ` (${build.matchup})`}</option
+            >{/each}
         </select>
         <span class="muted">
           {missingBuildId ? `${missingBuildId} no longer exists: current build` : SOURCE_NOTES[source]}

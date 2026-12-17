@@ -704,6 +704,22 @@ fn live_builds_match_the_replay_by_matchup_length_and_end() {
 }
 
 #[test]
+fn a_live_build_against_random_matches_the_race_they_rolled() {
+    let mut store = Store::open_in_memory().unwrap();
+    let game = save(&mut store, &stamp("a.SC2Replay", 10), &replay(1000), 1);
+    for record in [
+        live_build(1000, 600.0, "TvR", "TvR/other-side.toml"),
+        live_build(995, 600.0, "PvR", "PvR/safe.toml"),
+    ] {
+        store.record_live_build(&record).unwrap();
+    }
+    assert_eq!(
+        store.planned_build(game, "PvZ").unwrap(),
+        PlannedBuild::Live("PvR/safe.toml".into())
+    );
+}
+
+#[test]
 fn a_picked_build_wins_over_live_and_survives_reimports() {
     let mut store = Store::open_in_memory().unwrap();
     let game = save(&mut store, &stamp("a.SC2Replay", 10), &replay(1000), 1);

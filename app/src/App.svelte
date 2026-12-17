@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { rememberScroll } from "./lib/scrollMemory";
   import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
   import {
     gameFilters,
@@ -83,6 +84,20 @@
   let tab = $state<Tab>("games");
   /** The game page open on a tab, so Back returns to where it was opened from. */
   let openGames = $state<Partial<Record<Tab, GameRef>>>({});
+  /** Puts each tab's list back where it was when its game page closes. */
+  const restoreScrolls: Partial<Record<Tab, () => Promise<void>>> = {};
+
+  /** Opens a game page on the current tab, keeping the list's place for Back. */
+  function openGame(game: GameRef) {
+    restoreScrolls[tab] = rememberScroll();
+    openGames[tab] = game;
+  }
+
+  function closeGame() {
+    openGames[tab] = undefined;
+    restoreScrolls[tab]?.();
+    delete restoreScrolls[tab];
+  }
   let buildsPage = $state<BuildsPage | undefined>();
   /** The player open on the Opponents tab. */
   let opponentToon = $state<string | null>(null);
@@ -310,7 +325,7 @@
     <GamePage
       {game}
       {backLabel}
-      onBack={() => (openGames[tab] = undefined)}
+      onBack={closeGame}
       row={games.find((candidate) => candidate.id === storedId(game)) ?? null}
       {proRows}
       onOpenOpponent={openOpponent}
@@ -349,7 +364,7 @@
       games={includedWholeGames}
       proRows={proWholeRows}
       {session}
-      onOpen={(id) => (openGames.recent = { stored: id })}
+      onOpen={(id) => openGame({ stored: id })}
     />
   {/if}
 {:else if tab === "trends"}
@@ -369,7 +384,7 @@
       bind:search={opponentSearch}
       sort={sorts.opponents}
       onSortChange={(next) => changeSort("opponents", next)}
-      onOpenGame={(id) => (openGames.opponents = { stored: id })}
+      onOpenGame={(id) => openGame({ stored: id })}
     />
   {/if}
 {:else if tab === "builds"}
@@ -441,7 +456,7 @@
     {/if}
 
     <div class="panel">
-      <GameTable games={visibleGames} {proRows} onSelect={(id) => (openGames.games = { stored: id })} empty={noGames} />
+      <GameTable games={visibleGames} {proRows} onSelect={(id) => openGame({ stored: id })} empty={noGames} />
     </div>
   </main>
 {/if}

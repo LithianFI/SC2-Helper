@@ -12,3 +12,6 @@ export const matchupsFor = (race: string, opponents: string[] = BUILD_OPPONENT_L
 export const BUILD_MATCHUPS = RACE_LETTERS.flatMap((race) => matchupsFor(race));
 /** Every matchup a replay can have: a Random player's race is known by then. */
 export const REPLAY_MATCHUPS = RACE_LETTERS.flatMap((race) => matchupsFor(race, RACE_LETTERS));
+
+/** "PvZ" → "PvR": the same side against a Random opponent, whose builds fit any opponent race. */
+export const versusRandom = (matchup: string) => `${matchup.split("v")[0]}vR`;
