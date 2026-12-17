@@ -37,6 +37,8 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   shown, and a chart. Games outside the ladder carry your last ladder MMR.
 
 ### Changed
+- A large import no longer makes the app stutter: progress updates only the status bar, and the game
+  lists refresh every 15 seconds while it runs and once at the end.
 - The tab bar stays at the top while you scroll.
 - The window opens at 1440×900 and can't be made smaller than 1280×720.
 - Tabs renamed: Trends is now My stats, and Reference is now Benchmarks.

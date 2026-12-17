@@ -257,8 +257,10 @@
     );
     const unlistenDrop = onReplayDropped(openReplayFile);
     const unlisten = onLibraryChanged((next) => {
+      // Progress only updates the status; reloading every game is kept for real changes.
+      const hasNewGames = next.gamesVersion !== status?.gamesVersion;
       status = next;
-      refresh();
+      if (hasNewGames) refresh();
     });
     libraryStatus().then(
       (current) => (status = current),

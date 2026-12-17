@@ -118,6 +118,8 @@ export interface LibraryStatus {
   imported: number;
   failed: number;
   lastError: string | null;
+  /** Goes up when the game lists should be reloaded; import progress alone doesn't move it. */
+  gamesVersion: number;
 }
 
 export const listGames = () => invoke<GameRecord[]>("list_games");

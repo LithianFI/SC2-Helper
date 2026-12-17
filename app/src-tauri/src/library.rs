@@ -18,8 +18,11 @@ use tauri::{AppHandle, Emitter};
 
 pub const LIBRARY_CHANGED_EVENT: &str = "library-changed";
 const DATABASE_FILE: &str = "library.sqlite";
-/// How often an import tells the UI of its progress; each event reloads the game lists.
+/// How often an import tells the UI of its progress.
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(2);
+/// How often a running import has the UI reload its game lists. A reload recomputes every game,
+/// which takes the UI a noticeable moment on a large library, so it is rarer than progress.
+const GAMES_RELOAD_INTERVAL: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +46,8 @@ pub struct LibraryStatus {
     pub imported: u32,
     pub failed: u32,
     pub last_error: Option<String>,
+    /// Goes up when stored games changed in a way the UI should reload its lists for.
+    pub games_version: u64,
 }
 
 /// What the worker acts on, in arrival order.
@@ -189,13 +194,25 @@ impl Worker {
             status.import_total = u32::try_from(total).unwrap_or(u32::MAX);
         });
         let mut last_told = Instant::now();
+        let mut last_reload = Instant::now();
+        let mut has_unshown_games = false;
         for (folder, files) in &batches {
             let on_outcome = |outcome: &ImportOutcome| {
+                has_unshown_games |= !matches!(outcome, ImportOutcome::Unchanged);
+                let should_reload =
+                    has_unshown_games && last_reload.elapsed() >= GAMES_RELOAD_INTERVAL;
                 self.change_status(|status| {
                     status.import_done += 1;
                     count_outcome(status, outcome);
+                    if should_reload {
+                        status.games_version += 1;
+                    }
                 });
-                if last_told.elapsed() >= PROGRESS_INTERVAL {
+                if should_reload {
+                    has_unshown_games = false;
+                    last_reload = Instant::now();
+                }
+                if should_reload || last_told.elapsed() >= PROGRESS_INTERVAL {
                     self.tell_ui();
                     last_told = Instant::now();
                 }
@@ -295,9 +312,14 @@ impl Worker {
         });
     }
 
-    /// Applies a change to the shared status and tells the UI.
+    /// Applies a change to the shared status and tells the UI to show it and reload its games.
+    /// These changes are rare (an import's end, a new replay, folder changes, errors), so the
+    /// reload costs little; import progress goes through [`Self::change_status`] instead.
     fn update(&self, change: impl FnOnce(&mut LibraryStatus)) {
-        self.change_status(change);
+        self.change_status(|status| {
+            change(status);
+            status.games_version += 1;
+        });
         self.tell_ui();
     }
 
