@@ -2,6 +2,7 @@
 //! Everything that depends on s2protocol's types stays inside this crate.
 
 mod build;
+mod metadata;
 mod names;
 mod players;
 mod timeline;
@@ -67,7 +68,8 @@ pub fn parse_replay_bytes(path: &Path, contents: &[u8]) -> Result<Replay, ParseE
     let tracker =
         s2protocol::read_tracker_events(&file_name, &mpq, contents).map_err(protocol_error)?;
     let game = s2protocol::read_game_events(&file_name, &mpq, contents).map_err(protocol_error)?;
-    let players = players::players(&details.player_list, &tracker);
+    let ratings = metadata::ratings(&mpq, contents);
+    let players = players::players(&details.player_list, &tracker, &ratings);
 
     Ok(Replay {
         map: details.title.clone(),
@@ -78,6 +80,7 @@ pub fn parse_replay_bytes(path: &Path, contents: &[u8]) -> Result<Replay, ParseE
         stats: timeline::stats(&tracker),
         units: timeline::units(&tracker),
         commands: timeline::commands(&game, &players),
+        actions: timeline::actions(&game, &players),
         players,
     })
 }

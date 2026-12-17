@@ -452,6 +452,7 @@ mod tests {
                 id: u64::from(player_id),
             },
             is_human: true,
+            mmr: None,
         }
     }
 
@@ -487,6 +488,7 @@ mod tests {
             stats: vec![],
             units,
             commands: vec![],
+            actions: vec![],
         }
     }
 

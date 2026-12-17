@@ -111,9 +111,11 @@ function idlePercent(inSpan: MinuteRow[], idle: (minute: MinuteRow) => { idleSec
 /** The figures a game row carries over `span`; worker targets are at set times, so not among them. */
 export type SpanValues = Omit<GameRow, keyof GameRecord | "workerTargetsHitPercent">;
 
-export function spanValues(minutes: MinuteRow[], span: MinuteSpan): SpanValues {
+export function spanValues(minutes: MinuteRow[], span: MinuteSpan, durationSeconds: number): SpanValues {
   const inSpan = minutesIn(minutes, span);
   const figures = spanFigures(minutes, span);
+  const seconds = spanSeconds(span, durationSeconds);
+  const armyLost = sumOf(inSpan, (minute) => minute.armyLost) ?? 0;
   return {
     supplyBlockedSeconds: figures.supplyBlockedSeconds,
     chronoUsedPercent: figures.chrono && ratioPercent(figures.chrono.casts, figures.chrono.available),
@@ -126,14 +128,24 @@ export function spanValues(minutes: MinuteRow[], span: MinuteSpan): SpanValues {
         : spendingQuotient(figures.averageIncome, figures.averageUnspent),
     averageUnspent: figures.averageUnspent,
     averageIncome: figures.averageIncome,
+    apm: seconds > 0 && inSpan.length > 0 ? ((sumOf(inSpan, (minute) => minute.actions) ?? 0) / seconds) * SECONDS_PER_MINUTE : null,
+    armyTrade: armyLost > 0 ? (sumOf(inSpan, (minute) => minute.armyKilled) ?? 0) / armyLost : null,
   };
+}
+
+const SECONDS_PER_MINUTE = 60;
+
+/** How much of the game falls in the span; the game's last minute is usually partial. */
+function spanSeconds(span: MinuteSpan, durationSeconds: number): number {
+  const end = span.to === null ? durationSeconds : Math.min(span.to * SECONDS_PER_MINUTE, durationSeconds);
+  return Math.max(end - span.from * SECONDS_PER_MINUTE, 0);
 }
 
 /** The game's row over `span`, compared with its matchup's worker targets. */
 export function toRow(record: GameRecord, span: MinuteSpan, workerTargets: WorkerTarget[]): GameRow {
   return {
     ...record,
-    ...spanValues(record.minutes, span),
+    ...spanValues(record.minutes, span, record.durationSeconds),
     workerTargetsHitPercent: hitPercent(targetResults(record.minutes, record.durationSeconds, workerTargets)),
   };
 }

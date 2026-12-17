@@ -4,14 +4,19 @@
   import SettingsFilterNote from "./SettingsFilterNote.svelte";
   import { endedAt } from "./format";
   import TrendChart from "./TrendChart.svelte";
+  import FocusGoal from "./FocusGoal.svelte";
+  import WinRates from "./WinRates.svelte";
+  import { breakdowns } from "./winRates";
   import {
     TREND_METRICS,
     average,
     benchmark,
     compare,
+    difference,
     proDelta,
     proRange,
     rollingAverage,
+    type TrendMetric,
   } from "./trends";
 
   /** All games, newest first, as the Games tab has them; `proRows` are pro games, one per player. */
@@ -39,8 +44,16 @@
   const SMOOTHING_GAMES = 5;
   const PERCENT = 100;
 
+  type View = "overview" | "winRates" | "charts";
+  const VIEWS: { view: View; label: string }[] = [
+    { view: "overview", label: "Overview" },
+    { view: "winRates", label: "Win rates" },
+    { view: "charts", label: "Charts" },
+  ];
+
   let matchup = $state(ALL);
   let rangeCount = $state(RANGES[0].count);
+  let view = $state<View>("overview");
 
   const played = $derived(games.filter((game) => game.kind === "played"));
   const matchups = $derived([...new Set(played.map((game) => game.matchup ?? ""))].filter(Boolean).sort());
@@ -57,6 +70,7 @@
   const proMatchups = $derived(
     new Set(matchup === ALL ? selected.map((game) => game.matchup ?? "") : [matchup]),
   );
+  const winRates = $derived(breakdowns(selected, played, matchup === ALL));
   const labels = $derived(selected.map((game) => `${endedAt(game.endedAtUnix)} · ${game.map}`));
   const series = $derived(
     TREND_METRICS.map((metric) => {
@@ -93,6 +107,39 @@
     <SettingsFilterNote {filters} onEdit={onEditFilters} />
   </div>
 
+  <div class="tab-strip views" role="tablist">
+    {#each VIEWS as option (option.view)}
+      <button
+        role="tab"
+        id="stats-{option.view}-tab"
+        aria-controls="stats-{option.view}"
+        aria-selected={view === option.view}
+        class:active={view === option.view}
+        onclick={() => (view = option.view)}>{option.label}</button
+      >
+    {/each}
+  </div>
+
+  {#if view === "overview"}
+    <div role="tabpanel" id="stats-overview" aria-labelledby="stats-overview-tab">
+      <!-- All matchups, whatever the filters: a goal follows every game. -->
+      <FocusGoal {played} {proRows} />
+      {@render summary()}
+    </div>
+  {:else if selected.length === 0}
+    <p class="muted">No played games for this selection.</p>
+  {:else if view === "winRates"}
+    <div role="tabpanel" id="stats-winRates" aria-labelledby="stats-winRates-tab">
+      <WinRates breakdowns={winRates} />
+    </div>
+  {:else}
+    <div role="tabpanel" id="stats-charts" aria-labelledby="stats-charts-tab">
+      {@render charts()}
+    </div>
+  {/if}
+</main>
+
+{#snippet summary()}
   {#if selected.length === 0}
     <p class="muted">No played games for this selection.</p>
   {:else}
@@ -105,44 +152,63 @@
         <span class="heading">Win rate</span>
         <strong>{Math.round((wins / selected.length) * PERCENT)}%</strong>
       </div>
-      {#each series as { metric, mean, pro } (metric.label)}
+      {#each series as { metric, values, mean, pro } (metric.label)}
         <div>
           <span class="heading">{metric.label}</span>
-          <strong>{mean === null ? "–" : metric.format(mean)}</strong>
-          {#if pro === null}
-            <span class="pro missing">too few pro games</span>
+          {#if metric.isRating}
+            {@render rating(metric, values)}
           {:else}
-            <span class="pro" title="Pros' median; their middle half is {proRange(metric, pro)}">
-              pros {metric.format(pro.median)}
-              {#if mean !== null}
-                <span class={compare(metric, mean, pro.median)}>
-                  {proDelta(metric, mean, pro.median)}
-                </span>
-              {/if}
-            </span>
+            <strong>{mean === null ? "–" : metric.format(mean)}</strong>
+            {#if pro === null}
+              <span class="pro missing">too few pro games</span>
+            {:else}
+              <span class="pro" title="Pros' median; their middle half is {proRange(metric, pro)}">
+                pros {metric.format(pro.median)}
+                {#if mean !== null}
+                  <span class={compare(metric, mean, pro.median)}>
+                    {proDelta(metric, mean, pro.median)}
+                  </span>
+                {/if}
+              </span>
+            {/if}
           {/if}
         </div>
       {/each}
     </section>
-
-    <!-- Charts draw once, so new games or pro data mean new charts. -->
-    {#key chartInputs}
-      <div class="charts">
-        {#each series as { metric, values, smoothed, pro } (metric.label)}
-          <TrendChart
-            title={metric.label}
-            hint={metric.isHigherBetter ? "higher is better" : "lower is better"}
-            {labels}
-            {values}
-            {smoothed}
-            format={metric.format}
-            benchmark={pro}
-          />
-        {/each}
-      </div>
-    {/key}
   {/if}
-</main>
+{/snippet}
+
+<!-- The latest rating, and how far it moved over the games shown. -->
+{#snippet rating(metric: TrendMetric, values: (number | null)[])}
+  {@const known = values.filter((value) => value !== null)}
+  {@const latest = known.at(-1)}
+  {@const first = known[0]}
+  <strong>{latest === undefined ? "–" : metric.format(latest)}</strong>
+  {#if latest !== undefined && known.length > 1}
+    <span class="change" title="Change from the first of these games to the latest, going into each game">
+      <span class={compare(metric, latest, first)}>{difference(metric, latest, first)}</span> over {known.length} games
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet charts()}
+  <!-- Charts draw once, so new games or pro data mean new charts. -->
+  {#key chartInputs}
+    <div class="charts">
+      {#each series as { metric, values, smoothed, pro } (metric.label)}
+        <TrendChart
+          title={metric.label}
+          hint={metric.isHigherBetter ? "higher is better" : "lower is better"}
+          {labels}
+          {values}
+          {smoothed}
+          format={metric.format}
+          benchmark={pro}
+        />
+      {/each}
+    </div>
+  {/key}
+{/snippet}
 
 <style>
   main {
@@ -151,6 +217,9 @@
   .filters {
     display: flex;
     gap: var(--space-5);
+    margin-bottom: var(--space-3);
+  }
+  .views {
     margin-bottom: var(--space-3);
   }
   label {
@@ -190,6 +259,10 @@
     color: var(--text);
   }
   .pro.missing {
+    color: var(--muted);
+  }
+  .change {
+    font-size: 12px;
     color: var(--muted);
   }
   .better {

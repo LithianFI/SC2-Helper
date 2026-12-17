@@ -19,6 +19,8 @@
 
   /** A short list to act on, not every loss with a flag. */
   const SHOWN_GAMES = 5;
+  /** APM sits below pros' in nearly every game, so it would rank games by nothing in particular. */
+  const REVIEWED_METRICS = TREND_METRICS.filter((metric) => metric.key !== "apm");
 
   const queue = $derived(
     games
@@ -35,7 +37,7 @@
 
   /** The game's flagged figures, worst first. */
   function flags(game: GameRow) {
-    return TREND_METRICS.flatMap((metric) => {
+    return REVIEWED_METRICS.flatMap((metric) => {
       const value = metric.value(game);
       const flag = flagOf(game, metric, proBenchmark);
       return value === null || flag === null ? [] : [{ label: metric.label, value: metric.format(value), ...flag }];

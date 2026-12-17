@@ -142,6 +142,9 @@ pub struct Player {
     pub team: u8,
     pub toon: ToonHandle,
     pub is_human: bool,
+    /// Matchmaking rating going into the game, from the replay's metadata. Outside ladder games
+    /// it is the player's last ladder rating; `None` when the replay has none (AI, unranked).
+    pub mmr: Option<u32>,
 }
 
 #[cfg(test)]

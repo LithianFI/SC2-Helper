@@ -34,7 +34,7 @@ function rowTile(label: string, metric: TrendMetric, row: GameRow | null, detail
 
 function macroTiles(detail: GameDetail, span: MinuteSpan, compared: Compared): TileSpec[] {
   const figures = spanFigures(detail.minutes, span);
-  const values = spanValues(detail.minutes, span);
+  const values = spanValues(detail.minutes, span, detail.durationSeconds);
   const tiles: TileSpec[] = [];
   if (values.probeIdlePercent !== null) {
     tiles.push(
@@ -109,7 +109,7 @@ export function gameTiles(
 ): TileSpec[] {
   const compared: Compared = (value) => (row === null ? null : value);
   const figures = spanFigures(detail.minutes, span);
-  const values = spanValues(detail.minutes, span);
+  const values = spanValues(detail.minutes, span, detail.durationSeconds);
   const tiles: TileSpec[] = [];
   if (figures.supplyBlockedSeconds !== null) {
     const supplyBlocked = Math.round(figures.supplyBlockedSeconds);

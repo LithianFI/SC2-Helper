@@ -26,6 +26,7 @@ fn player(player_id: u8, toon: ToonHandle, race: Race, result: GameResult) -> Pl
         team: player_id - 1,
         toon,
         is_human: true,
+        mmr: None,
     }
 }
 
@@ -43,6 +44,7 @@ fn replay(ended_at_unix: i64) -> Replay {
         stats: vec![],
         units: vec![],
         commands: vec![],
+        actions: vec![],
     }
 }
 
@@ -57,6 +59,8 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
         }],
         timings: KeyTimings {
             second_base: Some(GameLoop(1960)),
+            first_fight: Some(GameLoop(7000)),
+            second_level_upgrade: Some(GameLoop(13000)),
             ..KeyTimings::default()
         },
         chrono: None,
@@ -81,6 +85,9 @@ fn minutes(blocked: f64) -> Vec<MinuteStats> {
     };
     let second = MinuteStats {
         workers: 22,
+        actions: 180,
+        army_lost: 350,
+        army_killed: 500,
         chrono: Some(ChronoMinute {
             casts: 1,
             available: 1.5,
@@ -135,6 +142,10 @@ fn tag_view(tags: &[SummaryTag]) -> Vec<(bool, &str)> {
 /// Takes a database back to before schema version 5 (and so before later ones), to test upgrades.
 /// Version 10's dropped columns come back empty; version 8 adds the inject ones itself.
 const UNDO_VERSION_5: &str = "DROP TABLE player_minutes;
+    ALTER TABLE players DROP COLUMN mmr;
+    ALTER TABLE player_metrics DROP COLUMN first_fight_loop;
+    ALTER TABLE player_metrics DROP COLUMN first_upgrade_loop;
+    ALTER TABLE player_metrics DROP COLUMN second_level_upgrade_loop;
     ALTER TABLE player_metrics ADD COLUMN supply_blocked_seconds REAL;
     ALTER TABLE player_metrics ADD COLUMN supply_block_count INTEGER;
     ALTER TABLE player_metrics ADD COLUMN chrono_casts INTEGER;
@@ -708,4 +719,37 @@ fn a_picked_build_wins_over_live_and_survives_reimports() {
         PlannedBuild::Picked("PvZ/stalkers.toml".into())
     );
     assert!(store.pick_game_build(9999, "PvZ/blink.toml").is_err());
+}
+
+#[test]
+fn owner_rating_is_listed_for_one_versus_one_only() {
+    let mut store = Store::open_in_memory().unwrap();
+    let rated = |ended_at_unix| {
+        let mut replay = replay(ended_at_unix);
+        for player in &mut replay.players {
+            player.mmr = Some(4000 + u32::from(player.player_id));
+        }
+        replay
+    };
+    save(&mut store, &stamp("solo.SC2Replay", 10), &rated(100), 1);
+    let mut team_game = rated(200);
+    team_game.players.push(Player {
+        team: 1,
+        ..player(
+            3,
+            ToonHandle { id: 3, ..OPPONENT },
+            Race::Terran,
+            GameResult::Win,
+        )
+    });
+    save(&mut store, &stamp("team.SC2Replay", 10), &team_game, 1);
+
+    let ratings: Vec<_> = store
+        .games(OWNER)
+        .unwrap()
+        .iter()
+        .map(|game| game.owner_mmr)
+        .collect();
+    // Newest first.
+    assert_eq!(ratings, [None, Some(4002)]);
 }

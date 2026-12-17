@@ -2988,6 +2988,8 @@ version = "0.1.0"
 dependencies = [
  "s2protocol",
  "sc2-model",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

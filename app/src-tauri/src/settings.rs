@@ -22,6 +22,12 @@ const GAME_TIME_SETTING: &str = "filter.game_time";
 const GAME_PHASES_SETTING: &str = "filter.game_phases";
 const LIVE_ALIGN_SETTING: &str = "live.align";
 const TILT_STREAK_SETTING: &str = "session.tilt_streak";
+/// `metric:since_unix:games`, empty when there is no goal.
+const FOCUS_GOAL_SETTING: &str = "stats.focus_goal";
+const FOCUS_GOAL_SEPARATOR: char = ':';
+const MAX_FOCUS_GOAL_GAMES: u32 = 100;
+/// Metric keys are short camelCase names, e.g. `supplyBlocked`.
+const MAX_METRIC_KEY_LENGTH: usize = 40;
 /// Mirrors `session.ts`; 0 turns the suggestion off.
 const DEFAULT_TILT_STREAK: u32 = 3;
 const MAX_TILT_STREAK: u32 = 10;
@@ -236,6 +242,76 @@ pub fn set_tilt_streak(library: State<'_, Library>, count: u32) -> Result<(), St
         .map_err(|error| error.to_string())
 }
 
+/// One metric to work on over the next games, from a point in time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusGoal {
+    /// A key of the app's metric list, e.g. `supplyBlocked`.
+    pub metric: String,
+    /// Games after this count towards the goal.
+    pub since_unix: i64,
+    pub games: u32,
+}
+
+impl FocusGoal {
+    fn validate(&self) -> Result<(), String> {
+        let is_key = !self.metric.is_empty()
+            && self.metric.len() <= MAX_METRIC_KEY_LENGTH
+            && self
+                .metric
+                .chars()
+                .all(|letter| letter.is_ascii_alphanumeric());
+        if !is_key {
+            return Err(format!("not a metric: {:?}", self.metric));
+        }
+        if !(1..=MAX_FOCUS_GOAL_GAMES).contains(&self.games) {
+            return Err(format!("games must be 1–{MAX_FOCUS_GOAL_GAMES}"));
+        }
+        Ok(())
+    }
+
+    fn to_setting(&self) -> String {
+        let separator = FOCUS_GOAL_SEPARATOR;
+        format!(
+            "{}{separator}{}{separator}{}",
+            self.metric, self.since_unix, self.games
+        )
+    }
+
+    /// `None` for no goal; an unreadable value counts as none.
+    fn from_setting(text: Option<&str>) -> Option<Self> {
+        let mut parts = text?.split(FOCUS_GOAL_SEPARATOR);
+        let goal = Self {
+            metric: parts.next()?.to_owned(),
+            since_unix: parts.next()?.parse().ok()?,
+            games: parts.next()?.parse().ok()?,
+        };
+        goal.validate().ok().map(|()| goal)
+    }
+}
+
+#[tauri::command]
+pub fn focus_goal(library: State<'_, Library>) -> Result<Option<FocusGoal>, String> {
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let value = store
+        .setting(FOCUS_GOAL_SETTING)
+        .map_err(|error| error.to_string())?;
+    Ok(FocusGoal::from_setting(value.as_deref()))
+}
+
+/// `None` clears the goal.
+#[tauri::command]
+pub fn set_focus_goal(library: State<'_, Library>, goal: Option<FocusGoal>) -> Result<(), String> {
+    if let Some(goal) = &goal {
+        goal.validate()?;
+    }
+    let value = goal.as_ref().map(FocusGoal::to_setting).unwrap_or_default();
+    let store = library.store.lock().map_err(|error| error.to_string())?;
+    store
+        .set_setting(FOCUS_GOAL_SETTING, &value)
+        .map_err(|error| error.to_string())
+}
+
 /// A list's sort column and direction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -388,6 +464,28 @@ mod tests {
             assert_eq!(Recency::from_setting(bad), Recency::All, "{bad:?}");
         }
         assert!(!Recency::Days { count: 0 }.is_valid());
+    }
+
+    #[test]
+    fn focus_goal_round_trips_and_rejects_bad_values() {
+        let goal = FocusGoal {
+            metric: "supplyBlocked".into(),
+            since_unix: 1_796_000_000,
+            games: 20,
+        };
+        assert_eq!(
+            FocusGoal::from_setting(Some(&goal.to_setting())),
+            Some(goal)
+        );
+        for bad in [
+            None,
+            Some(""),
+            Some("x:y:20"),
+            Some("apm:1:0"),
+            Some("a b:1:5"),
+        ] {
+            assert_eq!(FocusGoal::from_setting(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

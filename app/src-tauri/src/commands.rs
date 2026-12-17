@@ -29,12 +29,18 @@ pub struct GameRow {
     pub third_base_seconds: Option<f64>,
     pub first_gas_seconds: Option<f64>,
     pub cybernetics_core_seconds: Option<f64>,
+    pub first_fight_seconds: Option<f64>,
+    /// Starts of the first level 1 and level 2 combat upgrades.
+    pub first_upgrade_seconds: Option<f64>,
+    pub second_level_upgrade_seconds: Option<f64>,
     /// Workers and income at fixed game times (only those the game lasted to).
     pub checkpoints: Vec<CheckpointRow>,
     /// Opening tags of the row's player and their opponents, by time.
     pub tags: Vec<TagRow>,
     /// Players on other teams; empty for reference rows and watched games.
     pub opponent_names: Vec<String>,
+    /// The owner's matchmaking rating going into the game; 1v1s only, never for reference rows.
+    pub mmr: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -70,6 +76,9 @@ pub struct MinuteRow {
     pub probes: Option<IdleRow>,
     pub inject: Option<InjectMinuteRow>,
     pub larvae: Option<IdleRow>,
+    pub actions: u32,
+    pub army_lost: i32,
+    pub army_killed: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -119,6 +128,9 @@ pub fn minute_row(minute: &MinuteStats) -> MinuteRow {
             possible_seconds: usage.possible_seconds,
         }),
         larvae: minute.larvae.as_ref().map(idle),
+        actions: minute.actions,
+        army_lost: minute.army_lost,
+        army_killed: minute.army_killed,
     }
 }
 
@@ -155,6 +167,11 @@ pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
         third_base_seconds: seconds_of(timings.and_then(|timings| timings.third_base)),
         first_gas_seconds: seconds_of(timings.and_then(|timings| timings.first_gas)),
         cybernetics_core_seconds: seconds_of(timings.and_then(|timings| timings.cybernetics_core)),
+        first_fight_seconds: seconds_of(timings.and_then(|timings| timings.first_fight)),
+        first_upgrade_seconds: seconds_of(timings.and_then(|timings| timings.first_upgrade)),
+        second_level_upgrade_seconds: seconds_of(
+            timings.and_then(|timings| timings.second_level_upgrade),
+        ),
         checkpoints: metrics.map_or_else(Vec::new, |metrics| {
             metrics.checkpoints.iter().map(checkpoint_row).collect()
         }),
@@ -164,6 +181,7 @@ pub fn to_row(owner: &str, game: GameSummary) -> GameRow {
             .map(|SummaryTag { is_own, tag }| tag_row(tag, *is_own))
             .collect(),
         opponent_names: game.opponent_names,
+        mmr: game.owner_mmr,
     }
 }
 

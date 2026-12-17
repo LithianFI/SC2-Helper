@@ -89,6 +89,8 @@ fn main() {
             settings::set_live_align,
             settings::tilt_streak,
             settings::set_tilt_streak,
+            settings::focus_goal,
+            settings::set_focus_goal,
             settings::list_sorts,
             settings::set_list_sort,
             worker_targets::worker_targets,

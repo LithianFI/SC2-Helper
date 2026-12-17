@@ -10,7 +10,8 @@ use std::collections::HashMap;
 const MINUTE_COLUMNS: &str = "m.supply_blocked_seconds, m.supply_blocks, m.workers, m.snapshots,
     m.unspent_total, m.income_total, m.chrono_casts, m.chrono_available, m.chrono_wasted,
     m.probe_idle_seconds, m.probe_possible_seconds, m.injects, m.inject_seconds,
-    m.inject_possible_seconds, m.larva_idle_seconds, m.larva_possible_seconds";
+    m.inject_possible_seconds, m.larva_idle_seconds, m.larva_possible_seconds, m.actions, m.army_lost,
+    m.army_killed";
 
 pub(crate) fn insert(
     transaction: &Transaction<'_>,
@@ -22,8 +23,9 @@ pub(crate) fn insert(
         "INSERT INTO player_minutes (game_id, player_id, minute, supply_blocked_seconds, supply_blocks,
              workers, snapshots, unspent_total, income_total, chrono_casts, chrono_available, chrono_wasted,
              probe_idle_seconds, probe_possible_seconds, injects, inject_seconds, inject_possible_seconds,
-             larva_idle_seconds, larva_possible_seconds)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+             larva_idle_seconds, larva_possible_seconds, actions, army_lost, army_killed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19,
+                 ?20, ?21, ?22)",
     )?;
     for (index, minute) in minutes.iter().enumerate() {
         let chrono = minute.chrono.as_ref();
@@ -50,6 +52,9 @@ pub(crate) fn insert(
             inject.map(|usage| usage.possible_seconds),
             larvae.map(|usage| usage.idle_seconds),
             larvae.map(|usage| usage.possible_seconds),
+            minute.actions,
+            minute.army_lost,
+            minute.army_killed,
         ])?;
     }
     Ok(())
@@ -140,6 +145,9 @@ fn minute_from_row(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<Mi
         probes: idle_from_row(row, column(9))?,
         inject,
         larvae: idle_from_row(row, column(14))?,
+        actions: row.get(column(16))?,
+        army_lost: row.get(column(17))?,
+        army_killed: row.get(column(18))?,
     })
 }
 

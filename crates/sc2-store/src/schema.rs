@@ -4,7 +4,7 @@ use rusqlite::Connection;
 /// Add a step here when the schema changes.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
-    SCHEMA_V9, SCHEMA_V10,
+    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
 ];
 
 #[cfg(test)]
@@ -218,6 +218,23 @@ ALTER TABLE player_metrics DROP COLUMN spending_quotient;
 ALTER TABLE player_metrics DROP COLUMN inject_count;
 ALTER TABLE player_metrics DROP COLUMN inject_seconds;
 ALTER TABLE player_metrics DROP COLUMN inject_possible_seconds;
+";
+
+/// APM and army trades per minute; first fight and upgrade starts per game. Filled by the
+/// re-import the analysis version bump that came with this triggers.
+const SCHEMA_V11: &str = "
+ALTER TABLE player_minutes ADD COLUMN actions INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE player_minutes ADD COLUMN army_lost INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE player_minutes ADD COLUMN army_killed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE player_metrics ADD COLUMN first_fight_loop INTEGER;
+ALTER TABLE player_metrics ADD COLUMN first_upgrade_loop INTEGER;
+ALTER TABLE player_metrics ADD COLUMN second_level_upgrade_loop INTEGER;
+";
+
+/// Each player's matchmaking rating going into the game, from the replay's metadata. Filled by
+/// the re-import the analysis version bump that came with this triggers.
+const SCHEMA_V12: &str = "
+ALTER TABLE players ADD COLUMN mmr INTEGER;
 ";
 
 /// Runs the steps the database has not had, in one transaction so a failing step leaves

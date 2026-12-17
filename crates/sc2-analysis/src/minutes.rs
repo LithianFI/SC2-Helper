@@ -29,6 +29,11 @@ pub struct MinuteStats {
     pub inject: Option<InjectMinute>,
     /// Zerg: Hatchery time at three or more larvae, out of its time.
     pub larvae: Option<IdleMinute>,
+    /// Orders, selections and control group changes, for APM.
+    pub actions: u32,
+    /// Army resources lost and destroyed of the opponent's during the minute, for trades.
+    pub army_lost: i32,
+    pub army_killed: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -52,6 +57,8 @@ pub struct MinuteInputs<'a> {
     pub probes: Option<&'a ProbeProduction>,
     pub inject: Option<&'a InjectUsage>,
     pub larvae: Option<&'a LarvaUsage>,
+    /// When the player's actions happened.
+    pub actions: &'a [GameLoop],
     pub game_end: GameLoop,
 }
 
@@ -64,6 +71,9 @@ pub fn minute_stats(inputs: &MinuteInputs<'_>) -> Vec<MinuteStats> {
     let mut stats = vec![MinuteStats::default(); minutes];
     add_supply(&mut stats, inputs.supply_blocks);
     add_economy(&mut stats, inputs.snapshots, inputs.game_end);
+    for at in inputs.actions.iter().filter(|at| **at <= inputs.game_end) {
+        stats[period::minute_of(*at, minutes)].actions += 1;
+    }
     if let Some(chrono) = inputs.chrono {
         for (minute, usage) in stats.iter_mut().zip(&chrono.by_minute) {
             minute.chrono = Some(*usage);
@@ -109,14 +119,25 @@ fn add_economy(stats: &mut [MinuteStats], snapshots: &[&StatsSnapshot], game_end
         minute.income_total +=
             f64::from(snapshot.minerals_per_minute + snapshot.vespene_per_minute);
     }
+    // The latest snapshot by a time; army figures are running totals, so a minute's share is
+    // the difference between its end and its start.
+    let latest = |at: GameLoop| {
+        snapshots
+            .iter()
+            .take_while(|snapshot| snapshot.at <= at)
+            .last()
+    };
     for (index, minute) in stats.iter_mut().enumerate() {
+        let start = GameLoop::from_seconds(index as f64 * period::SECONDS_PER_MINUTE);
         let end =
             GameLoop::from_seconds((index + 1) as f64 * period::SECONDS_PER_MINUTE).min(game_end);
-        minute.workers = snapshots
-            .iter()
-            .take_while(|snapshot| snapshot.at <= end)
-            .last()
-            .map_or(0, |snapshot| snapshot.workers_active);
+        let (before, after) = (latest(start), latest(end));
+        minute.workers = after.map_or(0, |snapshot| snapshot.workers_active);
+        let total = |snapshot: Option<&&StatsSnapshot>, value: fn(&StatsSnapshot) -> i32| {
+            snapshot.map_or(0, |snapshot| value(snapshot))
+        };
+        minute.army_lost = total(after, |s| s.army_lost) - total(before, |s| s.army_lost);
+        minute.army_killed = total(after, |s| s.army_killed) - total(before, |s| s.army_killed);
     }
 }
 
@@ -183,6 +204,8 @@ mod tests {
             army_value: 0,
             resources_lost: 0,
             resources_killed: 0,
+            army_lost: 0,
+            army_killed: 0,
         }
     }
 
@@ -202,6 +225,7 @@ mod tests {
             probes: None,
             inject: None,
             larvae: None,
+            actions: &[],
             game_end: at(90.0),
         });
         assert_eq!(stats.len(), 2);
@@ -232,6 +256,7 @@ mod tests {
             probes: None,
             inject: None,
             larvae: None,
+            actions: &[],
             game_end: GameLoop(0),
         });
         assert!(stats.is_empty());
@@ -252,6 +277,7 @@ mod tests {
             probes: None,
             inject: None,
             larvae: None,
+            actions: &[],
             game_end: at(8.0),
         });
         assert_eq!(stats[0].snapshots, 2);

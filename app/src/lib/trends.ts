@@ -3,6 +3,7 @@ import type { GameRow } from "./api";
 import { gameTime } from "./format";
 
 export type MetricKey =
+  | "mmr"
   | "supplyBlocked"
   | "chronoUsed"
   | "injectUptime"
@@ -14,7 +15,11 @@ export type MetricKey =
   | "workerTargets"
   | "incomeAt8"
   | "secondBase"
-  | "thirdBase";
+  | "thirdBase"
+  | "firstUpgrade"
+  | "secondLevelUpgrade"
+  | "apm"
+  | "armyTrade";
 
 export interface TrendMetric {
   key: MetricKey;
@@ -23,16 +28,27 @@ export interface TrendMetric {
   format: (value: number) => string;
   /** Which direction is good, shown as a hint. */
   isHigherBetter: boolean;
+  /** A standing, not a figure of play: summed up by its latest value, never compared with pros. */
+  isRating?: boolean;
 }
 
 const checkpoint = (game: GameRow, minute: number) =>
   game.checkpoints.find((point) => point.minute === minute) ?? null;
 
 const whole = (value: number) => String(Math.round(value));
+const TRADE_DECIMALS = 2;
 const PERCENT = 100;
 
 /** Every metric by key; insertion order is the order they are shown in. */
 export const METRICS: Record<MetricKey, TrendMetric> = {
+  mmr: {
+    key: "mmr",
+    label: "MMR (1v1)",
+    value: (game) => game.mmr,
+    format: whole,
+    isHigherBetter: true,
+    isRating: true,
+  },
   supplyBlocked: {
     key: "supplyBlocked",
     label: "Supply blocked (s)",
@@ -116,6 +132,34 @@ export const METRICS: Record<MetricKey, TrendMetric> = {
     value: (game) => game.thirdBaseSeconds,
     format: gameTime,
     isHigherBetter: false,
+  },
+  firstUpgrade: {
+    key: "firstUpgrade",
+    label: "+1 started",
+    value: (game) => game.firstUpgradeSeconds,
+    format: gameTime,
+    isHigherBetter: false,
+  },
+  secondLevelUpgrade: {
+    key: "secondLevelUpgrade",
+    label: "+2 started",
+    value: (game) => game.secondLevelUpgradeSeconds,
+    format: gameTime,
+    isHigherBetter: false,
+  },
+  apm: {
+    key: "apm",
+    label: "APM",
+    value: (game) => game.apm,
+    format: whole,
+    isHigherBetter: true,
+  },
+  armyTrade: {
+    key: "armyTrade",
+    label: "Army trade (killed per lost)",
+    value: (game) => game.armyTrade,
+    format: (value) => value.toFixed(TRADE_DECIMALS),
+    isHigherBetter: true,
   },
 };
 

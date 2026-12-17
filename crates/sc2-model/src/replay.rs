@@ -1,4 +1,6 @@
-use crate::{Command, GameLoop, Player, StatsSnapshot, ToonHandle, UnitLife, UnitTag};
+use crate::{
+    Command, GameLoop, Player, PlayerAction, StatsSnapshot, ToonHandle, UnitLife, UnitTag,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuildStepKind {
@@ -47,6 +49,8 @@ pub struct Replay {
     pub units: Vec<UnitLife>,
     /// Ability orders by players, in game order.
     pub commands: Vec<Command>,
+    /// Every player's actions, in game order.
+    pub actions: Vec<PlayerAction>,
 }
 
 impl Replay {
@@ -97,6 +101,7 @@ mod tests {
                 id: u64::from(player_id),
             },
             is_human: true,
+            mmr: None,
         }
     }
 
@@ -111,6 +116,7 @@ mod tests {
             stats: vec![],
             units: vec![],
             commands: vec![],
+            actions: vec![],
         }
     }
 

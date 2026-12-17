@@ -2,7 +2,9 @@
 
 use s2protocol::game_events::{GameEvent, GameSCmdData, ReplayGameEvent};
 use s2protocol::tracker_events::{PlayerStats, ReplayTrackerEvent, TrackerEvent};
-use sc2_model::{Command, GameLoop, MapPoint, Player, StatsSnapshot, UnitLife, UnitTag};
+use sc2_model::{
+    Command, GameLoop, MapPoint, Player, PlayerAction, StatsSnapshot, UnitLife, UnitTag,
+};
 use std::collections::HashMap;
 
 pub fn stats(tracker: &[TrackerEvent]) -> Vec<StatsSnapshot> {
@@ -43,6 +45,8 @@ fn to_snapshot(at: GameLoop, player_id: u8, stats: &PlayerStats) -> StatsSnapsho
             + stats.vespene_killed_army
             + stats.vespene_killed_economy
             + stats.vespene_killed_technology,
+        army_lost: stats.minerals_lost_army + stats.vespene_lost_army,
+        army_killed: stats.minerals_killed_army + stats.vespene_killed_army,
     }
 }
 
@@ -191,6 +195,34 @@ pub fn commands(game: &[GameEvent], players: &[Player]) -> Vec<Command> {
         });
     }
     commands
+}
+
+/// Orders, selection and control group changes by players, as APM counts them.
+pub fn actions(game: &[GameEvent], players: &[Player]) -> Vec<PlayerAction> {
+    let player_by_user: HashMap<i64, u8> = players
+        .iter()
+        .filter_map(|player| Some((i64::from(player.user_id?), player.player_id)))
+        .collect();
+    let mut now: i64 = 0;
+    let mut actions = Vec::new();
+    for event in game {
+        now += event.delta;
+        let is_action = matches!(
+            event.event,
+            ReplayGameEvent::Cmd(_)
+                | ReplayGameEvent::CmdUpdateTargetPoint(_)
+                | ReplayGameEvent::CmdUpdateTargetUnit(_)
+                | ReplayGameEvent::SelectionDelta(_)
+                | ReplayGameEvent::ControlGroupUpdate(_)
+        );
+        if let (true, Some(&player_id)) = (is_action, player_by_user.get(&event.user_id)) {
+            actions.push(PlayerAction {
+                at: GameLoop(now as u32),
+                player_id,
+            });
+        }
+    }
+    actions
 }
 
 /// Tracker event deltas are relative to the previous event; this yields absolute times.

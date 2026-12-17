@@ -16,6 +16,16 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   most pro games marked, and "Worth a review": the 5 losses among your last 30 games furthest off the
   benchmarks, worst first.
 - Between games, the Live tab shows the latest game card; "Open game" opens it on the Recent tab.
+- My stats has Overview, Win rates and Charts views. Win rates break your games down by matchup, map,
+  your opening, the opponent's opening, game length, when the first fight happened and how many games
+  into a session you were.
+- Focus goal: pick one figure to work on; My stats follows your next 10–30 games against the same number
+  before, and against pros.
+- New figures: APM, army trade (army resources destroyed per army resource lost), and when you started
+  your first +1 and +2. They are on My stats, the Benchmarks tab and the Recent tab's review. Your games
+  are re-analysed once to add them.
+- Your 1v1 MMR, read from each replay: My stats shows the latest one, how much it moved over the games
+  shown, and a chart. Games outside the ladder carry your last ladder MMR.
 
 ### Changed
 - The tab bar stays at the top while you scroll.

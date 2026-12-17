@@ -127,6 +127,9 @@ pub struct GameSummary {
     /// Names of the players on other teams, by player id; empty in reference summaries and
     /// games the owner only watched.
     pub opponent_names: Vec<String>,
+    /// The owner's matchmaking rating going into the game, in 1v1s only (team games carry no
+    /// team rating); `None` in reference summaries, where a pro's ladder rating isn't a benchmark.
+    pub owner_mmr: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -213,8 +216,9 @@ impl Store {
         let game_id = insert_game(&transaction, &key, game, analysis_version)?;
         for player in &game.replay.players {
             transaction.execute(
-                "INSERT INTO players (game_id, player_id, name, clan_tag, race, result, team, toon, is_human, matchup)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO players (game_id, player_id, name, clan_tag, race, result, team, toon, is_human, matchup,
+                                      mmr)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     game_id,
                     player.player_id,
@@ -226,6 +230,7 @@ impl Store {
                     player.toon.to_string(),
                     player.is_human,
                     game.replay.matchup_for(player),
+                    player.mmr,
                 ],
             )?;
         }
@@ -302,6 +307,7 @@ impl Store {
             let mut summary = game_summary_from_row(row)?;
             // Each player played the game they are shown in.
             summary.kind = GameKind::Played;
+            summary.owner_mmr = None;
             Ok((player_id, team, summary))
         })?;
         let mut checkpoints = self.reference_checkpoints()?;
@@ -671,8 +677,9 @@ fn insert_analysis(
     let timings = &analysis.timings;
     transaction.execute(
         "INSERT INTO player_metrics (game_id, player_id, second_base_loop, third_base_loop, first_gas_loop,
-                                     cybernetics_core_loop)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                                     cybernetics_core_loop, first_fight_loop, first_upgrade_loop,
+                                     second_level_upgrade_loop)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             game_id,
             analysis.player_id,
@@ -680,6 +687,9 @@ fn insert_analysis(
             timings.third_base.map(|at| at.0),
             timings.first_gas.map(|at| at.0),
             timings.cybernetics_core.map(|at| at.0),
+            timings.first_fight.map(|at| at.0),
+            timings.first_upgrade.map(|at| at.0),
+            timings.second_level_upgrade.map(|at| at.0),
         ],
     )?;
     minutes::insert(transaction, game_id, analysis.player_id, &analysis.minutes)?;
@@ -728,9 +738,11 @@ const GAME_SUMMARY_COLUMNS: &str =
     "g.id, g.kind, g.map, g.ended_at_unix, g.duration_loops, g.game_build,
     p.race, p.result, p.matchup,
     m.game_id IS NOT NULL,
-    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop";
+    m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop,
+    m.first_fight_loop, m.first_upgrade_loop, m.second_level_upgrade_loop,
+    CASE WHEN (SELECT COUNT(*) FROM players o WHERE o.game_id = g.id) = 2 THEN p.mmr END";
 /// Columns selected after these start at this index.
-const GAME_SUMMARY_COLUMN_COUNT: usize = 14;
+const GAME_SUMMARY_COLUMN_COUNT: usize = 18;
 
 fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummary> {
     let race: Option<String> = row.get(6)?;
@@ -743,6 +755,9 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
                 third_base: row.get::<_, Option<u32>>(11)?.map(GameLoop),
                 first_gas: row.get::<_, Option<u32>>(12)?.map(GameLoop),
                 cybernetics_core: row.get::<_, Option<u32>>(13)?.map(GameLoop),
+                first_fight: row.get::<_, Option<u32>>(14)?.map(GameLoop),
+                first_upgrade: row.get::<_, Option<u32>>(15)?.map(GameLoop),
+                second_level_upgrade: row.get::<_, Option<u32>>(16)?.map(GameLoop),
             },
             checkpoints: Vec::new(),
             minutes: Vec::new(),
@@ -763,6 +778,7 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
         owner_metrics,
         tags: Vec::new(),
         opponent_names: Vec::new(),
+        owner_mmr: row.get(17)?,
     })
 }
 

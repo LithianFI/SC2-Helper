@@ -53,6 +53,10 @@ pub struct StatsSnapshot {
     pub resources_lost: i32,
     /// Resources the player destroyed of the opponent's.
     pub resources_killed: i32,
+    /// The army part of `resources_lost` and `resources_killed`: fights, not raided workers or
+    /// buildings. Running totals, like those.
+    pub army_lost: i32,
+    pub army_killed: i32,
 }
 
 /// One unit or structure from creation to death.
@@ -84,6 +88,14 @@ impl UnitLife {
     pub fn is_alive_at(&self, at: GameLoop) -> bool {
         self.created_at <= at && self.died_at.is_none_or(|died| at < died)
     }
+}
+
+/// Something a player did that counts towards APM: an order, a selection change or a control
+/// group change (not camera moves).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayerAction {
+    pub at: GameLoop,
+    pub player_id: u8,
 }
 
 /// An ability a player ordered. Ability ids are numeric and tied to the game build.

@@ -22,12 +22,20 @@ export interface GameRecord {
   thirdBaseSeconds: number | null;
   firstGasSeconds: number | null;
   cyberneticsCoreSeconds: number | null;
+  /** When the armies first lost a fight's worth between them (400 resources within 30 s). */
+  firstFightSeconds: number | null;
+  /** Starts of the first level 1 and level 2 weapons, armor or shields upgrade. */
+  firstUpgradeSeconds: number | null;
+  secondLevelUpgradeSeconds: number | null;
   /** Workers and income at fixed minutes the game lasted to. */
   checkpoints: { minute: number; workers: number; income: number }[];
   /** Opening tags of this row's player and their opponents, by time. */
   tags: OpeningTag[];
   /** Players on other teams; empty for reference rows and watched games. */
   opponentNames: string[];
+  /** Matchmaking rating going into the game; 1v1s only, never for reference rows. Outside ladder
+   * games it repeats the last ladder rating. */
+  mmr: number | null;
 }
 
 /** A game with its figures over one part of the game (see `timeRange.ts`); null where the game
@@ -46,6 +54,10 @@ export interface GameRow extends GameRecord {
   averageIncome: number | null;
   /** Share of the matchup's worker targets reached, of those the game lasted to. */
   workerTargetsHitPercent: number | null;
+  /** Orders, selections and control group changes per minute. */
+  apm: number | null;
+  /** Army resources destroyed per army resource lost; null if no army was lost. */
+  armyTrade: number | null;
 }
 
 /** One game minute `[m:00, m+1:00)`; the last may be partial. Race figures are null for other races. */
@@ -67,6 +79,11 @@ export interface MinuteRow {
   inject: { injects: number; injectedSeconds: number; possibleSeconds: number } | null;
   /** Hatchery time at three or more larvae, out of its time. */
   larvae: IdleMinute | null;
+  /** Orders, selections and control group changes. */
+  actions: number;
+  /** Army resources lost and destroyed of the opponent's. */
+  armyLost: number;
+  armyKilled: number;
 }
 
 export interface IdleMinute {
@@ -415,6 +432,18 @@ export const setLiveAlign = (align: LiveAlign) => invoke<void>("set_live_align",
 /** Losses in a row after which a break is suggested; 0 = never. */
 export const tiltStreak = () => invoke<number>("tilt_streak");
 export const setTiltStreak = (count: number) => invoke<void>("set_tilt_streak", { count });
+
+/** One metric to work on over the next games. */
+export interface FocusGoal {
+  /** A key of `METRICS` in `trends.ts`. */
+  metric: string;
+  /** Games that ended after this count towards it. */
+  sinceUnix: number;
+  games: number;
+}
+export const focusGoal = () => invoke<FocusGoal | null>("focus_goal");
+/** `null` clears the goal. */
+export const setFocusGoal = (goal: FocusGoal | null) => invoke<void>("set_focus_goal", { goal });
 /** A list's sort column (see `listSort.ts`) and direction. */
 export interface ListSort {
   key: string;

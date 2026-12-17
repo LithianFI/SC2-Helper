@@ -9,11 +9,17 @@ use crate::names::split_player_name;
 use s2protocol::details::PlayerDetails;
 use s2protocol::tracker_events::{PlayerSetupEvent, ReplayTrackerEvent, TrackerEvent};
 use sc2_model::{GameResult, Player, Race, ToonHandle};
+use std::collections::HashMap;
 
 /// `PlayerDetails::control` value for a human-controlled slot (3 is an AI).
 const CONTROL_HUMAN: u8 = 2;
 
-pub fn players(details: &[PlayerDetails], tracker: &[TrackerEvent]) -> Vec<Player> {
+/// `ratings`: MMR by player id, from the replay's metadata.
+pub fn players(
+    details: &[PlayerDetails],
+    tracker: &[TrackerEvent],
+    ratings: &HashMap<u8, u32>,
+) -> Vec<Player> {
     let setups: Vec<&PlayerSetupEvent> = tracker
         .iter()
         .filter_map(|event| match &event.event {
@@ -26,11 +32,16 @@ pub fn players(details: &[PlayerDetails], tracker: &[TrackerEvent]) -> Vec<Playe
         .iter()
         .enumerate()
         .filter(|(_, detail)| detail.observe == 0)
-        .map(|(index, detail)| to_player(index, detail, &setups))
+        .map(|(index, detail)| to_player(index, detail, &setups, ratings))
         .collect()
 }
 
-fn to_player(index: usize, detail: &PlayerDetails, setups: &[&PlayerSetupEvent]) -> Player {
+fn to_player(
+    index: usize,
+    detail: &PlayerDetails,
+    setups: &[&PlayerSetupEvent],
+    ratings: &HashMap<u8, u32>,
+) -> Player {
     let player_id = index as u8 + 1;
     let setup = setups.iter().find(|setup| setup.player_id == player_id);
     let (name, clan_tag) = split_player_name(&detail.name);
@@ -49,5 +60,6 @@ fn to_player(index: usize, detail: &PlayerDetails, setups: &[&PlayerSetupEvent])
             id: detail.toon.id,
         },
         is_human: detail.control == CONTROL_HUMAN,
+        mmr: ratings.get(&player_id).copied(),
     }
 }

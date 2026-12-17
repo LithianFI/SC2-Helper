@@ -8,3 +8,5 @@ license.workspace = true
 [dependencies]
 sc2-model.workspace = true
 s2protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true

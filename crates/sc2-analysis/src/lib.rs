@@ -5,6 +5,7 @@ mod build_check;
 mod build_draft;
 mod build_times;
 mod chrono;
+mod fights;
 mod inject;
 mod larvae;
 mod minutes;
@@ -30,11 +31,11 @@ pub use probes::ProbeProduction;
 pub use timings::KeyTimings;
 pub use workers::{CHECKPOINT_MINUTES, Checkpoint};
 
-use sc2_model::{Command, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
+use sc2_model::{Command, GameLoop, Race, Replay, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::HashMap;
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 9;
+pub const ANALYSIS_VERSION: u32 = 11;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -124,17 +125,24 @@ pub fn analyse_player(
         probes: probe_production.as_ref(),
         inject: inject.as_ref(),
         larvae: larvae.as_ref(),
+        actions: &action_times(replay, player_id),
         game_end: replay.duration,
     });
+    let mut timings = replay
+        .build_of(player_id)
+        .map(timings::key_timings)
+        .unwrap_or_default();
+    if let Some(build) = replay.build_of(player_id) {
+        (timings.first_upgrade, timings.second_level_upgrade) =
+            timings::upgrade_starts(build, &start_evidence(replay, player_id));
+    }
+    timings.first_fight = fights::first_fight(&replay.stats);
 
     Some(PlayerAnalysis {
         player_id,
         supply_blocks,
         checkpoints: workers::checkpoints(&snapshots, replay.duration),
-        timings: replay
-            .build_of(player_id)
-            .map(timings::key_timings)
-            .unwrap_or_default(),
+        timings,
         chrono,
         probe_production,
         inject,
@@ -142,6 +150,15 @@ pub fn analyse_player(
         opening: opening_tags(replay, player_id),
         minutes,
     })
+}
+
+fn action_times(replay: &Replay, player_id: u8) -> Vec<GameLoop> {
+    replay
+        .actions
+        .iter()
+        .filter(|action| action.player_id == player_id)
+        .map(|action| action.at)
+        .collect()
 }
 
 /// The player's Chrono Boost casts with their targets, in time order; empty for other races

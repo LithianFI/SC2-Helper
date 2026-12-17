@@ -134,6 +134,8 @@ mod tests {
             army_value: 0,
             resources_lost: 0,
             resources_killed: 0,
+            army_lost: 0,
+            army_killed: 0,
         }
     }
 

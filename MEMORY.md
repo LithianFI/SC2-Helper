@@ -29,13 +29,11 @@ self-hosted server to compare stats across the team (separate app).
 - Header is sticky; it sets `--header-height`, and every sticky part of a page offsets `top` by it.
   Sub-views within a page use the shared `.tab-strip` (Builds editor, Benchmarks Values | Replays).
 - Overflow check: headless Chromium + scratch Vite config mocking Tauri, `node_modules` symlinked in.
-- Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release. Next: win-rate breakdowns +
-  rating trend (`scaled_rating`, unverified) → army/trades.
-- UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phases 1–2 done (Live's opponent
-  lookup already had record + usual openings). Next: 3 My stats (win rates by matchup/map/opening/
-  length/session game, rating, APM, army trades, upgrades, focus goal); 4 open a single replay (not imported,
-  winner's view, file picker + drop) + compare two games. Viewer later: parse UnitPositions into the model
-  during 3/4 (not stored; game page re-parses).
+- Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release. Next: army/trades.
+- UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phases 1–3 done (Live's opponent
+  lookup already had record + usual openings; MMR added, see My stats data). Next: 4 open a single
+  replay (not imported, winner's view, file picker + drop) + compare two games. Viewer later: parse
+  UnitPositions into the model during 4 (not stored; game page re-parses).
 
 ## In-game overlay (`overlay.rs`, Live tab controls)
 - Optional (off by default), shown only while a game (not replay) loads/plays, plus a 6 s Preview; corner setting.
@@ -167,6 +165,22 @@ self-hosted server to compare stats across the team (separate app).
   `DISPLAY_NAMES` map odd replay names (`zerglingmovementspeed` = Metabolic Boost); plans may use either.
 - Its build (v9): picked for the game (`game_builds`, by game_key) → ran live (`live_builds` via
   `live_record.rs`; matched on open: matchup, length ±5 s, end ±10 min; unverified) → current selection.
+
+## My stats data (v11 analysis, schema v12)
+- APM = Cmd + CmdUpdateTarget* + SelectionDelta + ControlGroupUpdate per real minute (`Replay.actions`,
+  per minute in `player_minutes.actions`); pros median ~330, user ~172. Kept out of the review queue (always
+  below pros). Army trade = army killed / army lost (tracker `*_army` only) over the span, per minute.
+- First fight (`fights.rs`): first 30 s window where all players together lost ≥400 army resources; median
+  pros 5:43, user 6:11 (1,560 pro + 62 own 1v1 players). Only used as a win-rate grouping, no good/bad side.
+- +1/+2 started (`timings::upgrade_starts`): first level 1/2 Weapons/Armors/Shields, start via `step_start`
+  (research command, else finish − time); none when the game ended before one finished (~half of pro PvX).
+- MMR: init data's `scaled_rating` is empty (s2protocol 6.1.0), but `replay.gamemetadata.json` in the MPQ
+  has `Players[].MMR` = rating going into the game (`sc2-parse/metadata.rs`, `players.mmr`). Ladder (init
+  `game_options.amm`) moves it per game; customs/vs AI repeat the last ladder value, team ladder games don't
+  follow results, junk like −36400 in some observed ones. Shown: owner's, 1v1s only, customs included
+  (user: still valid), never for pros; My stats tile = latest + change, no pro comparison (`isRating`).
+- Focus goal: setting `stats.focus_goal` = `metric:since_unix:games` (1–100), all matchups, compared with
+  as many games before. My stats views: Overview (goal + tiles) | Win rates (`winRates.ts`) | Charts.
 
 ## Known debt / open items
 - Placeholder icon. No navigation history; list scroll (not filters) lost on return from a game page.
