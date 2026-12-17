@@ -94,6 +94,9 @@ export interface LibraryStatus {
   referenceFolders: string[];
   isImporting: boolean;
   isWatching: boolean;
+  /** Files the running import has gone through, out of `importTotal`. */
+  importDone: number;
+  importTotal: number;
   imported: number;
   failed: number;
   lastError: string | null;

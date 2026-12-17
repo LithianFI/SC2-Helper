@@ -1,0 +1,76 @@
+# Changelog
+
+Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+- The status bar shows import progress ("Importing replays… 1,234 / 7,104"), and games appear in the
+  lists while a large import runs instead of all at once at the end.
+
+### Changed
+- Your own replay folders are now read with their subfolders, so replays sorted into folders inside
+  `Replays/Multiplayer` are imported and new ones there are picked up. Replays in them that you did not
+  play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.
+
+### Fixed
+- A replay saved before the game started (zero length) stopped the whole import, on every start: games
+  after it, and any account folders after it, were never imported.
+- One replay that cannot be analysed no longer stops the import; it is counted as unreadable and the
+  import carries on.
+
+## [0.1.0] - 2026-12-15
+
+First tester builds, for Linux (including SC2 under Wine/Proton) and Windows.
+
+### Replay library
+- Finds your StarCraft II replay folders (Windows Documents, OneDrive, Wine/Proton prefixes, or a folder
+  added by hand), imports every replay and watches for new games.
+- Accounts are listed per Battle.net account, so a shared PC can leave others' games out.
+- Games against the AI, games without an opponent and games you only watched are kept apart from your
+  played games; games under a minute are left out.
+
+### Games and game page
+- Games list with supply blocks, Chrono Boost use, probe gaps, opponent and opening; sortable by date,
+  map, opponent or race, and filterable by opening tags.
+- A "Latest game" card compares your newest game with your previous 20 in the matchup, and a session
+  card sums up the current session, with a break suggestion after a losing streak (adjustable or off).
+- Game page: timeline, worker/supply/bank charts, build order with start and finish times (unit starts
+  worked back through Chrono Boost and Warp Gate), macro, economy and timing figures, and both
+  players' openings with the evidence behind them.
+- Planned vs actual: compares the build you used live (or the matchup's build) with what you did.
+- Export a game as a PNG summary card or as JSON.
+
+### Analysis and trends
+- Economy: unspent resources, income, spending quotient, workers and income at 4/6/8/10 minutes, and
+  2nd/3rd base, first gas and Cybernetics Core timings.
+- Zerg inject uptime and idle larva; worker targets per matchup ("60 workers by minute 6").
+- "Game time" picker on Games, Trends and the game page: whole game, early/mid/late, or chosen minutes.
+- Trends tab charts each figure per game with a rolling average, filtered by matchup and range.
+- Openings detected for all races: proxies and rushes, expansion order and tech paths.
+
+### Reference (pro) games
+- Add folders of pro replay packs (read with their subfolders) and browse them on the Reference tab,
+  filtered by matchup, player and opening.
+- Pro benchmarks: the pros' median and middle half for each figure on Trends and the game page, and the
+  Games list flags only values worse than three in four pro games.
+
+### Opponents
+- Opponents tab: everyone you played, with names used, races, record, usual openings and their games;
+  add notes and labels per player.
+- At the start of a 1v1 the Live tab looks up the opponent and shows your history with them.
+
+### Live mode and builds
+- Follows the running game through the game's local Client API: matchup, clock and players.
+- Build orders per matchup for all races, with a countdown to the next step and spoken cues a set time
+  ahead; reminders per build and for every game.
+- Builds tab: create, edit, copy and delete builds; save a build from any game's opening; builds can
+  name the maps they are for, with an optional map choice on the Live tab.
+- Build order roulette: a random build for the matchup and map each game.
+- Optional in-game overlay with the build order, in a chosen corner and screen (Linux: on top of the game
+  via gtk-layer-shell; Windows: always-on-top, needs Windowed (Fullscreen) mode).
+- The build guide can sit on the left or right, for a second monitor.
+
+### Settings
+- Choose which game modes, 1v1 matchups and time range the lists include, game phases, worker targets and
+  replay folders.

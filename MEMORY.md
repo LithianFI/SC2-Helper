@@ -9,6 +9,7 @@ self-hosted server to compare stats across the team (separate app).
 - Rust workspace, crates under `crates/`; Tauri 2 + Svelte 5/TS (pnpm) in `app/`, crate `sc2-helper-app`.
 - `sc2-model` types; `sc2-parse` (only user of `s2protocol`); `sc2-analysis`; `sc2-store` SQLite (summaries
   only); `sc2-library` discovery (Wine/Proton too), import, watcher (stable 1 s); `sc2-live` Client API + builds.
+- `CHANGELOG.md` (Keep a Changelog, user-facing wording): add each change under `[Unreleased]` as it is made (user).
 - Run `cd app && pnpm tauri dev`. Checks: `cargo test -q`, `cargo clippy -q --all-targets`, `cargo fmt`, `pnpm check`.
 - App worker thread (own Store) imports + watches via `WorkerEvent`s, emits `library-changed`.
   DB `<app data dir>/library.sqlite` (Linux: ~/.local/share/dev.sc2helper.app/), WAL mode.
@@ -60,6 +61,9 @@ self-hosted server to compare stats across the team (separate app).
   (`remove_own_folder`), re-ticking re-imports (user OK). New accounts default to included.
 - `Library.folders` (included, shared with Live owners) / `found` (all, for reference overlap) change at runtime.
 - All folder settings live in Settings (user); Live tab keeps cues/align controls (user).
+- Own folders are read + watched with subfolders too (players sort replays into folders; pro packs in them
+  become "observed"). Test data: tester's account `128936248` (5 profiles, ~7k replays, zero-length ones)
+  in the Faugus prefix next to the user's `948824`.
 
 ## Reference (pro) replay library
 - Tab "Reference" ("Pro" sounded paid: user); code keeps `ProPage`. Matchup + Opening filters: same player.

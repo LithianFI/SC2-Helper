@@ -7,7 +7,10 @@
 
   const state = $derived.by(() => {
     if (!status) return "Starting…";
-    if (status.isImporting) return "Importing replays…";
+    if (status.isImporting) {
+      if (status.importTotal === 0) return "Importing replays…";
+      return `Importing replays… ${status.importDone.toLocaleString()} / ${status.importTotal.toLocaleString()}`;
+    }
     if (status.isWatching) return "Watching for new games";
     return "Not watching";
   });

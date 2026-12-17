@@ -57,6 +57,10 @@ pub struct MinuteInputs<'a> {
 
 pub fn minute_stats(inputs: &MinuteInputs<'_>) -> Vec<MinuteStats> {
     let minutes = period::minute_count(inputs.game_end);
+    // A replay saved before the game started has no minutes for its loop-0 snapshot to fall in.
+    if minutes == 0 {
+        return Vec::new();
+    }
     let mut stats = vec![MinuteStats::default(); minutes];
     add_supply(&mut stats, inputs.supply_blocks);
     add_economy(&mut stats, inputs.snapshots, inputs.game_end);
@@ -214,6 +218,23 @@ mod tests {
         assert_eq!((stats[0].snapshots, stats[1].snapshots), (2, 1));
         assert!((stats[0].unspent_total - 150.0).abs() < 0.1);
         assert!(stats[0].chrono.is_none() && stats[0].inject.is_none());
+    }
+
+    #[test]
+    fn zero_length_game_has_no_minutes() {
+        let snapshots = [snapshot(0.0, 12, 50)];
+        let snapshot_refs: Vec<&StatsSnapshot> = snapshots.iter().collect();
+        let blocks = [Period::new(at(0.0), at(0.0))];
+        let stats = minute_stats(&MinuteInputs {
+            snapshots: &snapshot_refs,
+            supply_blocks: &blocks,
+            chrono: None,
+            probes: None,
+            inject: None,
+            larvae: None,
+            game_end: GameLoop(0),
+        });
+        assert!(stats.is_empty());
     }
 
     #[test]

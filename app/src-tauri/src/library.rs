@@ -6,18 +6,20 @@
 use crate::accounts::SharedFolders;
 use sc2_analysis::AnalysisSettings;
 use sc2_library::{
-    ImportOutcome, LibraryFolder, NewReplay, ReplayFolder, ReplayWatcher, import_file,
-    import_folder,
+    ImportOutcome, LibraryFolder, NewReplay, ReplayFolder, ReplayWatcher, import_file, import_files,
 };
 use sc2_store::Store;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 pub const LIBRARY_CHANGED_EVENT: &str = "library-changed";
 const DATABASE_FILE: &str = "library.sqlite";
+/// How often an import tells the UI of its progress; each event reloads the game lists.
+const PROGRESS_INTERVAL: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +37,9 @@ pub struct LibraryStatus {
     pub reference_folders: Vec<String>,
     pub is_importing: bool,
     pub is_watching: bool,
+    /// Files the running import has gone through, out of `import_total`.
+    pub import_done: u32,
+    pub import_total: u32,
     pub imported: u32,
     pub failed: u32,
     pub last_error: Option<String>,
@@ -173,14 +178,30 @@ impl Worker {
         folders: &[LibraryFolder],
         settings: &AnalysisSettings,
     ) {
-        self.update(|status| status.is_importing = true);
-        for folder in folders {
-            match import_folder(store, folder, settings) {
-                Ok(summary) => self.update(|status| {
-                    status.imported += summary.imported;
-                    status.failed += summary.failed;
-                }),
-                Err(error) => self.update(|status| status.last_error = Some(error.to_string())),
+        let batches: Vec<(&LibraryFolder, Vec<PathBuf>)> = folders
+            .iter()
+            .map(|folder| (folder, folder.replay_files()))
+            .collect();
+        let total = batches.iter().map(|(_, files)| files.len()).sum::<usize>();
+        self.update(|status| {
+            status.is_importing = true;
+            status.import_done = 0;
+            status.import_total = u32::try_from(total).unwrap_or(u32::MAX);
+        });
+        let mut last_told = Instant::now();
+        for (folder, files) in &batches {
+            let on_outcome = |outcome: &ImportOutcome| {
+                self.change_status(|status| {
+                    status.import_done += 1;
+                    count_outcome(status, outcome);
+                });
+                if last_told.elapsed() >= PROGRESS_INTERVAL {
+                    self.tell_ui();
+                    last_told = Instant::now();
+                }
+            };
+            if let Err(error) = import_files(store, files, folder.source, settings, on_outcome) {
+                self.update(|status| status.last_error = Some(error.to_string()));
             }
         }
         self.update(|status| status.is_importing = false);
@@ -188,9 +209,8 @@ impl Worker {
 
     fn import_replay(&self, store: &mut Store, replay: &NewReplay, settings: &AnalysisSettings) {
         match import_file(store, &replay.path, replay.source, settings) {
-            Ok(ImportOutcome::Imported(_)) => self.update(|status| status.imported += 1),
-            Ok(ImportOutcome::Failed(_)) => self.update(|status| status.failed += 1),
             Ok(ImportOutcome::Unchanged) => {}
+            Ok(outcome) => self.update(|status| count_outcome(status, &outcome)),
             Err(error) => self.update(|status| status.last_error = Some(error.to_string())),
         }
     }
@@ -277,16 +297,35 @@ impl Worker {
 
     /// Applies a change to the shared status and tells the UI.
     fn update(&self, change: impl FnOnce(&mut LibraryStatus)) {
-        let snapshot = {
-            let mut status = self
-                .status
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            change(&mut status);
-            status.clone()
-        };
+        self.change_status(change);
+        self.tell_ui();
+    }
+
+    /// Applies a change to the shared status without telling the UI.
+    fn change_status(&self, change: impl FnOnce(&mut LibraryStatus)) {
+        let mut status = self
+            .status
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        change(&mut status);
+    }
+
+    fn tell_ui(&self) {
+        let snapshot = self
+            .status
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
         if let Err(error) = self.app.emit(LIBRARY_CHANGED_EVENT, snapshot) {
             eprintln!("failed to notify the UI: {error}");
         }
+    }
+}
+
+fn count_outcome(status: &mut LibraryStatus, outcome: &ImportOutcome) {
+    match outcome {
+        ImportOutcome::Imported(_) => status.imported += 1,
+        ImportOutcome::Failed(_) => status.failed += 1,
+        ImportOutcome::Unchanged => {}
     }
 }

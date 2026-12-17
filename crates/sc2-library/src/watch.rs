@@ -42,12 +42,7 @@ impl ReplayWatcher {
             }
         })?;
         for folder in folders {
-            let mode = if folder.includes_subfolders() {
-                RecursiveMode::Recursive
-            } else {
-                RecursiveMode::NonRecursive
-            };
-            watcher.watch(&folder.path, mode)?;
+            watcher.watch(&folder.path, RecursiveMode::Recursive)?;
         }
 
         let folders = folders.to_vec();
@@ -61,10 +56,7 @@ fn source_of(path: &Path, folders: &[LibraryFolder]) -> Option<GameSource> {
     let parent = path.parent()?;
     folders
         .iter()
-        .filter(|folder| {
-            parent == folder.path
-                || (folder.includes_subfolders() && parent.starts_with(&folder.path))
-        })
+        .filter(|folder| parent.starts_with(&folder.path))
         .max_by_key(|folder| folder.path.components().count())
         .map(|folder| folder.source)
 }
@@ -147,8 +139,7 @@ mod tests {
         );
         assert_eq!(
             source("/replays/mine/sub/a.SC2Replay"),
-            None,
-            "own folders are flat"
+            Some(GameSource::Own(OWNER))
         );
         assert_eq!(
             source("/replays/pro/Event/R1/a.SC2Replay"),
