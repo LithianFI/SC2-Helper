@@ -4,15 +4,8 @@
   import { endedAt, gameTime, percent, seconds } from "./format";
   import Info from "./Info.svelte";
   import TagChips from "./TagChips.svelte";
-  import {
-    METRICS,
-    MIN_BENCHMARK_GAMES,
-    benchmarkLookup,
-    isWorseThanMostPros,
-    proRange,
-    type MetricKey,
-    type TrendMetric,
-  } from "./trends";
+  import { METRICS, benchmarkLookup, type TrendMetric } from "./trends";
+  import { FLAG_NOTE, flagReason as reasonFor } from "./flags";
 
   /** `proRows` set what counts as worse than usual; `empty`: what to say when there are no games. */
   let {
@@ -26,33 +19,8 @@
     if (event.key === "Enter") onSelect(id);
   }
 
-  // Rough guides for when there are too few pro games in the matchup to compare with.
-  const FALLBACK_LIMITS: Partial<Record<MetricKey, number>> = {
-    supplyBlocked: 30,
-    chronoUsed: 50,
-    injectUptime: 50,
-    nexusIdle: 25,
-    // About the worst quarter of Zergs in this library's own games; pros sit near 25.
-    larvaIdle: 40,
-  };
-  const FLAG_NOTE = "⚠ marks games worse than three in four pro games in the matchup.";
-
   const proBenchmark = $derived(benchmarkLookup(proRows));
-
-  /** Why the game's value deserves attention, or null if it doesn't. */
-  function flagReason(game: GameRow, metric: TrendMetric): string | null {
-    const value = metric.value(game);
-    if (value === null) return null;
-    const pro = game.kind === "played" ? proBenchmark(metric, game.matchup) : null;
-    if (pro !== null) {
-      if (!isWorseThanMostPros(metric, value, pro)) return null;
-      return `Worse than three in four pro ${game.matchup} games (their middle half: ${proRange(metric, pro)})`;
-    }
-    const limit = FALLBACK_LIMITS[metric.key];
-    if (limit === undefined || (metric.isHigherBetter ? value >= limit : value <= limit)) return null;
-    const side = metric.isHigherBetter ? "Below" : "Above";
-    return `${side} a rough guide of ${limit}; fewer than ${MIN_BENCHMARK_GAMES} pro games to compare with`;
-  }
+  const flagReason = (game: GameRow, metric: TrendMetric) => reasonFor(game, metric, proBenchmark);
 
   /** Chrono for Protoss, inject for Zerg: one column, as there is no room for two. */
   const macroMetric = (game: GameRow) =>

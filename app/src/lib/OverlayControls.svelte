@@ -89,7 +89,6 @@
 
 <style>
   section {
-    margin-top: var(--space-4);
     padding: var(--space-2) var(--space-3);
     display: flex;
     flex-direction: column;

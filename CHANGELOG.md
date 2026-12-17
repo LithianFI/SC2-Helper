@@ -12,11 +12,16 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 - The Benchmarks tab shows the benchmark values themselves (median and middle half per matchup, over the
   chosen game time) next to the list of replays they come from.
 - The Games list has its own Opponent and Your opening columns.
+- Recent tab: your session, your last 5 games side by side (any matchup or one) with figures worse than
+  most pro games marked, and "Worth a review": the 5 losses among your last 30 games furthest off the
+  benchmarks, worst first.
+- Between games, the Live tab shows the latest game card; "Open game" opens it on the Recent tab.
 
 ### Changed
 - The tab bar stays at the top while you scroll.
 - The window opens at 1440×900 and can't be made smaller than 1280×720.
 - Tabs renamed: Trends is now My stats, and Reference is now Benchmarks.
+- The Games tab is just the list; the session and latest game cards moved to the Recent and Live tabs.
 - Your own replay folders are now read with their subfolders, so replays sorted into folders inside
   `Replays/Multiplayer` are imported and new ones there are picked up. Replays in them that you did not
   play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.

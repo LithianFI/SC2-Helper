@@ -8,10 +8,22 @@
   import { describeFailure, type Failure } from "./errors";
   import type { Session } from "./session";
   import TiltNote from "./TiltNote.svelte";
+  import LatestGameCard from "./LatestGameCard.svelte";
+  import type { Recap } from "./recap";
 
-  /** The latest session, for its record and a break suggestion between games. */
-  /** `playedMaps`: maps of own games, newest first, to choose the map from. */
-  let { session, playedMaps }: { session: Session | null; playedMaps: string[] } = $props();
+  /** The latest session, for its record and a break suggestion between games; `recap`, the game just
+   * played, shown between games. `playedMaps`: maps of own games, newest first, to choose the map from. */
+  let {
+    session,
+    recap,
+    onOpenGame,
+    playedMaps,
+  }: {
+    session: Session | null;
+    recap: Recap | null;
+    onOpenGame: (id: number) => void;
+    playedMaps: string[];
+  } = $props();
 
   let view = $state<LiveView | null>(null);
   let align = $state<LiveAlign>("left");
@@ -56,6 +68,7 @@
 <main class:right={align === "right"}>
   <div class="guide">
     {#if alignError}<ErrorNote failure={alignError} />{/if}
+    {#if recap && isBetweenGames}<LatestGameCard {recap} onOpen={onOpenGame} />{/if}
     <BuildGuide
       liveMatchup={game?.matchup ?? null}
       {clock}
@@ -67,76 +80,83 @@
     />
   </div>
 
+  <!-- Without a game the overlay card comes first, level with the guide column's top; status lines
+       go below it so their changing text doesn't shift it. -->
   <aside>
-    {#if ongoingSession && isBetweenGames}
-      <p class="session">
-        <span class="muted">This session:</span>
-        {ongoingSession.games.length} games, <span class="win">{ongoingSession.wins}</span>–<span class="loss"
-          >{ongoingSession.losses}</span
-        >
-      </p>
-      {#if ongoingSession.shouldSuggestBreak && ongoingSession.streak}
-        <TiltNote losses={ongoingSession.streak.count} />
-      {/if}
-    {/if}
-    {#if !view}
-      <p class="muted">Connecting…</p>
-    {:else if view.state === "offline"}
-      <p class="muted">StarCraft II is not running.</p>
-    {:else if view.state === "menus"}
-      <p class="muted">In the menus. Waiting for a game…</p>
-    {:else if view.state === "error"}
-      <ErrorNote failure={{ summary: "Could not read the game's state.", detail: view.message }} />
-    {:else}
-      <div class="game">
-        <div class="clock">{gameTime(view.displayTime)}</div>
-        <div>
-          <div class="phase">
-            {PHASE_LABELS[view.phase]}{#if view.isReplay}&nbsp;· replay{/if}
+    {#if view?.state === "game"}
+      <div>
+        <div class="game">
+          <div class="clock">{gameTime(view.displayTime)}</div>
+          <div>
+            <div class="phase">
+              {PHASE_LABELS[view.phase]}{#if view.isReplay}&nbsp;· replay{/if}
+            </div>
+            <div class="matchup">{view.matchup ?? "Matchup unknown"}</div>
           </div>
-          <div class="matchup">{view.matchup ?? "Matchup unknown"}</div>
         </div>
-      </div>
-      <ul class="players">
-        {#each view.players as player, index (index)}
-          <li class:me={index === view.me}>
-            {player.name} <span class="muted">{player.race}{player.isHuman ? "" : " (AI)"}</span>
-          </li>
-        {/each}
-      </ul>
-      {#if view.me === null}
-        <p class="muted">Could not tell which player you are; your name isn't in your imported replays yet.</p>
-      {/if}
-      {#if opponentName !== null}
-        {#if view.knownOpponents.length === 0}
-          <p class="muted">First game against {opponentName}.</p>
-        {:else}
-          {#if view.knownOpponents.length > 1}
-            <p class="warn">{view.knownOpponents.length} players named {opponentName} played before:</p>
-          {/if}
-          {#each view.knownOpponents as known (known.toon)}
-            <section class="panel known">
-              <div>
-                <strong>{known.name}</strong>
-                <span class="muted">
-                  {known.games} {known.games === 1 ? "game" : "games"}, {known.wins}–{known.losses} · {known.races.join(", ")}
-                  · last {endedAt(known.lastPlayedUnix)}
-                </span>
-              </div>
-              {#if known.labels.length > 0}<div class="labels">{known.labels.join(", ")}</div>{/if}
-              {#if known.commonTags.length > 0}
-                <div>
-                  <span class="muted">Usual openings:</span>
-                  {known.commonTags.map((tag) => `${tag.name} ${tag.games}×`).join(", ")}
-                </div>
-              {/if}
-              {#if known.note}<p class="note">{known.note}</p>{/if}
-            </section>
+        <ul class="players">
+          {#each view.players as player, index (index)}
+            <li class:me={index === view.me}>
+              {player.name} <span class="muted">{player.race}{player.isHuman ? "" : " (AI)"}</span>
+            </li>
           {/each}
+        </ul>
+        {#if view.me === null}
+          <p class="muted">Could not tell which player you are; your name isn't in your imported replays yet.</p>
         {/if}
-      {/if}
+        {#if opponentName !== null}
+          {#if view.knownOpponents.length === 0}
+            <p class="muted">First game against {opponentName}.</p>
+          {:else}
+            {#if view.knownOpponents.length > 1}
+              <p class="warn">{view.knownOpponents.length} players named {opponentName} played before:</p>
+            {/if}
+            {#each view.knownOpponents as known (known.toon)}
+              <section class="panel known">
+                <div>
+                  <strong>{known.name}</strong>
+                  <span class="muted">
+                    {known.games} {known.games === 1 ? "game" : "games"}, {known.wins}–{known.losses} · {known.races.join(", ")}
+                    · last {endedAt(known.lastPlayedUnix)}
+                  </span>
+                </div>
+                {#if known.labels.length > 0}<div class="labels">{known.labels.join(", ")}</div>{/if}
+                {#if known.commonTags.length > 0}
+                  <div>
+                    <span class="muted">Usual openings:</span>
+                    {known.commonTags.map((tag) => `${tag.name} ${tag.games}×`).join(", ")}
+                  </div>
+                {/if}
+                {#if known.note}<p class="note">{known.note}</p>{/if}
+              </section>
+            {/each}
+          {/if}
+        {/if}
+      </div>
     {/if}
     <OverlayControls matchup={guideMatchup} />
+    <div class="status">
+      {#if !view}
+        <p class="muted">Connecting…</p>
+      {:else if view.state === "offline"}
+        <p class="muted">StarCraft II is not running.</p>
+      {:else if view.state === "menus"}
+        <p class="muted">In the menus. Waiting for a game…</p>
+      {:else if view.state === "error"}
+        <ErrorNote failure={{ summary: "Could not read the game's state.", detail: view.message }} />
+      {/if}
+      {#if ongoingSession && isBetweenGames}
+        <p class="session">
+          <span class="muted">This session:</span>
+          {ongoingSession.games.length} games, <span class="win">{ongoingSession.wins}</span>–<span class="loss"
+            >{ongoingSession.losses}</span
+          >
+        </p>
+        {#if ongoingSession.shouldSuggestBreak && ongoingSession.streak}
+          <TiltNote losses={ongoingSession.streak.count} />
+        {/if}
+      {/if}
+    </div>
   </aside>
 </main>
 
@@ -159,7 +179,9 @@
   aside {
     position: sticky;
     top: calc(var(--header-height) + var(--space-3));
-    margin-top: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
     max-height: calc(100vh - var(--header-height) - 2 * var(--space-3));
     overflow-y: auto;
   }
@@ -199,7 +221,7 @@
   .labels {
     color: var(--warn);
   }
-  .session {
+  .status p {
     margin: 0 0 var(--space-2);
   }
   .note {

@@ -39,9 +39,8 @@
   import SortControl from "./lib/SortControl.svelte";
   import { GAME_SORT_OPTIONS, NEWEST_FIRST, sortGames } from "./lib/listSort";
   import { playedMaps } from "./lib/buildMaps";
-  import LatestGameCard from "./lib/LatestGameCard.svelte";
   import { latestGameRecap } from "./lib/recap";
-  import SessionCard from "./lib/SessionCard.svelte";
+  import RecentPage from "./lib/RecentPage.svelte";
   import { DEFAULT_TILT_STREAK, latestSession } from "./lib/session";
 
   const ALL_MATCHUPS = "all";
@@ -63,11 +62,12 @@
   let showOtherGames = $state(false);
   let matchup = $state(ALL_MATCHUPS);
   let opening = $state(ALL_OPENINGS);
-  type Tab = "games" | "trends" | "opponents" | "pro" | "builds" | "live" | "settings";
+  type Tab = "games" | "recent" | "trends" | "opponents" | "pro" | "builds" | "live" | "settings";
   /** In the order shown: Live first, as the in-game view; Settings sits apart at the end of the bar. */
   const SECTIONS: { tab: Tab; label: string }[] = [
     { tab: "live", label: "Live" },
     { tab: "games", label: "Games" },
+    { tab: "recent", label: "Recent" },
     { tab: "trends", label: "My stats" },
     { tab: "opponents", label: "Opponents" },
     { tab: "builds", label: "Builds" },
@@ -98,11 +98,15 @@
   const span = $derived(minuteSpan(filters.gameTime, filters.gamePhases));
   const games = $derived(records.map((record) => toRow(record, span, targetsFor(record.matchup))));
   const proRows = $derived(proRecords.map((record) => toRow(record, span, targetsFor(record.matchup))));
+  /** For the Recent tab and the latest game card, which sum up whole games. */
+  const proWholeRows = $derived(
+    proRecords.map((record) => toRow(record, WHOLE_GAME, targetsFor(record.matchup))),
+  );
 
   // What the settings include; the Settings page itself sees every game.
   // "Now" is read when games or settings change, which is often enough for a range in days.
   const includedGames = $derived(filterGames(games, filters, Date.now() / 1000));
-  /** The latest game and session cards sum up whole games, whatever part the lists show. */
+  /** The Recent tab and the latest game card sum up whole games, whatever part the lists show. */
   const includedWholeGames = $derived(
     filterGames(
       records.map((record) => toRow(record, WHOLE_GAME, targetsFor(record.matchup))),
@@ -164,6 +168,11 @@
     matchup = ALL_MATCHUPS;
     opening = ALL_OPENINGS;
     showOtherGames = true;
+  }
+
+  function openFromLive(id: number) {
+    openGames.recent = id;
+    selectTab("recent");
   }
 
   function openOpponent(toon: string) {
@@ -296,7 +305,19 @@
 {/snippet}
 
 {#if tab === "live"}
-  <LivePanel {session} playedMaps={mapsPlayed} />
+  <!-- Its games open on the Recent tab: Live itself must stay ready for the next game. -->
+  <LivePanel {session} {recap} onOpenGame={openFromLive} playedMaps={mapsPlayed} />
+{:else if tab === "recent"}
+  {#if openGames.recent !== undefined}
+    {@render gamePage(openGames.recent, "Recent")}
+  {:else}
+    <RecentPage
+      games={includedWholeGames}
+      proRows={proWholeRows}
+      {session}
+      onOpen={(id) => (openGames.recent = id)}
+    />
+  {/if}
 {:else if tab === "trends"}
   <TrendsPage
     games={includedGames}
@@ -343,10 +364,6 @@
   {@render gamePage(openGames.games, "Games")}
 {:else}
   <main>
-    {#if session}<SessionCard {session} />{/if}
-    {#if recap}
-      <LatestGameCard {recap} onOpen={(id) => (openGames.games = id)} />
-    {/if}
     <div class="filters">
       <label>
         Matchup

@@ -18,7 +18,12 @@ self-hosted server to compare stats across the team (separate app).
   shared classes there (`.chip`, `.data-table`, `button.primary/.danger/.icon/.list-item/.link`, popovers);
   `app.css` imported first. Errors: `describeFailure` + `<ErrorNote>`, never raw `String(error)`.
   A game page opens inside the tab that opened it; Back returns there. Live first; Settings at the bar's end.
-- Games tab "Latest game" card (`recap.ts`): vs own average of previous 20 in matchup, ≥5 (user: not pros).
+- "Latest game" card (`recap.ts`, Live tab between games): vs own average of previous 20 in matchup, ≥5 (user: not pros).
+  Live never shows a game page (must stay ready): its "Open game" opens on the Recent tab.
+- Recent tab (`RecentPage`): session card, last 5 played side by side (`RecentGames`, games as columns),
+  review queue (`ReviewQueue`: 5 worst losses of last 30 (user), score = Σ `flagOf` severity = distance past
+  the pros' band / band width, or past the fallback limit / limit; no "reviewed" mark yet (user: later)). Whole games, pros too (`proWholeRows`).
+  ⚠ flag logic shared in `flags.ts` (benchmark band, else fallback limits). Games tab = list only.
   Game page tiles: Macro/Economy/Timings columns. Window 1440×900, min 1280×720 (user, 2026-12-17; 1080p at 125 %);
   Games list at 1280 needs 1229 of 1246 px. Tabs never shrink, status ellipsizes.
 - Header is sticky; it sets `--header-height`, and every sticky part of a page offsets `top` by it.
@@ -26,9 +31,8 @@ self-hosted server to compare stats across the team (separate app).
 - Overflow check: headless Chromium + scratch Vite config mocking Tauri, `node_modules` symlinked in.
 - Live itself stays in the main window (user); the optional overlay is the only second window. Windows CI: `v*` tag → draft release. Next: win-rate breakdowns +
   rating trend (`scaled_rating`, unverified) → army/trades.
-- UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phase 1 done (sticky header, size,
-  renames, Benchmarks values, Zerg tags). Next: 2 Recent tab (session + last 5 cards, review queue), Games = list
-  only, Live idle = latest game + opponent's usual openings/record; 3 My stats (win rates by matchup/map/opening/
+- UI rework (user, 2026-12-17): tab "My stats" = code `TrendsPage`/`trends`. Phases 1–2 done (Live's opponent
+  lookup already had record + usual openings). Next: 3 My stats (win rates by matchup/map/opening/
   length/session game, rating, APM, army trades, upgrades, focus goal); 4 open a single replay (not imported,
   winner's view, file picker + drop) + compare two games. Viewer later: parse UnitPositions into the model
   during 3/4 (not stored; game page re-parses).
