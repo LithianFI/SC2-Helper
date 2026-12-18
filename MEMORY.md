@@ -92,6 +92,10 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   typed at the kill ("killed by" + tooltip). Even = within 20 %. Exploded Banelings aren't in `army_lost`.
 - Turning point (`review.rs`/`turn_context.rs`, 1v1, not stored): lead = ∫income − banked − lost; banks at
   the decision; idle ≥50 % of window (lower fired in wins). Card Went well/Cost you: ≥10 % off own usual.
+- Army production idle (`production.rs`, not stored): queues per building (Reactor = 2, tracked through
+  lift/land), Warp Gates by cooldown; only while ≥150 minerals, not blocked/maxed. Idle share didn't
+  separate winner/loser at the user's level, so it only explains the bank fact (≥60 % idle / ≤30 % busy)
+  plus a "Production idle" lane (≥half of queues idle): user Protoss 32 % of game vs pros 18 %.
 - APM = Cmd + target updates + selection + control groups per real minute; kept out of the review queue.
 - Sessions: games ≤1 h apart, ≥2; tilt note after `session.tilt_streak` losses, screen only (user).
 - Focus goal `stats.focus_goal` = `metric:since_unix:games`. Worker targets `workers.targets` per matchup.

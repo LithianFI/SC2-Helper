@@ -48,6 +48,9 @@
   --vespene: #5fcf80;
   --supply-block-band: rgba(224, 108, 108, 0.18);
   --probe-gap-band: rgba(224, 176, 80, 0.15);
+  /* Army production idle with money to spend: the bank chart's bands match the timeline lane. */
+  --production-idle: #f08c5a;
+  --production-idle-band: rgba(240, 140, 90, 0.15);
   --benchmark-band: rgba(201, 160, 255, 0.12);
   /* The other side's line where both sides are charted (army value). */
   --enemy-line: #ff9f5a;

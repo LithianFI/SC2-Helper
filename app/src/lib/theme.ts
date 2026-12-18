@@ -27,6 +27,12 @@ export const CHART = {
   get probeGap() {
     return cssColor("--warn");
   },
+  get productionIdle() {
+    return cssColor("--production-idle");
+  },
+  get productionIdleBand() {
+    return cssColor("--production-idle-band");
+  },
   get supplyBlockBand() {
     return cssColor("--supply-block-band");
   },

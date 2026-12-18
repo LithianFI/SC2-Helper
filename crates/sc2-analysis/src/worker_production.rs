@@ -80,7 +80,7 @@ pub fn worker_production(inputs: &WorkerInputs<'_>) -> WorkerProduction {
 }
 
 /// When the town hall could train: finished and standing, not morphing, not flying.
-fn available(town_hall: &UnitLife, game_end: GameLoop) -> Vec<Period> {
+pub(crate) fn available(town_hall: &UnitLife, game_end: GameLoop) -> Vec<Period> {
     let Some(completed_at) = town_hall.completed_at else {
         return Vec::new();
     };

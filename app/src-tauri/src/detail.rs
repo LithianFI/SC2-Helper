@@ -44,6 +44,9 @@ pub struct GameDetail {
     pub supply_blocks: Vec<TimeRange>,
     /// When Nexuses or Command Centers weren't making workers.
     pub probe_gaps: Vec<TimeRange>,
+    /// When at least half of the army production that could work didn't, while the player
+    /// could spend; empty for Zerg.
+    pub production_idle: Vec<TimeRange>,
     /// Time-based figures by game minute, as in the games list.
     pub minutes: Vec<MinuteRow>,
     pub second_base_seconds: Option<f64>,
@@ -177,6 +180,13 @@ pub fn game_detail(
                 .as_ref()
                 .and_then(|analysis| analysis.worker_production.as_ref())
                 .map(|production| &production.idle[..]),
+        ),
+        production_idle: ranges(
+            analysis
+                .as_ref()
+                .and_then(|analysis| analysis.production.as_ref())
+                .map(|production| production.mostly_idle())
+                .as_deref(),
         ),
         minutes: analysis.as_ref().map_or_else(Vec::new, |analysis| {
             analysis.minutes.iter().map(minute_row).collect()

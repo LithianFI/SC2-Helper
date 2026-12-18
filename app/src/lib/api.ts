@@ -299,6 +299,9 @@ export interface TurnMacro {
   /** Share (0–1) of town hall time: Nexus or Command Center time not making workers; Zerg Hatchery time
    * at three or more larvae. */
   productionIdleShare: number | null;
+  /** Share (0–1) of army production time (Gateways to Starports) idle while the side could spend; null for
+   * Zerg. */
+  armyProductionIdleShare: number | null;
   /** At the turn. */
   workers: number;
   bases: number;
@@ -333,6 +336,8 @@ export interface GameDetail {
   supplyBlocks: TimeRange[];
   /** When Nexuses or Command Centers weren't making workers. */
   probeGaps: TimeRange[];
+  /** When at least half of the army production that could work didn't, with money to spend; empty for Zerg. */
+  productionIdle: TimeRange[];
   /** As in the games list. */
   minutes: MinuteRow[];
   secondBaseSeconds: number | null;

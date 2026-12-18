@@ -345,7 +345,10 @@
           lanes={[
             { label: "Supply blocked", ranges: detail.supplyBlocks, color: CHART.supplyBlock },
             ...(detail.race === "Protoss" || detail.race === "Terran"
-              ? [{ label: "Worker gaps", ranges: detail.probeGaps, color: CHART.probeGap }]
+              ? [
+                  { label: "Worker gaps", ranges: detail.probeGaps, color: CHART.probeGap },
+                  { label: "Production idle", ranges: detail.productionIdle, color: CHART.productionIdle },
+                ]
               : []),
           ]}
         />
@@ -384,6 +387,7 @@
             { label: "Minerals", values: detail.series.minerals, color: CHART.minerals },
             { label: "Vespene", values: detail.series.vespene, color: CHART.vespene },
           ]}
+          bands={{ ranges: detail.productionIdle, color: CHART.productionIdleBand }}
         />
         {#key detail.playerId}
           <ArmySection

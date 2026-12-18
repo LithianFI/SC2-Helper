@@ -47,6 +47,9 @@ pub struct MacroSideView {
     /// Share (0–1) of town hall time: Nexus or Command Center time not making workers; Zerg
     /// Hatchery time at three or more larvae.
     pub production_idle_share: Option<f64>,
+    /// Share (0–1) of army production time (Gateways to Starports) idle while the player could
+    /// spend; `None` for Zerg.
+    pub army_production_idle_share: Option<f64>,
     /// At the turn.
     pub workers: i32,
     pub bases: u32,
@@ -124,6 +127,7 @@ fn macro_view(side: &MacroSide, race: &'static str) -> MacroSideView {
         race,
         supply_blocked_seconds: side.supply_blocked_seconds,
         production_idle_share: side.production_idle_share,
+        army_production_idle_share: side.army_production_idle_share,
         workers: side.workers,
         bases: side.bases,
         is_maxed: side.is_maxed,

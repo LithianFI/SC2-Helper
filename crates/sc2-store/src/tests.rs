@@ -65,6 +65,7 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
         },
         chrono: None,
         worker_production: None,
+        production: None,
         inject: None,
         larvae: None,
         opening: vec![opening_tag(player_id)],

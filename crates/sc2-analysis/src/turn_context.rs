@@ -30,6 +30,12 @@ pub struct MacroSide {
     /// at three or more larvae. A share, as town hall seconds summed over three Nexuses read as
     /// more idle time than the window had. `None` when no town hall could produce.
     pub production_idle_share: Option<f64>,
+    /// Within the window, as a share (0–1) of the time army production could work while the
+    /// player could spend (Gateways, Warp Gates, Robos, Stargates; Barracks, Factories,
+    /// Starports, a Reactor counting twice): time it didn't. Explains a bank: idle production
+    /// to use, or busy production too small for the income. `None` for Zerg (larvae model
+    /// it) and when nothing could produce.
+    pub army_production_idle_share: Option<f64>,
     /// At the turn.
     pub workers: i32,
     /// Finished town halls standing at the turn.
@@ -99,10 +105,12 @@ fn macro_side(
         supply_blocked_seconds: analysis.as_ref().map_or(0.0, |analysis| {
             seconds_within(&analysis.supply_blocks, window)
         }),
-        production_idle_share: production.and_then(|(idle, possible)| {
-            let possible = seconds_within(possible, window);
-            (possible > 0.0).then(|| seconds_within(idle, window) / possible)
-        }),
+        production_idle_share: production
+            .and_then(|(idle, possible)| share(idle, possible, window)),
+        army_production_idle_share: analysis
+            .as_ref()
+            .and_then(|analysis| analysis.production.as_ref())
+            .and_then(|production| share(&production.idle, &production.possible, window)),
         workers: snapshot(at).map_or(0, |snapshot| snapshot.workers_active),
         bases: bases_at(replay, player_id, at),
         is_maxed: snapshot(decided_at).is_some_and(|snapshot| snapshot.supply_used >= MAXED_SUPPLY),
@@ -179,6 +187,12 @@ fn bases_at(replay: &Replay, player_id: u8, at: GameLoop) -> u32 {
         .filter(|unit| unit.completed_at.is_some_and(|done| done <= at))
         .filter(|unit| unit.died_at.is_none_or(|died| died > at))
         .count() as u32
+}
+
+/// `idle` time as a share of `possible` time inside `window`; `None` when nothing was possible.
+fn share(idle: &[Period], possible: &[Period], window: Period) -> Option<f64> {
+    let possible = seconds_within(possible, window);
+    (possible > 0.0).then(|| seconds_within(idle, window) / possible)
 }
 
 /// Time of `periods` inside `window`; overlapping periods (one per town hall) each count.

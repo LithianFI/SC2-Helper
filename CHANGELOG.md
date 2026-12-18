@@ -5,6 +5,12 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Idle army production. When "Decided" says you banked, it now says why: "you had 1,400 unspent to
+  their 300, your production idle 79 % of the time" (spend it), or "…, with your production busy: you
+  needed more" (build more Gateways or Barracks). The game page timeline has a "Production idle" lane,
+  also shaded on the Bank chart: when at least half of your Gateways, Warp Gates, Robotics Facilities,
+  Stargates, Barracks, Factories and Starports sat idle while you had 150 minerals or more. A Reactor
+  counts as a second queue. Supply blocks and maxed supply don't count. Protoss and Terran.
 - Terran worker production gaps: Command Centers not making SCVs, like Nexuses not making Probes. Time
   morphing into an Orbital Command or Planetary Fortress and time flying don't count, and Command Centers
   that never make an SCV (macro Orbitals) are left out. "Nexus idle" is now "Town hall idle" and covers

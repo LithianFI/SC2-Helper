@@ -12,6 +12,11 @@ const SUPPLY_BLOCK_SECONDS = 10;
 /** Town halls idle this share of the window. Lower fired in most games, wins included: around
  * fights production pauses on both sides. */
 const PRODUCTION_IDLE_SHARE = 0.5;
+/** Why a bank built up, from the share of army production idle while the side could spend. Banks
+ * past the gap split into these two groups (in pro games and your own): production that wasn't
+ * used, or production that was busy and still too little for the income. In between says neither. */
+const BANK_IDLE_SHARE = 0.6;
+const BANK_BUSY_SHARE = 0.3;
 const WORKER_GAP = 8;
 /** Army supplies this far apart (as a share of the larger) make a fight one-sided before it starts. */
 const ARMY_SUPPLY_GAP = 0.15;
@@ -40,6 +45,7 @@ interface Sides {
   loserWas: string;
   /** "your" / "your opponent's". */
   loserPossessive: string;
+  loserIsOwn: boolean;
 }
 
 const count = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -51,8 +57,14 @@ export function turnSummary(detail: GameDetail): TurnSummary | null {
   if (turn === null) return null;
   const isWin = turn.lead > 0;
   const sides: Sides = isWin
-    ? { loser: turn.enemy, winner: turn.own, loserWas: "your opponent was", loserPossessive: "your opponent's" }
-    : { loser: turn.own, winner: turn.enemy, loserWas: "you were", loserPossessive: "your" };
+    ? {
+        loser: turn.enemy,
+        winner: turn.own,
+        loserWas: "your opponent was",
+        loserPossessive: "your opponent's",
+        loserIsOwn: false,
+      }
+    : { loser: turn.own, winner: turn.enemy, loserWas: "you were", loserPossessive: "your", loserIsOwn: true };
   const facts = macroFacts(turn, sides);
   const fight = turn.fightIndex === null ? null : (detail.army.fights[turn.fightIndex] ?? null);
   const macroReason = facts.slice(0, CARD_FACTS).join("; ") || outBuilt(isWin);
@@ -78,7 +90,7 @@ function outBuilt(isWin: boolean): string {
 
 /** Most telling first: what the side that fell behind did, then what it lacked. */
 function macroFacts(turn: TurningPoint, sides: Sides): string[] {
-  const { loser, winner, loserWas, loserPossessive } = sides;
+  const { loser, winner, loserWas, loserPossessive, loserIsOwn } = sides;
   const facts: string[] = [];
   if (loser.supplyBlockedSeconds >= SUPPLY_BLOCK_SECONDS)
     facts.push(`${loserWas} supply blocked ${count(loser.supplyBlockedSeconds)} s`);
@@ -91,7 +103,10 @@ function macroFacts(turn: TurningPoint, sides: Sides): string[] {
       : [economy.ownBanked, economy.enemyBanked];
     // Maxed out, a bank has nothing left to buy.
     if (loserBank - winnerBank >= BANK_GAP && !loser.isMaxed)
-      facts.push(`you had ${count(economy.ownBanked)} unspent to their ${count(economy.enemyBanked)}`);
+      facts.push(
+        `you had ${count(economy.ownBanked)} unspent to their ${count(economy.enemyBanked)}` +
+          bankReason(loser, loserPossessive, loserIsOwn),
+      );
   }
   if (winner.workers - loser.workers >= WORKER_GAP)
     facts.push(`you had ${turn.own.workers} workers to their ${turn.enemy.workers}`);
@@ -104,6 +119,16 @@ function macroFacts(turn: TurningPoint, sides: Sides): string[] {
       facts.push(`your income ${count(economy.ownIncome)}/min to their ${count(economy.enemyIncome)}`);
   }
   return facts;
+}
+
+/** Appended to the bank fact: idle production to spend it on, or busy production too small for the income. */
+function bankReason(side: TurnMacro, possessive: string, isOwn: boolean): string {
+  const share = side.armyProductionIdleShare;
+  if (share === null) return "";
+  if (share >= BANK_IDLE_SHARE) return `, ${possessive} production idle ${Math.round(share * 100)} % of the time`;
+  if (share <= BANK_BUSY_SHARE)
+    return `, with ${possessive} production busy: ${isOwn ? "you" : "they"} needed more`;
+  return "";
 }
 
 /** Per race, as its model measures it; null when low. */

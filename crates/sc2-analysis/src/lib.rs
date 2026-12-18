@@ -11,6 +11,7 @@ mod larvae;
 mod minutes;
 mod openings;
 mod period;
+mod production;
 mod review;
 mod supply;
 mod timings;
@@ -30,6 +31,7 @@ pub use larvae::LarvaUsage;
 pub use minutes::{IdleMinute, InjectMinute, MinuteStats};
 pub use openings::{OpeningTag, opening_tags};
 pub use period::Period;
+pub use production::ProductionUsage;
 pub use review::{TurnCause, TurningPoint, turning_point};
 pub use timings::KeyTimings;
 pub use turn_context::{ArmySide, FightContext, MacroContext, MacroSide};
@@ -71,6 +73,8 @@ pub struct PlayerAnalysis {
     pub chrono: Option<ChronoUsage>,
     /// Town halls not training workers: Protoss and Terran.
     pub worker_production: Option<WorkerProduction>,
+    /// Army production buildings idle while the player could spend: Protoss and Terran.
+    pub production: Option<ProductionUsage>,
     /// Zerg only.
     pub inject: Option<InjectUsage>,
     /// Zerg only.
@@ -109,6 +113,17 @@ pub fn analyse_player(
         ),
         _ => (None, None),
     };
+    let production = matches!(player.race, Race::Protoss | Race::Terran).then(|| {
+        production::production_usage(&production::ProductionInputs {
+            player_id,
+            units: &replay.units,
+            chrono_casts: &chrono_commands(replay, player_id),
+            warp_gate_done: warp_gate_done(replay, player_id),
+            snapshots: &snapshots,
+            supply_blocks: &supply_blocks,
+            game_end: replay.duration,
+        })
+    });
     let (inject, larvae) = if player.race == Race::Zerg {
         let not_maxed = supply::not_maxed(&snapshots, replay.duration);
         (
@@ -155,6 +170,7 @@ pub fn analyse_player(
         timings,
         chrono,
         worker_production,
+        production,
         inject,
         larvae,
         opening: opening_tags(replay, player_id),
@@ -193,18 +209,21 @@ pub fn start_evidence(replay: &Replay, player_id: u8) -> StartEvidence {
         .into_iter()
         .map(|(building, windows)| (building, period::merge(windows)))
         .collect();
-    let warp_gate_done = replay.build_of(player_id).and_then(|build| {
+    StartEvidence {
+        research: research_commands(replay, player_id),
+        boosts,
+        warp_gate_done: warp_gate_done(replay, player_id),
+    }
+}
+
+fn warp_gate_done(replay: &Replay, player_id: u8) -> Option<GameLoop> {
+    replay.build_of(player_id).and_then(|build| {
         build
             .steps
             .iter()
             .find(|step| step.name == WARP_GATE_RESEARCH)
             .map(|step| step.at)
-    });
-    StartEvidence {
-        research: research_commands(replay, player_id),
-        boosts,
-        warp_gate_done,
-    }
+    })
 }
 
 /// The player's research commands, in time order. Empty for game versions whose research
