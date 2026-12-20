@@ -75,7 +75,7 @@ pub(crate) fn macro_context(
     }
 }
 
-fn macro_side(
+pub(crate) fn macro_side(
     replay: &Replay,
     player_id: u8,
     window: Period,

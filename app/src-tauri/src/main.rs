@@ -3,6 +3,7 @@
 
 mod accounts;
 mod army;
+mod build_diff;
 mod builds;
 mod commands;
 mod cues;
@@ -86,6 +87,7 @@ fn main() {
             builds::live_build_options,
             builds::set_live_build_options,
             builds::compare_build,
+            build_diff::compare_builds,
             builds::set_unsaved_edits,
             builds::close_main_window,
             builds::planned_build,

@@ -96,6 +96,8 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   lift/land), Warp Gates by cooldown; only while ≥150 minerals, not blocked/maxed. Idle share didn't
   separate winner/loser at the user's level, so it only explains the bank fact (≥60 % idle / ≤30 % busy)
   plus a "Production idle" lane (≥half of queues idle): user Protoss 32 % of game vs pros 18 %.
+- Build diff (`build_diff.rs`, not stored): nth pairs with nth; fell behind ≥15 s only on milestones (first of
+  each structure/research, every town hall) before the first tech split; every nth gave false gaps on real games.
 - APM = Cmd + target updates + selection + control groups per real minute; kept out of the review queue.
 - Sessions: games ≤1 h apart, ≥2; tilt note after `session.tilt_streak` losses, screen only (user).
 - Focus goal `stats.focus_goal` = `metric:since_unix:games`. Worker targets `workers.targets` per matchup.
@@ -105,4 +107,5 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
 - Zergling pairs count 2 in drafts. Live build matching on open is unverified.
 - Town hall idle = Nexus + CC (`worker_production.rs`), summed per town hall (intended, user); OC/PF morphs
   and flying excluded, CCs that never made an SCV skipped. Internal names `probe*`/`nexusIdle` kept.
-- Not verified in the real app: open replay, compare page, close prompt, MMR displays.
+- Not verified in the real app: open replay, compare page (incl. build diff, pro picker), close prompt, MMR.
+- Cleanup pass planned to keep features lean, not bloated (user, 2026-12-20).

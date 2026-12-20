@@ -504,6 +504,56 @@ export interface StepCheck {
 export const compareBuild = (game: GameRef, buildId: string, playerId: number) =>
   invoke<StepCheck[]>("compare_build", { game, buildId, playerId });
 
+/** Two games' builds item by item: the nth of each item paired with the other side's nth. */
+export interface BuildDiff {
+  /** By the earlier start of the two. */
+  rows: BuildDiffRow[];
+  /** The first item each side made that the other never did, both games still running. */
+  split: { atSeconds: number; aOnly: NamedStart | null; bOnly: NamedStart | null } | null;
+  /** Where one side lost the most time against the other on pace-setting structures. */
+  fellBehind: FellBehind | null;
+}
+
+export interface BuildDiffRow {
+  /** As the game shows it. */
+  name: string;
+  kind: "structure" | "research" | "unit";
+  /** Null where that side made fewer. */
+  a: { seconds: number; isEstimated: boolean } | null;
+  b: { seconds: number; isEstimated: boolean } | null;
+}
+
+export interface NamedStart {
+  name: string;
+  seconds: number;
+}
+
+export interface FellBehind {
+  side: "A" | "B";
+  lostSeconds: number;
+  /** Null for the game's start. */
+  from: string | null;
+  to: string;
+  /** The span on each side's own clock. */
+  aWindow: [number, number];
+  bWindow: [number, number];
+  a: PaceSide;
+  b: PaceSide;
+}
+
+/** One side's macro within its own window. */
+export interface PaceSide {
+  supplyBlockedSeconds: number;
+  /** Share (0–1) of town hall time not making workers; Zerg: Hatchery time at 3+ larvae. */
+  productionIdleShare: number | null;
+  averageBank: number | null;
+  /** At the window's start. */
+  workers: number;
+}
+
+export const compareBuilds = (a: GameRef, aPlayerId: number, b: GameRef, bPlayerId: number) =>
+  invoke<BuildDiff>("compare_builds", { a, aPlayerId, b, bPlayerId });
+
 export interface PlannedBuild {
   /** Null when neither picked nor recorded live. */
   buildId: string | null;

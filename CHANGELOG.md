@@ -5,6 +5,15 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Build differences on the compare page. The two builds are lined up item by item (your second Gateway
+  next to their second Gateway) with how much later or earlier each came; units are hidden until you tick
+  "Units too", and "Side by side" still shows both build orders as before. Above the charts: where the
+  builds split ("Builds split at 2:50: A made Phoenix, B made Void Ray") and where one side fell behind on
+  the bases and tech both took ("A fell 68 s behind between Cybernetics Core and Fleet Beacon"), with each
+  side's supply blocks, town hall idle, bank and workers over that stretch. The workers, supply and bank
+  charts are now tabs, one at a time, so the page needs less scrolling.
+- "Compare with…" also lists pro games of the same matchup, and games that opened like this one come
+  first. A pro game or replay file opens from the player of your race.
 - Idle army production. When "Decided" says you banked, it now says why: "you had 1,400 unspent to
   their 300, your production idle 79 % of the time" (spend it), or "…, with your production busy: you
   needed more" (build more Gateways or Barracks). The game page timeline has a "Production idle" lane,

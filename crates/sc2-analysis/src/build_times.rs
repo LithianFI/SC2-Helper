@@ -202,6 +202,15 @@ pub const STRUCTURES: &[&str] = &[
 ];
 
 /// Replay names that count as another for matching (a gas on a rich geyser is still a gas).
+/// Structures that only come from morphing another, so the replay records them as made.
+pub const STRUCTURE_MORPHS: &[&str] = &[
+    "OrbitalCommand",
+    "PlanetaryFortress",
+    "Lair",
+    "Hive",
+    "GreaterSpire",
+];
+
 pub const ALIASES: &[(&str, &str)] = &[
     ("AssimilatorRich", "Assimilator"),
     ("RefineryRich", "Refinery"),

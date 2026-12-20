@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { gameDetail, type GameDetail, type GamePhases, type GameRef, type GameTime, type MatchupTargets } from "./api";
+  import { compareBuilds, gameDetail, type BuildDiff, type GameDetail, type GamePhases, type GameRef, type GameTime, type MatchupTargets } from "./api";
   import GameTimePicker from "./GameTimePicker.svelte";
   import BuildTable from "./BuildTable.svelte";
+  import BuildDiffSummary from "./BuildDiffSummary.svelte";
+  import BuildDiffTable from "./BuildDiffTable.svelte";
   import TagChips from "./TagChips.svelte";
   import TimeChart from "./TimeChart.svelte";
   import ErrorNote from "./ErrorNote.svelte";
@@ -37,6 +39,23 @@
 
   let details = $state<(GameDetail | null)[]>([null, null]);
   let loadError = $state<Failure | null>(null);
+  let diff = $state<BuildDiff | null>(null);
+  let diffError = $state<Failure | null>(null);
+  /** Answers to older requests (the shown player changed since) are dropped. */
+  let diffRequest = 0;
+  let buildView = $state<"lined" | "sideBySide">("lined");
+
+  /** One chart at a time, so the page needs no scrolling to reach them. */
+  const CHARTS: { tab: string; title: string; pick: (detail: GameDetail) => number[] }[] = [
+    { tab: "Workers", title: "Workers", pick: (detail) => detail.series.workers },
+    { tab: "Supply used", title: "Supply used", pick: (detail) => detail.series.supplyUsed },
+    {
+      tab: "Bank",
+      title: "Bank (minerals + gas)",
+      pick: (detail) => detail.series.minerals.map((minerals, index) => minerals + detail.series.vespene[index]),
+    },
+  ];
+  let chartIndex = $state(0);
 
   const span = $derived(timeFilter === null ? WHOLE_GAME : minuteSpan(timeFilter.time, timeFilter.phases));
   const colors = $derived([CHART.accent, CHART.compareSecond]);
@@ -77,6 +96,40 @@
     );
   }
 
+  /** Side B from a player of A's race when no player was asked for: a pro game or a file
+   * otherwise opens from whoever won or played first. */
+  function sameRaceView(first: GameDetail, second: GameDetail): Promise<GameDetail> {
+    if (sides[1].playerId !== null || second.race === first.race) return Promise.resolve(second);
+    const match = second.players.find((player) => player.race === first.race);
+    return match === undefined ? Promise.resolve(second) : gameDetail(sides[1].game, match.playerId);
+  }
+
+  async function loadBoth() {
+    try {
+      const [first, second] = await Promise.all(sides.map((side) => gameDetail(side.game, side.playerId)));
+      details = [first, await sameRaceView(first, second)];
+    } catch (error) {
+      loadError = describeFailure("Could not load a game to compare.", error);
+    }
+  }
+
+  // Again whenever either side shows another player.
+  $effect(() => {
+    if (loaded === null) return;
+    const [first, second] = loaded;
+    const request = ++diffRequest;
+    diff = null;
+    diffError = null;
+    compareBuilds(sides[0].game, first.playerId, sides[1].game, second.playerId).then(
+      (result) => {
+        if (request === diffRequest) diff = result;
+      },
+      (error) => {
+        if (request === diffRequest) diffError = describeFailure("Could not compare the builds.", error);
+      },
+    );
+  });
+
   /** Which side's value is the better one; null when they're even or either is missing. */
   function betterSide(metric: TrendMetric, values: (number | null)[]): number | null {
     const [first, second] = values;
@@ -85,7 +138,7 @@
     return result === "same" ? null : result === "better" ? 0 : 1;
   }
 
-  onMount(() => sides.forEach((side, index) => load(index, side.playerId)));
+  onMount(loadBoth);
 </script>
 
 <main>
@@ -133,6 +186,11 @@
 
     <div class="layout">
       <div class="charts">
+        {#if diffError}
+          <ErrorNote failure={diffError} />
+        {:else if diff !== null}
+          <BuildDiffSummary {diff} {colors} races={loaded.map((detail) => detail.race)} />
+        {/if}
         <section class="panel figures" aria-label="Figures of both games">
           <table class="data-table">
             <thead>
@@ -154,23 +212,57 @@
             </tbody>
           </table>
         </section>
-        {@render chart("Workers", (detail) => detail.series.workers)}
-        {@render chart("Supply used", (detail) => detail.series.supplyUsed)}
-        {@render chart("Bank (minerals + gas)", (detail) =>
-          detail.series.minerals.map((minerals, index) => minerals + detail.series.vespene[index]),
-        )}
+        <div class="tab-strip" role="tablist" aria-label="Chart">
+          {#each CHARTS as { tab }, index (tab)}
+            <button
+              role="tab"
+              class:active={chartIndex === index}
+              aria-selected={chartIndex === index}
+              onclick={() => (chartIndex = index)}>{tab}</button
+            >
+          {/each}
+        </div>
+        {@render chart(CHARTS[chartIndex].title, CHARTS[chartIndex].pick)}
       </div>
 
-      <!-- One scroll for both builds, so they stay side by side. -->
       <div class="builds">
-        {#each loaded as detail, index (index)}
-          <section class="build panel" aria-label="Build order of {SIDE_NAMES[index]}">
-            <h3 class="heading" title={detail.playerName} style:color={colors[index]}>
-              {SIDE_NAMES[index]} · {detail.playerName}
-            </h3>
-            <BuildTable steps={detail.build} />
-          </section>
-        {/each}
+        <div class="tab-strip" role="tablist">
+          <button
+            role="tab"
+            class:active={buildView === "lined"}
+            aria-selected={buildView === "lined"}
+            onclick={() => (buildView = "lined")}>Lined up</button
+          >
+          <button
+            role="tab"
+            class:active={buildView === "sideBySide"}
+            aria-selected={buildView === "sideBySide"}
+            onclick={() => (buildView = "sideBySide")}>Side by side</button
+          >
+        </div>
+        <!-- One scroll for both builds, so they stay side by side. -->
+        <div class="builds-scroll">
+          {#if buildView === "lined"}
+            <section class="build panel" aria-label="Both builds lined up">
+              {#if diff !== null}
+                <BuildDiffTable rows={diff.rows} {colors} />
+              {:else if diffError === null}
+                <p class="muted">Loading…</p>
+              {/if}
+            </section>
+          {:else}
+            <div class="side-by-side">
+              {#each loaded as detail, index (index)}
+                <section class="build panel" aria-label="Build order of {SIDE_NAMES[index]}">
+                  <h3 class="heading" title={detail.playerName} style:color={colors[index]}>
+                    {SIDE_NAMES[index]} · {detail.playerName}
+                  </h3>
+                  <BuildTable steps={detail.build} />
+                </section>
+              {/each}
+            </div>
+          {/if}
+        </div>
       </div>
     </div>
   {/if}
@@ -178,18 +270,20 @@
 
 {#snippet chart(title: string, pick: (detail: GameDetail) => number[])}
   {#if loaded !== null}
-    <!-- Charts draw once, so a new view means a new chart. -->
+    <!-- Charts draw once, so a new view or another chart means a new chart. -->
     {#key loaded}
-      <TimeChart
-        {title}
-        height={CHART_HEIGHT}
-        {seconds}
-        lines={loaded.map((detail, index) => ({
-          label: `${SIDE_NAMES[index]} ${detail.playerName}`,
-          values: padded(pick(detail)),
-          color: colors[index],
-        }))}
-      />
+      {#key chartIndex}
+        <TimeChart
+          {title}
+          height={CHART_HEIGHT}
+          {seconds}
+          lines={loaded.map((detail, index) => ({
+            label: `${SIDE_NAMES[index]} ${detail.playerName}`,
+            values: padded(pick(detail)),
+            color: colors[index],
+          }))}
+        />
+      {/key}
     {/key}
   {/if}
 {/snippet}
@@ -260,10 +354,19 @@
     position: sticky;
     top: calc(var(--header-height) + var(--space-3));
     max-height: calc(100vh - var(--header-height) - 2 * var(--space-3));
+    width: calc(2 * var(--build-column) + var(--space-3));
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    --build-column: 250px;
+  }
+  .builds-scroll {
     overflow-y: auto;
+    min-height: 0;
+  }
+  .side-by-side {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 250px;
+    grid-template-columns: repeat(2, var(--build-column));
     gap: var(--space-3);
     align-items: start;
   }

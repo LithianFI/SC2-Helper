@@ -75,8 +75,8 @@
   const targets = $derived(workerTargets.find((entry) => entry.matchup === detail?.matchup)?.targets ?? []);
   let isSavingBuild = $state(false);
   let isPickingCompare = $state(false);
-  /** The game this one is being compared with; the compare page shows while set. */
-  let comparedGame = $state<GameRef | null>(null);
+  /** The game this one is being compared with, and whose view; the compare page shows while set. */
+  let comparedGame = $state<{ game: GameRef; playerId: number | null } | null>(null);
   let loadError = $state<Failure | null>(null);
   /** This game's opponents as the opponent database knows them (own games only). */
   let opponents = $state<OpponentRow[]>([]);
@@ -194,7 +194,7 @@
   <ComparePage
     sides={[
       { game, playerId: detail.playerId },
-      { game: comparedGame, playerId: null },
+      comparedGame,
     ]}
     backLabel="Game"
     onBack={() => (comparedGame = null)}
@@ -324,9 +324,10 @@
         games={compareChoices}
         currentId={storedId(game)}
         matchup={detail.matchup}
-        onPick={(picked) => {
+        openings={detail.tags.filter((tag) => tag.isOwn).map((tag) => tag.name)}
+        onPick={(picked, playerId) => {
           isPickingCompare = false;
-          comparedGame = picked;
+          comparedGame = { game: picked, playerId };
         }}
         onClose={() => (isPickingCompare = false)}
       />

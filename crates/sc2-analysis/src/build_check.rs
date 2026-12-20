@@ -115,6 +115,8 @@ pub struct StartedItem {
     pub start_seconds: f64,
     /// Worked out from a finish time (no Chrono assumed), so possibly a little early.
     pub is_estimated: bool,
+    /// Research or an upgrade, rather than a unit or structure.
+    pub is_research: bool,
 }
 
 /// The items of the build this module knows, by start time.
@@ -129,6 +131,7 @@ pub fn started_items(build: &PlayerBuild, evidence: &StartEvidence) -> Vec<Start
                 name,
                 start_seconds: start.seconds,
                 is_estimated: start.is_estimated,
+                is_research: step.kind == BuildStepKind::Researched,
             })
         })
         .collect();

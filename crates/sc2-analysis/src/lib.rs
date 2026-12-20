@@ -2,6 +2,7 @@
 
 mod abilities;
 mod build_check;
+mod build_diff;
 mod build_draft;
 mod build_times;
 mod chrono;
@@ -22,6 +23,10 @@ mod workers;
 pub use build_check::{
     PlannedStep, ResearchCommand, StartEvidence, StartedItem, StepCheck, StepStart, check_build,
     known_name, known_names, started_items, step_start,
+};
+pub use build_diff::{
+    BuildDiff, BuildSide, BuildSplit, DiffRow, FellBehind, ItemKind, PaceContext, PaceSide, Side,
+    build_diff, pace_context,
 };
 pub use build_draft::{DraftItem, DraftStep, chrono_text, draft_build, readable_name};
 pub use chrono::{ChronoCast, ChronoMinute, ChronoUsage};
