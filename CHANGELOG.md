@@ -85,6 +85,9 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.
 
 ### Fixed
+- Chrono Boost is now recognised in replays from before game build 97563 (most pro replay packs), so Chrono
+  stats, Benchmarks and the start times of trained units are right for those games too. Your games are
+  re-analysed once.
 - Games from a non-English StarCraft II client showed the players' race as "Unknown", which broke their
   matchup, filters and benchmarks. Races are now read from each player's starting town hall; your games are
   re-analysed once.

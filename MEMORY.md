@@ -72,6 +72,8 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
 - Stats snapshot every 160 loops from loop 1, duplicates at the end. Unit tag = (index << 18) | recycle.
   `UnitDied` covers morphs (no killer) and cancels (killer = owner); killer unit tag kept as `UnitLife.killer`.
 - Structures/warp-ins = `UnitInit`, trained = `UnitBorn`, morphs only `UnitTypeChange` at the finish.
+- Chrono Boost ability id 722 (≥87702), 723 (≥93333), 724 (≥97425); older unknown. Research ids only
+  verified ≥97563 (older may have shifted too; unchecked).
 - Research = (ability id, command index) per building (`abilities.rs`). Rapid-fire casts are
   `CmdUpdateTargetUnit` without ability: use the user's last Cmd. Injects are often commandless (autocast).
 - MMR is not in init data; `replay.gamemetadata.json` `Players[].MMR` = rating going in. Customs/vs AI repeat the
