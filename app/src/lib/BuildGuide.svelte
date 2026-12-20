@@ -23,7 +23,7 @@
     currentStepIndex,
     upcomingReminder as reminderAt,
   } from "./buildProgress";
-  import { gameTime } from "./format";
+  import { gameTime, stepWhen } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
 
@@ -78,6 +78,8 @@
   const nextStep = $derived(build?.steps[currentIndex + 1] ?? null);
   const upcomingReminder = $derived(reminderAt([...(build?.reminders ?? []), ...general], clock));
   const stepAfterNext = $derived(build?.steps[currentIndex + 2] ?? null);
+  /** Builds without supplies get no empty column. */
+  const hasSupply = $derived(build?.steps.some((step) => step.supply !== null) ?? false);
 
   async function load() {
     try {
@@ -250,10 +252,10 @@
           <div class="next-step" aria-live="polite">{nextStep.text}</div>
           <div>
             <span class="next-in">in {Math.max(0, Math.ceil(nextStep.atSeconds - clock))}s</span>
-            <span class="muted">at {gameTime(nextStep.atSeconds)}</span>
+            <span class="muted">at {stepWhen(nextStep.atSeconds, nextStep.supply)}</span>
           </div>
           {#if stepAfterNext}
-            <div class="muted">Then {stepAfterNext.text} at {gameTime(stepAfterNext.atSeconds)}</div>
+            <div class="muted">Then {stepAfterNext.text} at {stepWhen(stepAfterNext.atSeconds, stepAfterNext.supply)}</div>
           {/if}
         {:else}
           <div class="next-step">Build order done</div>
@@ -264,7 +266,9 @@
     <ol class="panel" bind:this={list}>
       {#each build.steps as step, index (index)}
         <li class={stepClass(index, step.atSeconds)}>
-          <span class="time">{gameTime(step.atSeconds)}</span>{step.text}
+          <span class="time">{gameTime(step.atSeconds)}</span>{#if hasSupply}<span class="supply"
+              >{step.supply ?? ""}</span
+            >{/if}{step.text}
           {#if stepClass(index, step.atSeconds) === "soon"}<span class="chip soon-tag">soon</span>{/if}
         </li>
       {/each}
@@ -356,6 +360,11 @@
     display: inline-block;
     width: 48px;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .supply {
+    display: inline-block;
+    width: 32px;
     font-variant-numeric: tabular-nums;
   }
   .done {

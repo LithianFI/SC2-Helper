@@ -23,13 +23,15 @@ const AXIS_STEP_SECONDS = 5 * 60;
 /** Everything the game page shows, plus the list's metrics for own games. */
 export function gameJson(detail: GameDetail, row: GameRow | null, tiles: TileSpec[]): string {
   const figures = tiles.map(({ label, group, value, detail: extra }) => ({ label, group, value, detail: extra }));
+  // Left out: every unit's life, for scrubbing on the page; it would make the file many times larger.
+  const { gameState: _gameState, ...game } = detail;
   const exported = {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     exportedAtUnix: Math.floor(Date.now() / 1000),
     figures,
     metrics: row,
-    game: detail,
+    game,
   };
   return JSON.stringify(exported, null, 2);
 }

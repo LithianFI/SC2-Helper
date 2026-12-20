@@ -9,6 +9,7 @@
 <script lang="ts">
   import type { TimeRange } from "./api";
   import { gameTime } from "./format";
+  import { useTimeCursor } from "./timeCursor";
 
   let { durationSeconds, lanes }: { durationSeconds: number; lanes: TimelineLane[] } = $props();
 
@@ -18,6 +19,16 @@
   const ticks = $derived(
     Array.from({ length: Math.floor(durationSeconds / TICK_SECONDS) + 1 }, (_, index) => index * TICK_SECONDS),
   );
+
+  /** The game page's moment: marked on every lane, moved by a click on one. */
+  const cursor = useTimeCursor();
+
+  function pick(event: MouseEvent) {
+    if (cursor === null) return;
+    const track = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const share = Math.min(Math.max((event.clientX - track.left) / track.width, 0), 1);
+    cursor.seconds = Math.round(share * durationSeconds);
+  }
 
   const position = (seconds: number) => `${(seconds / durationSeconds) * PERCENT}%`;
   const width = (range: TimeRange) => `${((range.endSeconds - range.startSeconds) / durationSeconds) * PERCENT}%`;
@@ -29,7 +40,9 @@
   {#each lanes as lane (lane.label)}
     <div class="lane">
       <span class="label">{lane.label}</span>
-      <div class="track">
+      <!-- Keyboard users move the moment with the game state's slider. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="track" class:pickable={cursor !== null} onclick={pick}>
         {#each lane.ranges as range, index (index)}
           <span
             class="range"
@@ -39,6 +52,7 @@
             title={describe(range)}
           ></span>
         {/each}
+        {#if cursor !== null}<span class="cursor" style:left={position(cursor.seconds)}></span>{/if}
       </div>
     </div>
   {/each}
@@ -85,6 +99,17 @@
     min-width: 2px;
     opacity: 0.75;
     border-radius: 2px;
+  }
+  .pickable {
+    cursor: pointer;
+  }
+  .cursor {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    width: 1px;
+    background: var(--time-cursor);
+    pointer-events: none;
   }
   .tick {
     position: absolute;

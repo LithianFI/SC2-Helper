@@ -51,6 +51,9 @@ export const CHART = {
   get fightBand() {
     return cssColor("--fight-band");
   },
+  get timeCursor() {
+    return cssColor("--time-cursor");
+  },
   get compareSecond() {
     return cssColor("--compare-second");
   },

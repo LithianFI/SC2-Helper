@@ -6,7 +6,7 @@ use crate::cues::CueControl;
 use crate::detail::shown_player;
 use crate::library::Library;
 use sc2_analysis::{
-    PlannedStep, StepCheck, check_build, known_names, start_evidence, started_items,
+    PlannedStep, StepCheck, check_build, known_names, start_evidence, started_items, supply_count,
 };
 use sc2_live::{
     BuildOrder, NewBuild, NewBuildStep, Reminder, delete_build as delete_build_file, is_matchup,
@@ -263,6 +263,7 @@ pub struct BuildStepView {
     /// What the step is checked against: the file's `unit`, else taken from the text.
     pub unit: String,
     pub count: u32,
+    pub supply: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -288,6 +289,7 @@ fn build_view(build: BuildOrder) -> BuildView {
                 say: step.say,
                 unit: step.unit,
                 count: step.count,
+                supply: step.supply,
             })
             .collect(),
         reminders: build
@@ -367,10 +369,14 @@ pub struct StepEdit {
     pub say: String,
     pub unit: String,
     pub count: u32,
+    /// Empty in the form means none.
+    pub supply: Option<u32>,
 }
 
 /// Longer builds are refused: a mistyped time, not a build order.
 const MAX_STEP_SECONDS: f64 = 60.0 * 60.0;
+/// The game's supply limit; a step's supply can't be past it.
+const MAX_STEP_SUPPLY: u32 = 200;
 
 /// Checks the edit and turns it into what the file holds.
 fn new_build(edit: BuildEdit) -> Result<NewBuild, String> {
@@ -390,12 +396,18 @@ fn new_build(edit: BuildEdit) -> Result<NewBuild, String> {
         if step.count == 0 {
             return Err(format!("step {number}: the count must be at least 1"));
         }
+        if step.supply.is_some_and(|supply| supply > MAX_STEP_SUPPLY) {
+            return Err(format!(
+                "step {number}: the supply can be at most {MAX_STEP_SUPPLY}"
+            ));
+        }
         steps.push(NewBuildStep::edited(
             step.at_seconds,
             &step.text,
             &step.say,
             &step.unit,
             step.count,
+            step.supply,
         ));
     }
     steps.sort_by(|a, b| a.at_seconds.total_cmp(&b.at_seconds));
@@ -489,6 +501,8 @@ pub fn known_build_units() -> Vec<&'static str> {
 #[serde(rename_all = "camelCase")]
 pub struct StepCheckView {
     pub planned_seconds: f64,
+    /// The build's supply for the step, if it gives one.
+    pub planned_supply: Option<u32>,
     pub text: String,
     pub count: u32,
     pub is_checked: bool,
@@ -496,6 +510,8 @@ pub struct StepCheckView {
     pub actual_seconds: Option<f64>,
     pub found: u32,
     pub is_estimated: bool,
+    /// Supply used when the first one started.
+    pub actual_supply: Option<u32>,
 }
 
 /// Planned vs actual: each step of the build against the game's replay.
@@ -532,7 +548,8 @@ pub fn compare_build(
         })
         .collect();
     let evidence = start_evidence(&replay, player.player_id);
-    let checks = check_build(&planned, &started_items(actual, &evidence));
+    let supply = supply_count(&replay.units, player.player_id, &evidence);
+    let checks = check_build(&planned, &started_items(actual, &evidence, &supply));
     Ok(build
         .steps
         .into_iter()
@@ -597,22 +614,31 @@ pub fn pick_game_build(
 }
 
 fn step_check_view(step: sc2_live::BuildOrderStep, check: StepCheck) -> StepCheckView {
-    let (is_checked, actual_seconds, found, is_estimated) = match check {
-        StepCheck::NotChecked => (false, None, 0, false),
+    let (is_checked, actual_seconds, found, is_estimated, actual_supply) = match check {
+        StepCheck::NotChecked => (false, None, 0, false, None),
         StepCheck::Checked {
             actual_start_seconds,
             found,
             is_estimated,
-        } => (true, actual_start_seconds, found, is_estimated),
+            actual_supply,
+        } => (
+            true,
+            actual_start_seconds,
+            found,
+            is_estimated,
+            actual_supply,
+        ),
     };
     StepCheckView {
         planned_seconds: step.at_seconds,
+        planned_supply: step.supply,
         text: step.text,
         count: step.count,
         is_checked,
         actual_seconds,
         found,
         is_estimated,
+        actual_supply,
     }
 }
 

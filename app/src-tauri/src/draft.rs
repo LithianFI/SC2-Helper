@@ -6,7 +6,7 @@ use crate::commands::{GameRef, default_player, load_game};
 use crate::detail::{opponent_names, shown_player};
 use crate::library::Library;
 use sc2_analysis::{
-    DraftItem, DraftStep, chrono_casts, draft_build, start_evidence, started_items,
+    DraftItem, DraftStep, chrono_casts, draft_build, start_evidence, started_items, supply_count,
 };
 use sc2_live::{NewBuild, NewBuildStep, save_new_build};
 use sc2_model::{Player, Race, Replay};
@@ -48,6 +48,7 @@ pub struct DraftStepView {
     pub at_seconds: f64,
     pub text: String,
     pub is_estimated: bool,
+    pub supply: Option<u32>,
 }
 
 /// The draft for `player_id`, or for the page's player (else the first one with a known
@@ -158,7 +159,9 @@ fn draft(
     } else {
         Vec::new()
     };
-    let items = started_items(build, &start_evidence(replay, player.player_id));
+    let evidence = start_evidence(replay, player.player_id);
+    let supply = supply_count(&replay.units, player.player_id, &evidence);
+    let items = started_items(build, &evidence, &supply);
     Ok(draft_build(&items, &chrono, cutoff_seconds))
 }
 
@@ -184,6 +187,7 @@ fn draft_step_view(step: &DraftStep) -> DraftStepView {
         at_seconds: step.at_seconds,
         text: step.text(),
         is_estimated: step.is_estimated,
+        supply: step.supply,
     }
 }
 
@@ -202,5 +206,6 @@ fn new_build_step(step: &DraftStep) -> NewBuildStep {
             DraftItem::Unit(_) => (step.count > 1).then_some(step.count),
             DraftItem::Chrono(_) => None,
         },
+        supply: step.supply,
     }
 }

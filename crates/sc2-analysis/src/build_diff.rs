@@ -328,6 +328,7 @@ mod tests {
             start_seconds,
             is_estimated: false,
             is_research: false,
+            supply: 0,
         }
     }
 

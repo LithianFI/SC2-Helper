@@ -24,6 +24,8 @@ pub struct DraftStep {
     pub count: u32,
     /// The start time was worked out from a finish time; see [`StartedItem::is_estimated`].
     pub is_estimated: bool,
+    /// Supply used when the first one started; `None` for Chrono Boosts, which take none.
+    pub supply: Option<u32>,
 }
 
 impl DraftStep {
@@ -61,12 +63,14 @@ pub fn draft_build(
         item: DraftItem::Unit(item.name),
         count: 1,
         is_estimated: item.is_estimated,
+        supply: Some(item.supply),
     });
     let casts = chrono.iter().map(|cast| DraftStep {
         at_seconds: cast.at.as_seconds(),
         item: DraftItem::Chrono(cast.target.clone()),
         count: 1,
         is_estimated: false,
+        supply: None,
     });
     let mut singles: Vec<DraftStep> = units
         .chain(casts)
@@ -126,7 +130,11 @@ mod tests {
 
     /// The game's started items, without research commands.
     fn build(steps: &[(f64, BuildStepKind, &str)]) -> Vec<StartedItem> {
-        started_items(&player_build(steps), &crate::StartEvidence::default())
+        started_items(
+            &player_build(steps),
+            &crate::StartEvidence::default(),
+            &crate::SupplyCount::default(),
+        )
     }
 
     fn player_build(steps: &[(f64, BuildStepKind, &str)]) -> PlayerBuild {

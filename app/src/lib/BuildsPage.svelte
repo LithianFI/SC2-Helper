@@ -318,6 +318,7 @@
           <table class="data-table">
             <colgroup>
               <col class="time-column" />
+              <col class="supply-column" />
               <col />
               <col class="say-column" />
               <col class="unit-column" />
@@ -327,6 +328,12 @@
             <thead>
               <tr>
                 <th><span class="nowrap">Time<Info label="Time" text="Steps are sorted by time when saved." /></span></th>
+                <th>
+                  <span class="nowrap">Supply<Info
+                    label="Supply"
+                    text="Optional: your supply when you start the step, e.g. 14 for “14 Pylon”. Shown in Live and on the overlay, not spoken."
+                  /></span>
+                </th>
                 <th>Text</th>
                 <th><span class="nowrap">Say<Info label="Say" text="Spoken instead of the text, if set." /></span></th>
                 <th>
@@ -345,6 +352,7 @@
                 {@const isUnchecked = step.text.trim() !== "" && !isChecked}
                 <tr class:invalid={stepProblem(step) !== null}>
                   <td><input bind:value={step.time} placeholder="m:ss" /></td>
+                  <td><input bind:value={step.supply} inputmode="numeric" /></td>
                   <td><input bind:value={step.text} /></td>
                   <td><input bind:value={step.say} /></td>
                   <td class="unit-cell">
@@ -499,6 +507,9 @@
   }
   .time-column {
     width: 5.5em;
+  }
+  .supply-column {
+    width: 5em;
   }
   .say-column {
     width: 22%;

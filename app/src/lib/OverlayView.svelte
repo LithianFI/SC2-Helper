@@ -14,7 +14,7 @@
   } from "./api";
   import { SOON_SECONDS, chooseBuild, currentStepIndex, upcomingReminder } from "./buildProgress";
   import { describeFailure, type Failure } from "./errors";
-  import { gameTime } from "./format";
+  import { gameTime, stepWhen } from "./format";
 
   let live = $state<LiveView | null>(null);
   let builds = $state<BuildsView | null>(null);
@@ -80,10 +80,10 @@
     <div class="next" class:soon={nextStep.atSeconds - clock <= SOON_SECONDS}>{nextStep.text}</div>
     <div class="when">
       <span class="in">in {Math.max(0, Math.ceil(nextStep.atSeconds - clock))}s</span>
-      <span class="muted">at {gameTime(nextStep.atSeconds)}</span>
+      <span class="muted">at {stepWhen(nextStep.atSeconds, nextStep.supply)}</span>
     </div>
     {#if stepAfterNext}
-      <div class="then muted">Then {stepAfterNext.text} at {gameTime(stepAfterNext.atSeconds)}</div>
+      <div class="then muted">Then {stepAfterNext.text} at {stepWhen(stepAfterNext.atSeconds, stepAfterNext.supply)}</div>
     {/if}
   {:else}
     <div class="next">Build order done</div>

@@ -13,6 +13,7 @@
         <td class="time" title={step.isEstimated ? "Estimated from when it finished" : "Started"}
           >{step.isEstimated ? "≈" : ""}{gameTime(step.seconds)}</td
         >
+        <td class="supply" title={step.supply === null ? "" : "Supply when it started"}>{step.supply ?? ""}</td>
         <td>{step.name}</td>
         <td class="done" title="Finished">
           {step.finishedSeconds === null ? "" : `done ${gameTime(step.finishedSeconds)}`}
@@ -35,6 +36,10 @@
   .time {
     width: 52px;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .supply {
+    width: 32px;
     font-variant-numeric: tabular-nums;
   }
   .researched td:last-child {

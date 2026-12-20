@@ -47,8 +47,8 @@
       {@const seconds = gap(row)}
       <tr class={row.kind} class:only={seconds === null}>
         <td>{row.name}</td>
-        <td class="num">{time(row.a)}</td>
-        <td class="num">{time(row.b)}</td>
+        <td class="num">{@render start(row.a)}</td>
+        <td class="num">{@render start(row.b)}</td>
         <td class="num gap" class:notable={seconds !== null && Math.abs(seconds) >= NOTABLE_GAP_SECONDS}>
           {gapText(row)}
         </td>
@@ -59,6 +59,11 @@
   </tbody>
 </table>
 
+{#snippet start(side: BuildDiffRow["a"])}
+  {#if side !== null}<span class="supply" title="Supply when it started">{side.supply}</span>{/if}
+  {time(side)}
+{/snippet}
+
 <style>
   .units {
     display: flex;
@@ -68,6 +73,10 @@
   }
   .research td:first-child {
     color: var(--accent);
+  }
+  .supply {
+    color: var(--muted);
+    margin-right: var(--space-1);
   }
   .gap {
     color: var(--muted);

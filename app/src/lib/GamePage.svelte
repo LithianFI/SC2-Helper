@@ -33,6 +33,8 @@
   import ArmySection from "./ArmySection.svelte";
   import Timeline from "./Timeline.svelte";
   import PlanCheck from "./PlanCheck.svelte";
+  import GameStateSection from "./GameStateSection.svelte";
+  import { provideTimeCursor } from "./timeCursor";
   import { CHART } from "./theme";
   import { TILE_GROUPS, gameTiles } from "./gameTiles";
   import StatTile from "./StatTile.svelte";
@@ -89,6 +91,17 @@
   );
 
   const CHART_HEIGHT = 160;
+  /** The game state opens here: past the opening, with armies out in most games. */
+  const STATE_START_SECONDS = 300;
+
+  /** The moment the game state shows, marked on the timeline and charts. */
+  const timeCursor = $state({ seconds: STATE_START_SECONDS });
+  provideTimeCursor(timeCursor);
+  $effect(() => {
+    if (detail !== null && timeCursor.seconds > detail.durationSeconds) {
+      timeCursor.seconds = Math.floor(detail.durationSeconds);
+    }
+  });
   const SECONDS_PER_MINUTE = 60;
   const MESSAGE_MILLISECONDS = 5000;
   const EXPORT_FILTERS: Record<ExportKind, { name: string; extensions: string[] }> = {
@@ -353,6 +366,7 @@
               : []),
           ]}
         />
+        <GameStateSection players={detail.gameState} durationSeconds={detail.durationSeconds} cursor={timeCursor} />
         {#key detail.playerId}
           <PlanCheck {game} playerId={detail.playerId} matchup={detail.matchup} />
         {/key}

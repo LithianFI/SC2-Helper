@@ -211,6 +211,8 @@ export interface BuildStepRow {
   /** "chrono" is a Chrono Boost cast; its name says on what. */
   kind: "started" | "produced" | "researched" | "chrono";
   name: string;
+  /** Supply used when it started ("14 Pylon"); null for Chrono Boosts. */
+  supply: number | null;
 }
 
 /** Equal-length columns, one entry per stats snapshot (~7 s apart). */
@@ -343,8 +345,34 @@ export interface GameDetail {
   secondBaseSeconds: number | null;
   thirdBaseSeconds: number | null;
   tags: OpeningTag[];
+  /** What each player had at any moment, the shown player's team first. */
+  gameState: PlayerState[];
   /** The shown player's figures as the lists have them, worked out from the replay; `id` is 0. */
   record: GameRecord;
+}
+
+/** One player's units, structures and upgrades over the game, to read any moment off. */
+export interface PlayerState {
+  playerId: number;
+  name: string;
+  race: string;
+  entries: StateEntry[];
+  /** Supply used from each time on, as `[seconds, supply]` steps in time order. */
+  supply: [number, number][];
+  /** The supply cap from each time on, as `[seconds, cap]` steps in time order. */
+  cap: [number, number][];
+  /** Unspent resources at each stats snapshot (~7 s apart). */
+  bank: { seconds: number; minerals: number; vespene: number }[];
+}
+
+export interface StateEntry {
+  name: string;
+  kind: "worker" | "unit" | "structure" | "upgrade";
+  startedSeconds: number;
+  /** Null if it never finished. */
+  finishedSeconds: number | null;
+  /** Null if it lasted to the end. */
+  endedSeconds: number | null;
 }
 
 /** From `playerId`'s view if given; see `GameDetail.playerId`. */
@@ -415,6 +443,8 @@ export interface BuildStep {
   /** What the step is checked against: the file's unit, else taken from the text. */
   unit: string;
   count: number;
+  /** Supply to start it at, if the build says. */
+  supply: number | null;
 }
 
 export interface Build {
@@ -454,7 +484,14 @@ export interface BuildEdit {
   name: string;
   notes: string;
   maps: string[];
-  steps: { atSeconds: number; text: string; say: string; unit: string; count: number }[];
+  steps: {
+    atSeconds: number;
+    text: string;
+    say: string;
+    unit: string;
+    count: number;
+    supply: number | null;
+  }[];
   reminders: Reminder[];
 }
 
@@ -499,6 +536,10 @@ export interface StepCheck {
   found: number;
   /** The start was worked out from a finish time (trained units, research). */
   isEstimated: boolean;
+  /** Supply used when the first one started. */
+  actualSupply: number | null;
+  /** The build's supply for the step, if it gives one. */
+  plannedSupply: number | null;
 }
 
 export const compareBuild = (game: GameRef, buildId: string, playerId: number) =>
@@ -519,8 +560,15 @@ export interface BuildDiffRow {
   name: string;
   kind: "structure" | "research" | "unit";
   /** Null where that side made fewer. */
-  a: { seconds: number; isEstimated: boolean } | null;
-  b: { seconds: number; isEstimated: boolean } | null;
+  a: DiffStart | null;
+  b: DiffStart | null;
+}
+
+export interface DiffStart {
+  seconds: number;
+  isEstimated: boolean;
+  /** Supply used when it started. */
+  supply: number;
 }
 
 export interface NamedStart {
@@ -657,7 +705,7 @@ export interface BuildDraft {
   /** Suggested; the user may change it before saving. */
   name: string;
   notes: string;
-  steps: { atSeconds: number; text: string; isEstimated: boolean }[];
+  steps: { atSeconds: number; text: string; isEstimated: boolean; supply: number | null }[];
 }
 
 /** `playerId` null: the page's player, else the first with a known race. */

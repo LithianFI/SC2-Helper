@@ -5,6 +5,17 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Game state on the game page, below the timeline: scrub to any moment and see what each player had —
+  supply and cap, workers, bank, units, structures and upgrades, with what was being made ("Stalker 6 +2",
+  "Gateway 3 +1", research under way). It's read from the replay, so the opponent's army and tech show as
+  well as yours. The timeline and charts mark the moment, and a click on them jumps there; ← and →
+  step a second (Shift: ten seconds).
+- Supply counts in build orders, as pros write them ("14 Pylon", "17 Pool"): on the game page's builds,
+  the compare page's build differences, "Planned vs actual" (planned and actual supply) and drafts saved
+  from a replay. Counted from the replay's units, it matches the game's own supply count in 95–97 % of
+  checks; a Zerg structure shows the supply you had when you placed it, its Drone still counted. Build
+  files take an optional `supply` per step, with a Supply column in the Builds editor; Live and the overlay
+  show it ("at 0:18 · 14 supply"), cues don't speak it.
 - Build differences on the compare page. The two builds are lined up item by item (your second Gateway
   next to their second Gateway) with how much later or earlier each came; units are hidden until you tick
   "Units too", and "Side by side" still shows both build orders as before. Above the charts: where the

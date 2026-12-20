@@ -20,8 +20,10 @@
   import uPlot from "uplot";
   import "uplot/dist/uPlot.min.css";
   import type { TimeRange } from "./api";
+  import type { TimeCursor } from "./timeCursor";
   import { gameTime } from "./format";
   import { CHART } from "./theme";
+  import { useTimeCursor } from "./timeCursor";
 
   let {
     title,
@@ -36,6 +38,36 @@
   const TIME_TICK_STEPS = [30, 60, 120, 300, 600];
 
   let container: HTMLDivElement;
+  let plot: uPlot | null = null;
+  /** The game page's moment: marked with a line, moved by a click. */
+  const cursor = useTimeCursor();
+
+  /** Draws the cursor's moment as a vertical line over the plot. */
+  function cursorPlugin(shared: TimeCursor): uPlot.Plugin {
+    return {
+      hooks: {
+        draw: (drawn) => {
+          const { ctx, bbox } = drawn;
+          const x = drawn.valToPos(shared.seconds, "x", true);
+          if (x < bbox.left || x > bbox.left + bbox.width) return;
+          ctx.save();
+          ctx.strokeStyle = CHART.timeCursor;
+          ctx.lineWidth = devicePixelRatio;
+          ctx.beginPath();
+          ctx.moveTo(x, bbox.top);
+          ctx.lineTo(x, bbox.top + bbox.height);
+          ctx.stroke();
+          ctx.restore();
+        },
+      },
+    };
+  }
+
+  $effect(() => {
+    // Read here so the chart redraws when the moment moves.
+    void cursor?.seconds;
+    plot?.redraw(false, false);
+  });
 
   /** Shades time ranges (e.g. supply blocks) behind the lines. */
   function bandsPlugin(shaded: ChartBands): uPlot.Plugin {
@@ -79,20 +111,25 @@
           dash: line.isDashed ? DASH : undefined,
         })),
       ],
-      plugins: bands ? [bandsPlugin(bands)] : [],
+      plugins: [...(bands ? [bandsPlugin(bands)] : []), ...(cursor ? [cursorPlugin(cursor)] : [])],
     };
   }
 
   onMount(() => {
     const data: uPlot.AlignedData = [seconds, ...lines.map((line) => line.values)];
-    const plot = new uPlot(options(container.clientWidth), data, container);
-    const observer = new ResizeObserver(() =>
-      plot.setSize({ width: container.clientWidth, height }),
-    );
+    const created = new uPlot(options(container.clientWidth), data, container);
+    plot = created;
+    const observer = new ResizeObserver(() => created.setSize({ width: container.clientWidth, height }));
     observer.observe(container);
+    const pick = (event: MouseEvent) => {
+      if (cursor) cursor.seconds = Math.max(0, Math.round(created.posToVal(event.offsetX, "x")));
+    };
+    created.over.addEventListener("click", pick);
     return () => {
+      created.over.removeEventListener("click", pick);
       observer.disconnect();
-      plot.destroy();
+      created.destroy();
+      plot = null;
     };
   });
 </script>

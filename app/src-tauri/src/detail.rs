@@ -2,10 +2,12 @@
 
 use crate::army::{ArmyView, army_view};
 use crate::commands::{GameRow, MinuteRow, TagRow, minute_row, tag_row, to_row};
+use crate::game_state::{PlayerStateView, game_state};
 use crate::turn::{TurningPointView, turning_point_view};
 use sc2_analysis::{
-    AnalysisSettings, Period, PlayerAnalysis, StartEvidence, analyse_player, chrono_casts,
-    chrono_text, fights, opening_tags, readable_name, start_evidence, step_start,
+    AnalysisSettings, Period, PlayerAnalysis, StartEvidence, SupplyCount, analyse_player,
+    chrono_casts, chrono_text, fights, opening_tags, readable_name, start_evidence, step_start,
+    supply_count,
 };
 use sc2_model::{BuildStepKind, GameLoop, Player, Replay, StatsSnapshot, ToonHandle};
 use sc2_store::{GameSummary, PlayerMetrics, SummaryTag};
@@ -53,6 +55,8 @@ pub struct GameDetail {
     pub third_base_seconds: Option<f64>,
     /// Opening tags of the shown player and their opponents, by time.
     pub tags: Vec<TagRow>,
+    /// What each player had at any moment, the shown player's team first.
+    pub game_state: Vec<PlayerStateView>,
     /// The shown player's figures as the lists have them, worked out from the replay, so any
     /// game and player (opened files, opponents) compares like a stored game. `id` is 0.
     pub record: GameRow,
@@ -90,6 +94,8 @@ pub struct BuildStepRow {
     pub kind: &'static str,
     /// As the game shows it: "Metabolic Boost", "Cybernetics Core".
     pub name: String,
+    /// Supply used when it started ("14 Pylon"); null for Chrono Boosts.
+    pub supply: Option<u32>,
 }
 
 /// Columns of equal length, one entry per stats snapshot, as charts take them.
@@ -201,6 +207,7 @@ pub fn game_detail(
             .iter()
             .map(|SummaryTag { is_own, tag }| tag_row(tag, *is_own))
             .collect(),
+        game_state: game_state(replay, player),
         record: record(replay, player, analysis.as_ref()),
     })
 }
@@ -276,11 +283,12 @@ fn opponent_builds(replay: &Replay, player: &Player) -> Vec<OpponentBuild> {
 /// The build's steps by start time, with the player's Chrono Boost casts among them.
 fn build_rows(replay: &Replay, player_id: u8) -> Vec<BuildStepRow> {
     let evidence = start_evidence(replay, player_id);
+    let supply = supply_count(&replay.units, player_id, &evidence);
     let steps = replay
         .build_of(player_id)
         .map_or(&[][..], |build| &build.steps[..])
         .iter()
-        .map(|step| build_step_row(step, &evidence));
+        .map(|step| build_step_row(step, &evidence, &supply));
     let casts = chrono_casts(replay, player_id)
         .into_iter()
         .map(|cast| BuildStepRow {
@@ -289,6 +297,7 @@ fn build_rows(replay: &Replay, player_id: u8) -> Vec<BuildStepRow> {
             finished_seconds: None,
             kind: "chrono",
             name: chrono_text(cast.target.as_deref()),
+            supply: None,
         });
     let mut rows: Vec<BuildStepRow> = steps.chain(casts).collect();
     // Stable, so a cast stays after a step at the same moment.
@@ -296,7 +305,11 @@ fn build_rows(replay: &Replay, player_id: u8) -> Vec<BuildStepRow> {
     rows
 }
 
-fn build_step_row(step: &sc2_model::BuildStep, evidence: &StartEvidence) -> BuildStepRow {
+fn build_step_row(
+    step: &sc2_model::BuildStep,
+    evidence: &StartEvidence,
+    supply: &SupplyCount,
+) -> BuildStepRow {
     let start = step_start(step, evidence);
     let is_finish_recorded = step.kind != BuildStepKind::Started;
     BuildStepRow {
@@ -309,6 +322,7 @@ fn build_step_row(step: &sc2_model::BuildStep, evidence: &StartEvidence) -> Buil
             BuildStepKind::Researched => "researched",
         },
         name: readable_name(&step.name),
+        supply: Some(supply.before_seconds(start.seconds)),
     }
 }
 

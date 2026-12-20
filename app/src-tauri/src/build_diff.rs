@@ -4,7 +4,7 @@ use crate::commands::{GameRef, load_game};
 use crate::library::Library;
 use sc2_analysis::{
     BuildDiff, BuildSide, FellBehind, ItemKind, PaceSide, Side, StartedItem, build_diff,
-    pace_context, readable_name, start_evidence, started_items,
+    pace_context, readable_name, start_evidence, started_items, supply_count,
 };
 use sc2_model::Replay;
 use serde::Serialize;
@@ -35,6 +35,8 @@ pub struct DiffRowView {
 pub struct StartView {
     pub seconds: f64,
     pub is_estimated: bool,
+    /// Supply used when it started.
+    pub supply: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -103,7 +105,9 @@ pub fn compare_builds(
 
 fn items_of(replay: &Replay, player_id: u8) -> Vec<StartedItem> {
     replay.build_of(player_id).map_or_else(Vec::new, |build| {
-        started_items(build, &start_evidence(replay, player_id))
+        let evidence = start_evidence(replay, player_id);
+        let supply = supply_count(&replay.units, player_id, &evidence);
+        started_items(build, &evidence, &supply)
     })
 }
 
@@ -161,6 +165,7 @@ fn start_view(item: &StartedItem) -> StartView {
     StartView {
         seconds: item.start_seconds,
         is_estimated: item.is_estimated,
+        supply: item.supply,
     }
 }
 

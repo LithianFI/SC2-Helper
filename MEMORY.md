@@ -98,6 +98,13 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   lift/land), Warp Gates by cooldown; only while ≥150 minerals, not blocked/maxed. Idle share didn't
   separate winner/loser at the user's level, so it only explains the bank fact (≥60 % idle / ≤30 % busy)
   plus a "Production idle" lane (≥half of queues idle): user Protoss 32 % of game vs pros 18 %.
+- Game state (game page, `unit_spans.rs` → `game_state.rs`, not stored): unit lives sent whole, the page reads
+  any moment (`gameState.ts`); time cursor shared by Svelte context (`timeCursor.ts`; Compare hides it).
+  Cocoons = result in production; finish-recorded morphs (Orbital, Lair) back-dated by build time.
+- Build supply (`supply_count.rs`, not stored): from units, not snapshots (only every ~7 s). Starts as for
+  build steps; Drones leave the replay when their structure finishes (±2 loops), supply freed at placement;
+  cancel gives it back; Sentry-made units = hallucinations. A step's count is just before its loop (Zerg
+  "13 Pool" keeps the Drone: user). Matched snapshots 94–97 % exactly (98 % within 2 s) on builds ≥97425.
 - Build diff (`build_diff.rs`, not stored): nth pairs with nth; fell behind ≥15 s only on milestones (first of
   each structure/research, every town hall) before the first tech split; every nth gave false gaps on real games.
 - APM = Cmd + target updates + selection + control groups per real minute; kept out of the review queue.

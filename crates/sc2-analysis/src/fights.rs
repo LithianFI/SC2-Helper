@@ -12,7 +12,7 @@
 //! stay right across balance patches without a cost table; unit deaths only name what died
 //! and pin a fight's start and end to the second.
 
-use crate::build_times::{ALIASES, STRUCTURES};
+use crate::build_times::{ALIASES, STRUCTURES, base_name};
 use sc2_model::{GameLoop, Replay, StatsSnapshot, UnitLife, UnitTag};
 use std::collections::{BTreeMap, HashMap};
 
@@ -54,24 +54,6 @@ const FREE_UNITS: &[&str] = &[
     "CreepTumorQueen",
 ];
 const CHANGELING_PREFIX: &str = "Changeling";
-/// Modes a unit switches between, named as the unit itself.
-const MODE_NAMES: &[(&str, &str)] = &[
-    ("SwarmHostBurrowedMP", "SwarmHostMP"),
-    ("LiberatorAG", "Liberator"),
-    ("ThorAP", "Thor"),
-    ("VikingAssault", "VikingFighter"),
-    ("GhostAlternate", "Ghost"),
-];
-const MODE_SUFFIXES: &[&str] = &[
-    "Burrowed",
-    "Sieged",
-    "Lowered",
-    "Flying",
-    "Uprooted",
-    "Phasing",
-    "SiegeMode",
-];
-
 /// A stretch of the game in which the armies kept trading.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fight {
@@ -334,17 +316,6 @@ fn type_at(unit: &UnitLife, at: GameLoop) -> &str {
 }
 
 /// The unit a mode belongs to: "SiegeTankSieged" → "SiegeTank".
-fn base_name(name: &str) -> String {
-    if let Some((_, base)) = MODE_NAMES.iter().find(|(mode, _)| *mode == name) {
-        return (*base).to_owned();
-    }
-    MODE_SUFFIXES
-        .iter()
-        .find_map(|suffix| name.strip_suffix(suffix))
-        .unwrap_or(name)
-        .to_owned()
-}
-
 /// `None` for free units.
 fn loss_kind(name: &str) -> Option<Loss> {
     let is_structure = STRUCTURES.contains(&name)

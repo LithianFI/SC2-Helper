@@ -7,6 +7,11 @@ export function gameTime(seconds: number): string {
   return `${minutes}:${String(whole % SECONDS_PER_MINUTE).padStart(2, "0")}`;
 }
 
+/** When a build step is due: "0:18", or "0:18 · 14 supply" when the build gives its supply. */
+export function stepWhen(atSeconds: number, supply: number | null): string {
+  return supply === null ? gameTime(atSeconds) : `${gameTime(atSeconds)} · ${supply} supply`;
+}
+
 /** Reads `m:ss` back into seconds; null if it isn't that form. */
 export function parseGameTime(text: string): number | null {
   const match = /^\s*(\d+):([0-5]\d)\s*$/.exec(text);

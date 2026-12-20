@@ -38,6 +38,8 @@ pub struct BuildOrderStep {
     pub unit: String,
     /// How many: the file's `count`, else a `×3`/`x3` suffix of `text`, else 1.
     pub count: u32,
+    /// Supply used when it starts ("14 Pylon"), if the file says; shown, never spoken.
+    pub supply: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -103,6 +105,7 @@ struct StepFile {
     say: Option<String>,
     unit: Option<String>,
     count: Option<u32>,
+    supply: Option<u32>,
 }
 
 pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, BuildError> {
@@ -123,6 +126,7 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
                 count: step.count.unwrap_or(text_count),
                 text: step.text,
                 say: step.say,
+                supply: step.supply,
             })
         })
         .collect::<Result<Vec<_>, BuildError>>()?;
@@ -157,12 +161,20 @@ pub struct NewBuildStep {
     pub say: Option<String>,
     pub unit: Option<String>,
     pub count: Option<u32>,
+    pub supply: Option<u32>,
 }
 
 impl NewBuildStep {
     /// A step as edited, leaving out what the file would get anyway: an empty `say`, and a
     /// `unit` and `count` that only repeat the text ("Gateway ×3" already says Gateway, 3).
-    pub fn edited(at_seconds: f64, text: &str, say: &str, unit: &str, count: u32) -> Self {
+    pub fn edited(
+        at_seconds: f64,
+        text: &str,
+        say: &str,
+        unit: &str,
+        count: u32,
+        supply: Option<u32>,
+    ) -> Self {
         let text = text.trim();
         let (text_unit, text_count) = split_count(text);
         let unit = unit.trim();
@@ -173,6 +185,7 @@ impl NewBuildStep {
             say: non_empty(say.trim()),
             unit: (unit != text_unit).then(|| non_empty(unit)).flatten(),
             count: (count != text_count).then_some(count),
+            supply,
         }
     }
 }
@@ -195,6 +208,8 @@ struct StepFileOut<'a> {
     say: Option<&'a str>,
     unit: Option<&'a str>,
     count: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    supply: Option<u32>,
 }
 
 const WRITTEN_HEADER: &str = "# Written by SC2 Helper; edit it as you like. The example build \
@@ -220,6 +235,7 @@ pub fn build_file_text(build: &NewBuild) -> Result<String, BuildError> {
                 say: step.say.as_deref(),
                 unit: step.unit.as_deref(),
                 count: step.count,
+                supply: step.supply,
             })
             .collect(),
         reminders: reminders::to_files(&build.reminders),
@@ -495,6 +511,7 @@ mod tests {
                     say: None,
                     unit: Some("Pylon".to_owned()),
                     count: Some(1),
+                    supply: Some(14),
                 },
                 NewBuildStep {
                     at_seconds: 200.0,
@@ -502,6 +519,7 @@ mod tests {
                     say: Some("Two gates".to_owned()),
                     unit: Some("Gateway".to_owned()),
                     count: Some(2),
+                    supply: None,
                 },
             ],
             reminders: vec![Reminder {
@@ -520,7 +538,7 @@ mod tests {
         let build = parse_build("PvT/x.toml", "PvT", &text).unwrap();
         assert_eq!(build.name, "herO PvT – Washout LE");
         assert_eq!(build.notes.as_deref(), Some("From herO vs \"Clem\""));
-        let steps: Vec<(f64, &str, &str, u32)> = build
+        let steps: Vec<(f64, &str, &str, u32, Option<u32>)> = build
             .steps
             .iter()
             .map(|step| {
@@ -529,16 +547,18 @@ mod tests {
                     step.text.as_str(),
                     step.unit.as_str(),
                     step.count,
+                    step.supply,
                 )
             })
             .collect();
         assert_eq!(
             steps,
             vec![
-                (20.0, "Pylon", "Pylon", 1),
-                (200.0, "Gateway ×2", "Gateway", 2)
+                (20.0, "Pylon", "Pylon", 1, Some(14)),
+                (200.0, "Gateway ×2", "Gateway", 2, None)
             ]
         );
+        assert_eq!(text.matches("supply").count(), 1);
         assert_eq!(build.reminders, new_build().reminders);
         assert_eq!(build.maps, new_build().maps);
     }
@@ -585,12 +605,12 @@ mod tests {
 
     #[test]
     fn edited_steps_leave_out_what_the_text_says() {
-        let step = NewBuildStep::edited(20.0, " Gateway ×3 ", " ", "Gateway", 3);
+        let step = NewBuildStep::edited(20.0, " Gateway ×3 ", " ", "Gateway", 3, None);
         assert_eq!(
             (step.text.as_str(), step.say, step.unit, step.count),
             ("Gateway ×3", None, None, None)
         );
-        let step = NewBuildStep::edited(20.0, "Warp in DTs", "DTs", "DarkTemplar", 4);
+        let step = NewBuildStep::edited(20.0, "Warp in DTs", "DTs", "DarkTemplar", 4, Some(40));
         assert_eq!(
             (step.say.as_deref(), step.unit.as_deref(), step.count),
             (Some("DTs"), Some("DarkTemplar"), Some(4))

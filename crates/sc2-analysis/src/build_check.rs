@@ -8,6 +8,7 @@
 use crate::build_times::{ALIASES, build_seconds, display_name, known_replay_names};
 use crate::chrono::{CHRONO_SPEED_MULTIPLIER, work_start};
 use crate::period::Period;
+use crate::supply_count::SupplyCount;
 use sc2_model::{BuildStep, BuildStepKind, GameLoop, PlayerBuild, UnitTag};
 use std::collections::HashMap;
 
@@ -16,7 +17,7 @@ const FASTEST_RESEARCH_SHARE: f64 = 1.0 / CHRONO_SPEED_MULTIPLIER;
 /// Leeway around the window a research command is looked for in: build times are whole seconds.
 const RESEARCH_SLACK_SECONDS: f64 = 3.0;
 /// Units a Gateway trains; it trains them twice as fast once Warp Gate research is done.
-const GATEWAY_UNITS: &[&str] = &[
+pub(crate) const GATEWAY_UNITS: &[&str] = &[
     "Zealot",
     "Stalker",
     "Adept",
@@ -75,6 +76,8 @@ pub enum StepCheck {
         found: u32,
         /// The start time was worked out from a finish time.
         is_estimated: bool,
+        /// Supply used when the first one started.
+        actual_supply: Option<u32>,
     },
 }
 
@@ -117,10 +120,16 @@ pub struct StartedItem {
     pub is_estimated: bool,
     /// Research or an upgrade, rather than a unit or structure.
     pub is_research: bool,
+    /// Supply used when it started, its own not included ("14 Pylon").
+    pub supply: u32,
 }
 
 /// The items of the build this module knows, by start time.
-pub fn started_items(build: &PlayerBuild, evidence: &StartEvidence) -> Vec<StartedItem> {
+pub fn started_items(
+    build: &PlayerBuild,
+    evidence: &StartEvidence,
+    supply: &SupplyCount,
+) -> Vec<StartedItem> {
     let mut items: Vec<StartedItem> = build
         .steps
         .iter()
@@ -132,6 +141,7 @@ pub fn started_items(build: &PlayerBuild, evidence: &StartEvidence) -> Vec<Start
                 start_seconds: start.seconds,
                 is_estimated: start.is_estimated,
                 is_research: step.kind == BuildStepKind::Researched,
+                supply: supply.before_seconds(start.seconds),
             })
         })
         .collect();
@@ -230,6 +240,7 @@ pub fn check_build(planned: &[PlannedStep], items: &[StartedItem]) -> Vec<StepCh
                 actual_start_seconds: first.map(|item| item.start_seconds),
                 found: matches.len() as u32,
                 is_estimated: first.is_some_and(|item| item.is_estimated),
+                actual_supply: first.map(|item| item.supply),
             }
         })
         .collect()
@@ -241,7 +252,11 @@ mod tests {
 
     /// The game's started items, without research commands.
     fn actual(steps: &[(f64, BuildStepKind, &str)]) -> Vec<StartedItem> {
-        started_items(&build(steps), &StartEvidence::default())
+        started_items(
+            &build(steps),
+            &StartEvidence::default(),
+            &SupplyCount::default(),
+        )
     }
 
     fn build(steps: &[(f64, BuildStepKind, &str)]) -> PlayerBuild {
@@ -340,7 +355,8 @@ mod tests {
             StepCheck::Checked {
                 actual_start_seconds: None,
                 found: 0,
-                is_estimated: false
+                is_estimated: false,
+                actual_supply: None,
             }
         );
     }

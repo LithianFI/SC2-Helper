@@ -13,6 +13,10 @@
   import { CHART } from "./theme";
   import { WHOLE_GAME, minuteSpan, toRow } from "./timeRange";
   import { TREND_METRICS, compare, type TrendMetric } from "./trends";
+  import { hideTimeCursor } from "./timeCursor";
+
+  // Its charts show two games, not the game page's moment.
+  hideTimeCursor();
 
   /** Two games side by side, each from a chosen player's view (`playerId` null: the page's default). */
   interface Side {

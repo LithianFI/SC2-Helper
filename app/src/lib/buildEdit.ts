@@ -3,9 +3,11 @@ import type { Build, BuildEdit } from "./api";
 import { gameTime, parseGameTime } from "./format";
 import { remindersProblem, toReminder, toReminderDraft, type ReminderDraft } from "./reminders";
 
-/** Text fields as typed; `unit` and `count` empty mean "from the text", as in the files. */
+/** Text fields as typed; `unit` and `count` empty mean "from the text", as in the files;
+ * `supply` empty means none. */
 export interface StepDraft {
   time: string;
+  supply: string;
   text: string;
   say: string;
   unit: string;
@@ -39,7 +41,7 @@ export function effectiveUnit(step: StepDraft): string {
 }
 
 export function emptyStep(time = "0:00"): StepDraft {
-  return { time, text: "", say: "", unit: "", count: "" };
+  return { time, supply: "", text: "", say: "", unit: "", count: "" };
 }
 
 export function toDraft(build: Build): BuildDraft {
@@ -51,6 +53,7 @@ export function toDraft(build: Build): BuildDraft {
       const [textUnit, textCount] = splitCount(step.text);
       return {
         time: gameTime(step.atSeconds),
+        supply: step.supply === null ? "" : String(step.supply),
         text: step.text,
         say: step.say ?? "",
         // Shown empty when they only repeat the text, so editing the text keeps them in step.
@@ -74,7 +77,15 @@ export function stepProblem(step: StepDraft): string | null {
   if (parseGameTime(step.time) === null) return "the time must be m:ss.";
   if (step.text.trim() === "") return "the text is empty.";
   if (step.count.trim() !== "" && !/^[1-9]\d*$/.test(step.count.trim())) return "the count must be a whole number of 1 or more.";
+  if (step.supply.trim() !== "" && !isSupply(step.supply.trim())) return `the supply must be a whole number up to ${MAX_SUPPLY}.`;
   return null;
+}
+
+/** The game's supply limit. */
+const MAX_SUPPLY = 200;
+
+function isSupply(text: string): boolean {
+  return /^\d+$/.test(text) && Number(text) <= MAX_SUPPLY;
 }
 
 /** Only for a draft without problems (see `draftProblem`). */
@@ -89,6 +100,7 @@ export function toEdit(draft: BuildDraft): BuildEdit {
       say: step.say,
       unit: step.unit,
       count: step.count.trim() === "" ? splitCount(step.text)[1] : Number(step.count),
+      supply: step.supply.trim() === "" ? null : Number(step.supply),
     })),
     reminders: draft.reminders.map(toReminder),
   };

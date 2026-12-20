@@ -217,6 +217,24 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("ExtractorRich", "Extractor"),
 ];
 
+/// Modes a unit switches between, named as the unit itself.
+const MODE_NAMES: &[(&str, &str)] = &[
+    ("SwarmHostBurrowedMP", "SwarmHostMP"),
+    ("LiberatorAG", "Liberator"),
+    ("ThorAP", "Thor"),
+    ("VikingAssault", "VikingFighter"),
+    ("GhostAlternate", "Ghost"),
+];
+const MODE_SUFFIXES: &[&str] = &[
+    "Burrowed",
+    "Sieged",
+    "Lowered",
+    "Flying",
+    "Uprooted",
+    "Phasing",
+    "SiegeMode",
+];
+
 /// In-game names for replay names that word splitting doesn't make readable. Plans may
 /// use either.
 pub const DISPLAY_NAMES: &[(&str, &str)] = &[
@@ -260,4 +278,16 @@ pub fn known_replay_names() -> impl Iterator<Item = &'static str> {
         .iter()
         .map(|(name, _)| *name)
         .chain(STRUCTURES.iter().copied())
+}
+
+/// The unit a mode belongs to: `SiegeTankSieged` → `SiegeTank`, `LurkerMPBurrowed` → `LurkerMP`.
+pub(crate) fn base_name(name: &str) -> String {
+    if let Some((_, base)) = MODE_NAMES.iter().find(|(mode, _)| *mode == name) {
+        return (*base).to_owned();
+    }
+    MODE_SUFFIXES
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .unwrap_or(name)
+        .to_owned()
 }

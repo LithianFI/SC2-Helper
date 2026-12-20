@@ -7,6 +7,7 @@
 # unit, count = optional; what the step makes, for checking it against your replays.
 #   Without them the text is used, and a "×3" or "x3" at its end is the count.
 #   Names are the game's (e.g. CyberneticsCore, WarpGateResearch); spaces and case don't matter.
+# supply = optional; your supply when you start it (e.g. 14 for "14 Pylon"), shown, not spoken.
 #
 # [[reminders]] are spoken at their time and not checked against replays (see the end of this file):
 # time = first time (m:ss); every = repeat every N seconds (optional, at least 10);

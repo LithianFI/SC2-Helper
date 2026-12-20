@@ -111,8 +111,9 @@
       <ol>
         {#each draft.steps as step, index (index)}
           <li>
-            <span class="time">{step.isEstimated ? "≈" : ""}{gameTime(step.atSeconds)}</span>
-            {step.text}
+            <span class="time">{step.isEstimated ? "≈" : ""}{gameTime(step.atSeconds)}</span><span class="supply"
+              >{step.supply ?? ""}</span
+            >{step.text}
           </li>
         {/each}
       </ol>
@@ -172,6 +173,11 @@
     display: inline-block;
     width: 52px;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .supply {
+    display: inline-block;
+    width: 32px;
     font-variant-numeric: tabular-nums;
   }
   .actions {

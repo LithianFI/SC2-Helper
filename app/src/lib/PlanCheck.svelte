@@ -129,7 +129,7 @@
         {#each checks as check, index (index)}
           {@const result = delta(check)}
           <tr>
-            <td class="num muted">{gameTime(check.plannedSeconds)}</td>
+            <td class="num muted">{@render supply(check.plannedSupply, "Planned supply")}{gameTime(check.plannedSeconds)}</td>
             <td>
               {check.text}
               {#if check.isChecked && check.found > 0 && check.found < check.count}
@@ -137,6 +137,7 @@
               {/if}
             </td>
             <td class="num" title={check.isEstimated ? "Estimated from when it finished" : ""}>
+              {@render supply(check.actualSupply, "Supply when it started")}
               {check.actualSeconds === null ? "–" : `${check.isEstimated ? "≈" : ""}${gameTime(check.actualSeconds)}`}
             </td>
             <td class="num {result.tone}">{result.text}</td>
@@ -146,6 +147,10 @@
     </table>
   </section>
 {/if}
+
+{#snippet supply(value: number | null, label: string)}
+  {#if value !== null}<span class="supply" title={label}>{value}</span>{/if}
+{/snippet}
 
 <style>
   section {
@@ -169,6 +174,10 @@
   }
   .num {
     width: 80px;
+  }
+  .supply {
+    color: var(--muted);
+    margin-right: var(--space-1);
   }
   .ok {
     color: var(--text);
