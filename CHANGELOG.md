@@ -5,6 +5,11 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- A minimap in the game page's game state, following its time: structures where they stood (hollow while
+  building), units near where the replay last saw them (where they appeared, in fights and where they died,
+  fading over 20 s) and kills marked ×, over the map's own minimap image. The image comes from the map
+  files the game keeps once it has downloaded a map, so maps never played or watched on this computer show
+  as a plain field. Armies aren't recorded between fights, so the minimap is approximate.
 - Chance to win on the game page (1v1s): a chart of your chance over the game, from workers, income, bank,
   army and resources invested, measured against what's usual in that matchup at that minute (a Zerg's early
   drones aren't a lead), with the key moments where it swung most and the fight behind each. Click a moment to

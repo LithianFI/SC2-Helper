@@ -306,6 +306,7 @@ mod tests {
             units: vec![],
             commands: vec![],
             actions: vec![],
+            map_record: Default::default(),
         }
     }
 

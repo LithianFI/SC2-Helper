@@ -1,14 +1,19 @@
 <script lang="ts">
-  import type { PlayerState } from "./api";
+  import type { MapView, PlayerState } from "./api";
   import { gameTime } from "./format";
   import { stateAt, type StateCount } from "./gameState";
+  import Minimap from "./Minimap.svelte";
   import Info from "./Info.svelte";
   import type { TimeCursor } from "./timeCursor";
 
   /** Every player's units, structures and upgrades at the page's moment (`cursor`, shared with
    * the charts), which the slider moves. */
-  let { players, durationSeconds, cursor }: { players: PlayerState[]; durationSeconds: number; cursor: TimeCursor } =
-    $props();
+  let {
+    players,
+    minimap,
+    durationSeconds,
+    cursor,
+  }: { players: PlayerState[]; minimap: MapView; durationSeconds: number; cursor: TimeCursor } = $props();
 
   const STEP_SECONDS = 10;
 
@@ -44,7 +49,7 @@
   <h3 class="heading">
     <span class="nowrap">Game state<Info
         label="Game state"
-        text="What each player had at this moment, from the replay. +N: being made (units in production, structures building, research under way). The bank comes from the replay's snapshots, ~7 s apart. Click the timeline or a chart to jump there; ← → step a second (Shift: ten)."
+        text="What each player had at this moment, from the replay. +N: being made (units in production, structures building, research under way). The bank comes from the replay's snapshots, ~7 s apart. The minimap shows structures where they stood and units near where the replay last saw them: where they appeared, in fights (it samples units that deal or take damage, ~every 11 s) and where they died. Armies aren't recorded between fights. Click the timeline or a chart to jump there; ← → step a second (Shift: ten)."
       /></span>
   </h3>
   <div class="scrubber">
@@ -61,30 +66,33 @@
     <button onclick={() => move(STEP_SECONDS)} aria-label="Forward {STEP_SECONDS} seconds">+{STEP_SECONDS}s</button>
     <span class="clock">{gameTime(cursor.seconds)}</span>
   </div>
-  <div class="players">
-    {#each shown as { player, state } (player.playerId)}
-      <div class="player">
-        <h4 title={player.name}>{player.name} <span class="muted">{player.race}</span></h4>
-        <dl class="figures">
-          <div><dt>Supply</dt><dd>{state.supply} / {state.cap}</dd></div>
-          <div>
-            <dt>Workers</dt>
-            <dd>{state.workers.finished}{#if state.workers.inProgress > 0}<span class="making"> +{state.workers.inProgress}</span>{/if}</dd>
-          </div>
-          <div>
-            <dt>Bank</dt>
-            <dd>
-              {#if state.minerals === null}–{:else}<span class="minerals">{state.minerals}</span> / <span class="vespene"
-                  >{state.vespene}</span
-                >{/if}
-            </dd>
-          </div>
-        </dl>
-        {@render group("Units", state.units)}
-        {@render group("Structures", state.structures)}
-        {@render group("Upgrades", state.upgrades, true)}
-      </div>
-    {/each}
+  <div class="body">
+    <Minimap view={minimap} seconds={cursor.seconds} {players} />
+    <div class="players">
+      {#each shown as { player, state } (player.playerId)}
+        <div class="player">
+          <h4 title={player.name}>{player.name} <span class="muted">{player.race}</span></h4>
+          <dl class="figures">
+            <div><dt>Supply</dt><dd>{state.supply} / {state.cap}</dd></div>
+            <div>
+              <dt>Workers</dt>
+              <dd>{state.workers.finished}{#if state.workers.inProgress > 0}<span class="making"> +{state.workers.inProgress}</span>{/if}</dd>
+            </div>
+            <div>
+              <dt>Bank</dt>
+              <dd>
+                {#if state.minerals === null}–{:else}<span class="minerals">{state.minerals}</span> / <span class="vespene"
+                    >{state.vespene}</span
+                  >{/if}
+              </dd>
+            </div>
+          </dl>
+          {@render group("Units", state.units)}
+          {@render group("Structures", state.structures)}
+          {@render group("Upgrades", state.upgrades, true)}
+        </div>
+      {/each}
+    </div>
   </div>
 </section>
 
@@ -129,7 +137,15 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
   .players {
+    flex: 1;
+    min-width: 240px;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: var(--space-4);

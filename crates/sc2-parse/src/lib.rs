@@ -2,12 +2,15 @@
 //! Everything that depends on s2protocol's types stays inside this crate.
 
 mod build;
+mod map_image;
 mod metadata;
 mod names;
 mod players;
 mod timeline;
 
-use sc2_model::{GameLoop, Replay};
+pub use map_image::read_map_image;
+
+use sc2_model::{GameLoop, MapRecord, Replay};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -81,8 +84,25 @@ pub fn parse_replay_bytes(path: &Path, contents: &[u8]) -> Result<Replay, ParseE
         units: timeline::units(&tracker),
         commands: timeline::commands(&game, &players),
         actions: timeline::actions(&game, &players),
+        map_record: MapRecord {
+            cache_handles: cache_hashes(&details.cache_handles),
+            sightings: timeline::sightings(&tracker),
+        },
         players,
     })
+}
+
+/// The hex length of a cache handle's hash; the handle starts with its kind ("s2ma") and region.
+const CACHE_HASH_HEX_LEN: usize = 64;
+
+/// The hashes that name the cache files, from handles such as "73326d6100004555<hash>".
+fn cache_hashes(handles: &[String]) -> Vec<String> {
+    handles
+        .iter()
+        .filter_map(|handle| handle.get(handle.len().checked_sub(CACHE_HASH_HEX_LEN)?..))
+        .filter(|hash| hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase)
+        .collect()
 }
 
 #[cfg(test)]
@@ -97,5 +117,16 @@ mod tests {
             windows_file_time_to_unix(134_406_195_799_569_391),
             1_796_145_979
         );
+    }
+
+    #[test]
+    fn cache_handles_become_their_hashes() {
+        let hash = "6de41503baccd05656360b6f027db88169fa1989bb6357b1b215a2547939f5fb";
+        let handles = [
+            format!("73326d6100004555{}", hash.to_uppercase()),
+            "short".to_owned(),
+            format!("73326d6100004555{}", "z".repeat(64)),
+        ];
+        assert_eq!(cache_hashes(&handles), [hash]);
     }
 }

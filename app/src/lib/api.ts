@@ -418,6 +418,8 @@ export interface GameDetail {
   tags: OpeningTag[];
   /** What each player had at any moment, the shown player's team first. */
   gameState: PlayerState[];
+  /** Where things stood and moved, for the game state's minimap. */
+  minimap: MapView;
   /** The shown player's figures as the lists have them, worked out from the replay; `id` is 0. */
   record: GameRecord;
 }
@@ -427,6 +429,8 @@ export interface PlayerState {
   playerId: number;
   name: string;
   race: string;
+  /** On the shown player's team (the shown player included). */
+  isShownTeam: boolean;
   entries: StateEntry[];
   /** Supply used from each time on, as `[seconds, supply]` steps in time order. */
   supply: [number, number][];
@@ -465,6 +469,74 @@ export const onReplayDropped = (onDrop: (path: string) => void): Promise<Unliste
     const replay = event.payload.paths.find((path) => path.toLowerCase().endsWith(REPLAY_EXTENSION));
     if (replay !== undefined) onDrop(replay);
   });
+
+/** Map cells: x from `left` to `right`, y from `bottom` to `top`. */
+export interface MapArea {
+  left: number;
+  bottom: number;
+  right: number;
+  top: number;
+}
+
+export interface MapView {
+  /** For `mapImage`; empty when the replay names none. */
+  cacheHandles: string[];
+  /** Everything seen, with a margin: the area drawn when there is no map image. */
+  bounds: MapArea;
+  structures: MapStructure[];
+  units: MapUnit[];
+  resources: MapResource[];
+}
+
+export interface MapStructure {
+  playerId: number;
+  x: number;
+  y: number;
+  /** Cells per side. */
+  size: number;
+  startedSeconds: number;
+  finishedSeconds: number | null;
+  endedSeconds: number | null;
+}
+
+export interface MapUnit {
+  playerId: number;
+  isWorker: boolean;
+  /** `[seconds, x, y]` in time order, from where it appeared; a death is the last. */
+  sightings: [number, number, number][];
+  endedSeconds: number | null;
+  wasKilled: boolean;
+}
+
+export interface MapResource {
+  x: number;
+  y: number;
+  isGas: boolean;
+  endedSeconds: number | null;
+}
+
+/** The map's own minimap, cropped to `playable`; RGBA rows from the top. */
+export interface MapImage {
+  width: number;
+  height: number;
+  pixels: Uint8ClampedArray;
+  playable: MapArea;
+}
+
+/** Six little-endian u32s (width, height, playable left, bottom, right, top), then the pixels. */
+const MAP_IMAGE_HEADER_BYTES = 24;
+
+/** `null` when no Battle.net cache on this computer has the map. */
+export async function mapImage(cacheHandles: string[]): Promise<MapImage | null> {
+  const buffer = await invoke<ArrayBuffer>("map_image", { cacheHandles });
+  if (buffer.byteLength <= MAP_IMAGE_HEADER_BYTES) return null;
+  const header = new DataView(buffer, 0, MAP_IMAGE_HEADER_BYTES);
+  const word = (index: number) => header.getUint32(index * 4, true);
+  const [width, height] = [word(0), word(1)];
+  const pixels = new Uint8ClampedArray(buffer, MAP_IMAGE_HEADER_BYTES);
+  if (pixels.length !== width * height * 4) return null;
+  return { width, height, pixels, playable: { left: word(2), bottom: word(3), right: word(4), top: word(5) } };
+}
 
 export const gameDetail = (game: GameRef, playerId: number | null = null) =>
   invoke<GameDetail>("game_detail", { game, playerId });

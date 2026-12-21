@@ -151,7 +151,7 @@ fn is_cocoon(unit_type: &str) -> bool {
 }
 
 /// The name an entry is shown under: a cocoon's result, a mode's unit.
-fn shown_name(unit_type: &str) -> String {
+pub(crate) fn shown_name(unit_type: &str) -> String {
     if let Some((_, result)) = COCOONS.iter().find(|(cocoon, _)| *cocoon == unit_type) {
         return (*result).to_owned();
     }
@@ -161,11 +161,11 @@ fn shown_name(unit_type: &str) -> String {
     base_name(unit_type)
 }
 
-fn is_shown(name: &str) -> bool {
+pub(crate) fn is_shown(name: &str) -> bool {
     is_structure(name) || FREE_SHOWN_UNITS.contains(&name) || costs_supply(name)
 }
 
-fn is_structure(name: &str) -> bool {
+pub(crate) fn is_structure(name: &str) -> bool {
     STRUCTURES.contains(&name)
         || STRUCTURE_MORPHS.contains(&name)
         || OTHER_STRUCTURES.contains(&name)

@@ -50,7 +50,12 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   early noise in every matchup, not a race artefact.
 - Opening builds: `player_build_items` (first 6:00, no workers); a step = nth structure or 1st unit/research,
   kept if ≥ half the pro games made it; ≥5 games per side.
-- Later/deferred: replay viewer (parse UnitPositions then), fights in My stats (not wanted for now).
+- Minimap (C, 2026-12-21): `Replay.map_record` (cache hashes + sightings: UnitPositions samples, ~11 s, only
+  units dealing/taking damage, cell = value/4; deaths). Image = Minimap.tga from Battle.net's cache
+  (`map_cache_dirs`: Wine prefix `drive_c/ProgramData/...` or PROGRAMDATA), via s2protocol cache_handles,
+  1–30 ms, no app cache. `map_image` returns raw bytes (24-byte header). No map downloads (user).
+- Later/deferred: replay viewer (army movement from commands), fights in My stats (not wanted for now).
+- Frontend has no formatter dependency: don't run `npx prettier` (it fetched one and reformatted api.ts).
 
 ## Overlay (`overlay.rs`)
 - Optional, only while a game (not replay) runs, plus 6 s Preview. Linux: `libgtk-layer-shell.so.0` via

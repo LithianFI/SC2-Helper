@@ -46,6 +46,7 @@ fn replay(ended_at_unix: i64) -> Replay {
         units: vec![],
         commands: vec![],
         actions: vec![],
+        map_record: Default::default(),
     }
 }
 

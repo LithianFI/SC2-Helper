@@ -1,5 +1,6 @@
 use crate::{
-    Command, GameLoop, Player, PlayerAction, StatsSnapshot, ToonHandle, UnitLife, UnitTag,
+    Command, GameLoop, MapRecord, Player, PlayerAction, StatsSnapshot, ToonHandle, UnitLife,
+    UnitTag,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +52,7 @@ pub struct Replay {
     pub commands: Vec<Command>,
     /// Every player's actions, in game order.
     pub actions: Vec<PlayerAction>,
+    pub map_record: MapRecord,
 }
 
 impl Replay {
@@ -117,6 +119,7 @@ mod tests {
             units: vec![],
             commands: vec![],
             actions: vec![],
+            map_record: Default::default(),
         }
     }
 

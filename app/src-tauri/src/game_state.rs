@@ -17,6 +17,8 @@ pub struct PlayerStateView {
     pub player_id: u8,
     pub name: String,
     pub race: &'static str,
+    /// On the shown player's team (the shown player included).
+    pub is_shown_team: bool,
     pub entries: Vec<StateEntryView>,
     /// Supply used from each time on, as `[seconds, supply]` steps in time order.
     pub supply: Vec<(f64, u32)>,
@@ -54,11 +56,11 @@ pub fn game_state(replay: &Replay, shown: &Player) -> Vec<PlayerStateView> {
     players.sort_by_key(|player| (player.team != shown.team, player.team, player.player_id));
     players
         .into_iter()
-        .map(|player| player_state(replay, player))
+        .map(|player| player_state(replay, player, player.team == shown.team))
         .collect()
 }
 
-fn player_state(replay: &Replay, player: &Player) -> PlayerStateView {
+fn player_state(replay: &Replay, player: &Player, is_shown_team: bool) -> PlayerStateView {
     let evidence = start_evidence(replay, player.player_id);
     let entries = state_entries(
         &replay.units,
@@ -70,6 +72,7 @@ fn player_state(replay: &Replay, player: &Player) -> PlayerStateView {
         player_id: player.player_id,
         name: player.name.clone(),
         race: player.race.name(),
+        is_shown_team,
         entries: entries.iter().map(entry_view).collect(),
         supply: supply_count(&replay.units, player.player_id, &evidence)
             .steps()

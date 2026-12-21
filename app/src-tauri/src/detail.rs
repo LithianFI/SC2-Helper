@@ -3,6 +3,7 @@
 use crate::army::{ArmyView, army_view};
 use crate::commands::{GameRow, MinuteRow, TagRow, minute_row, tag_row, to_row};
 use crate::game_state::{PlayerStateView, game_state};
+use crate::minimap::{MapView, map_view};
 use crate::turn::{TurningPointView, turning_point_view};
 use crate::win_chance::{WinChanceView, win_chance_view};
 use sc2_analysis::win_model::WinModel;
@@ -61,6 +62,8 @@ pub struct GameDetail {
     pub tags: Vec<TagRow>,
     /// What each player had at any moment, the shown player's team first.
     pub game_state: Vec<PlayerStateView>,
+    /// Where things stood and moved, for the game state's minimap.
+    pub minimap: MapView,
     /// The shown player's figures as the lists have them, worked out from the replay, so any
     /// game and player (opened files, opponents) compares like a stored game. `id` is 0.
     pub record: GameRow,
@@ -214,6 +217,7 @@ pub fn game_detail(
             .map(|SummaryTag { is_own, tag }| tag_row(tag, *is_own))
             .collect(),
         game_state: game_state(replay, player),
+        minimap: map_view(replay),
         record: record(replay, player, analysis.as_ref()),
     })
 }

@@ -377,7 +377,10 @@
             />
           {/key}
         {/if}
-        <GameStateSection players={detail.gameState} durationSeconds={detail.durationSeconds} cursor={timeCursor} />
+        <GameStateSection
+          players={detail.gameState}
+          minimap={detail.minimap}
+          durationSeconds={detail.durationSeconds} cursor={timeCursor} />
         {#key detail.playerId}
           <PlanCheck {game} playerId={detail.playerId} matchup={detail.matchup} />
         {/key}

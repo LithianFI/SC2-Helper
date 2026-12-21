@@ -10,6 +10,7 @@ mod fights;
 mod game_state;
 mod inject;
 mod larvae;
+mod minimap;
 mod minutes;
 mod opening_timings;
 mod openings;
@@ -39,6 +40,7 @@ pub use fights::{Fight, FightSide, LossesTo, UnitsLost, fights};
 pub use game_state::{StateEntry, StateKind, state_entries};
 pub use inject::InjectUsage;
 pub use larvae::LarvaUsage;
+pub use minimap::{MapMarks, ResourceMark, StructureMark, UnitTrack, map_marks};
 pub use minutes::{IdleMinute, InjectMinute, MinuteStats};
 pub use opening_timings::{
     MIN_GAMES, OPENING_BUILD_SECONDS, StepSpread, StepTiming, most_typical, opening_items,

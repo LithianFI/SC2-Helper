@@ -15,6 +15,7 @@ mod game_time;
 mod library;
 mod live;
 mod live_record;
+mod minimap;
 mod opening_timings;
 mod opponents;
 mod overlay;
@@ -84,6 +85,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::list_games,
             commands::game_detail,
+            minimap::map_image,
             commands::library_status,
             commands::live_state,
             builds::list_builds,

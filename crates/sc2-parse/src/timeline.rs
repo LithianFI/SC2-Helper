@@ -3,7 +3,7 @@
 use s2protocol::game_events::{GameEvent, GameSCmdData, ReplayGameEvent};
 use s2protocol::tracker_events::{PlayerStats, ReplayTrackerEvent, TrackerEvent};
 use sc2_model::{
-    Command, GameLoop, MapPoint, Player, PlayerAction, StatsSnapshot, UnitLife, UnitTag,
+    Command, GameLoop, MapPoint, Player, PlayerAction, Sighting, StatsSnapshot, UnitLife, UnitTag,
 };
 use std::collections::HashMap;
 
@@ -109,6 +109,61 @@ fn new_unit(at: GameLoop, event: &ReplayTrackerEvent) -> Option<UnitLife> {
             ))
         }
         _ => None,
+    }
+}
+
+/// Position samples count this many to a map cell (after s2protocol's own scaling).
+const POSITION_UNITS_PER_CELL: i32 = 4;
+
+/// Where units were seen after their creation: the replay's position samples and their deaths.
+pub fn sightings(tracker: &[TrackerEvent]) -> Vec<Sighting> {
+    // Position samples name a unit by its tag's index alone: the latest unit with that index.
+    let mut tag_by_index: HashMap<u32, UnitTag> = HashMap::new();
+    let mut sightings = Vec::new();
+    for (at, event) in with_game_loops(tracker) {
+        match event {
+            ReplayTrackerEvent::UnitInit(unit) => {
+                let tag = UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle);
+                tag_by_index.insert(unit.unit_tag_index, tag);
+            }
+            ReplayTrackerEvent::UnitBorn(unit) => {
+                let tag = UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle);
+                tag_by_index.insert(unit.unit_tag_index, tag);
+            }
+            ReplayTrackerEvent::UnitDied(unit) => sightings.push(Sighting {
+                at,
+                tag: UnitTag::from_parts(unit.unit_tag_index, unit.unit_tag_recycle),
+                point: MapPoint {
+                    x: unit.x,
+                    y: unit.y,
+                },
+            }),
+            ReplayTrackerEvent::UnitPosition(positions) => {
+                sightings.extend(
+                    positions
+                        .clone()
+                        .to_unit_positions_vec()
+                        .into_iter()
+                        .filter_map(|position| {
+                            Some(Sighting {
+                                at,
+                                tag: *tag_by_index.get(&position.tag)?,
+                                point: cell_of(position.x, position.y),
+                            })
+                        }),
+                );
+            }
+            _ => {}
+        }
+    }
+    sightings
+}
+
+fn cell_of(x: i32, y: i32) -> MapPoint {
+    let cell = |value: i32| (value / POSITION_UNITS_PER_CELL).clamp(0, i32::from(u8::MAX)) as u8;
+    MapPoint {
+        x: cell(x),
+        y: cell(y),
     }
 }
 
@@ -247,7 +302,9 @@ fn with_game_loops(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use s2protocol::tracker_events::{UnitBornEvent, UnitDiedEvent, UnitDoneEvent, UnitInitEvent};
+    use s2protocol::tracker_events::{
+        UnitBornEvent, UnitDiedEvent, UnitDoneEvent, UnitInitEvent, UnitPositionsEvent,
+    };
 
     fn event(delta: u32, event: ReplayTrackerEvent) -> TrackerEvent {
         TrackerEvent { delta, event }
@@ -329,5 +386,49 @@ mod tests {
             (Some(GameLoop(500)), Some(2))
         );
         assert!(probe.is_alive_at(GameLoop(499)) && !probe.is_alive_at(GameLoop(500)));
+    }
+
+    #[test]
+    fn sightings_name_the_unit_alive_with_the_sampled_index() {
+        let mut died_there = died(5);
+        if let ReplayTrackerEvent::UnitDied(death) = &mut died_there {
+            (death.x, death.y) = (12, 34);
+        }
+        let mut reborn = born(5, "Zergling", None);
+        if let ReplayTrackerEvent::UnitBorn(unit) = &mut reborn {
+            unit.unit_tag_recycle = 2;
+        }
+        let tracker = vec![
+            event(0, born(5, "Zergling", None)),
+            event(100, died_there),
+            event(10, reborn),
+            event(
+                130,
+                ReplayTrackerEvent::UnitPosition(UnitPositionsEvent {
+                    first_unit_index: 5,
+                    // Index offset, then x and y; unknown indexes (9) are dropped.
+                    items: vec![0, 30, 40, 4, 1, 1],
+                }),
+            ),
+        ];
+        let found: Vec<(GameLoop, UnitTag, MapPoint)> = sightings(&tracker)
+            .iter()
+            .map(|sighting| (sighting.at, sighting.tag, sighting.point))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (
+                    GameLoop(100),
+                    UnitTag::from_parts(5, 1),
+                    MapPoint { x: 12, y: 34 }
+                ),
+                (
+                    GameLoop(240),
+                    UnitTag::from_parts(5, 2),
+                    MapPoint { x: 30, y: 40 }
+                ),
+            ]
+        );
     }
 }

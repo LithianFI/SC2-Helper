@@ -19,6 +19,11 @@ const ACCOUNTS_DIR: &str = "Accounts";
 const DOCUMENTS_DIR: &str = "Documents";
 const WINE_DRIVE_DIR: &str = "drive_c";
 const WINE_USERS_DIR: &str = "users";
+/// Battle.net's download cache (maps and mods) under `ProgramData` on Windows and in Wine.
+const BATTLE_NET_CACHE_DIR: &str = "Blizzard Entertainment/Battle.net/Cache";
+const PROGRAM_DATA_DIR: &str = "ProgramData";
+const PROGRAM_DATA_ENV: &str = "PROGRAMDATA";
+const MAC_BATTLE_NET_CACHE_DIR: &str = "/Users/Shared/Blizzard/Battle.net/Cache";
 
 /// Wine prefixes are found by searching these (relative to home) for `drive_c`.
 /// Covers plain Wine, Lutris/Faugus-style `~/Games` and Steam's Proton prefixes.
@@ -89,6 +94,31 @@ pub fn default_starcraft_dirs(documents_dir: Option<&Path>) -> Vec<PathBuf> {
         is_new
     });
     candidates
+}
+
+/// Battle.net's map caches that go with these StarCraft II folders (from
+/// [`default_starcraft_dirs`]): the Wine prefix's own for a folder inside one, and this
+/// system's. Only existing directories, each once.
+pub fn map_cache_dirs(starcraft_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let in_prefixes = starcraft_dirs.iter().filter_map(|dir| {
+        let drive = dir.ancestors().find(|ancestor| {
+            ancestor
+                .file_name()
+                .is_some_and(|name| name == WINE_DRIVE_DIR)
+        })?;
+        Some(drive.join(PROGRAM_DATA_DIR).join(BATTLE_NET_CACHE_DIR))
+    });
+    let on_system = std::env::var_os(PROGRAM_DATA_ENV)
+        .map(|program_data| Path::new(&program_data).join(BATTLE_NET_CACHE_DIR))
+        .into_iter()
+        .chain([PathBuf::from(MAC_BATTLE_NET_CACHE_DIR)]);
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for dir in in_prefixes.chain(on_system) {
+        if dir.is_dir() && !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
 }
 
 fn usual_starcraft_dirs(home: &Path) -> Vec<PathBuf> {
@@ -187,6 +217,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn finds_the_map_cache_of_a_wine_prefix() {
+        let root = temp_dir("map-cache");
+        let drive = root.join(WINE_DRIVE_DIR);
+        let starcraft = drive.join("users/steamuser/Documents").join(STARCRAFT_DIR);
+        let cache = drive.join(PROGRAM_DATA_DIR).join(BATTLE_NET_CACHE_DIR);
+        std::fs::create_dir_all(&starcraft).unwrap();
+        std::fs::create_dir_all(&cache).unwrap();
+        let elsewhere = root.join("native").join(STARCRAFT_DIR);
+        std::fs::create_dir_all(&elsewhere).unwrap();
+
+        let found = map_cache_dirs(&[starcraft.clone(), starcraft, elsewhere]);
+        assert_eq!(found.first(), Some(&cache));
+        assert_eq!(found.iter().filter(|dir| **dir == cache).count(), 1);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
