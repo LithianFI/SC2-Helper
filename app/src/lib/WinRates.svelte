@@ -17,7 +17,7 @@
           {#each breakdown.rows as row (row.label)}
             {@const decided = row.wins + row.losses}
             <tr class:few={decided < FEW_GAMES} title={decided < FEW_GAMES ? "Few games: take with a grain of salt" : undefined}>
-              <td class="label">{row.label}</td>
+              <td class="label" title={row.label}>{row.label}</td>
               <td class="record"><span class="win">{row.wins}</span>–<span class="loss">{row.losses}</span></td>
               <td class="rate">
                 {#if row.percent !== null}

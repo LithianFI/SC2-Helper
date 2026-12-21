@@ -5,6 +5,14 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Openings on the Benchmarks tab: pick a matchup, an opening and optionally a map to see when pros start each
+  step of it (median and middle half, with supply) next to your own median, marked ⚠ where you're later than
+  most pros. It also names the most typical pro game for that opening, the real build closest to all the
+  others; open it to save its build. Your library is re-imported once to record the opening builds.
+- Which openings pros choose: the Openings view lists each opening of the matchup (or of one map) with how often
+  pros opened that way and how it went; click one to time it.
+- My stats → Win rates has "Your opening vs theirs": your record with each of your openings against each of
+  your opponents'.
 - Game state on the game page, below the timeline: scrub to any moment and see what each player had —
   supply and cap, workers, bank, units, structures and upgrades, with what was being made ("Stalker 6 +2",
   "Gateway 3 +1", research under way). It's read from the replay, so the opponent's army and tech show as

@@ -4,7 +4,7 @@ use rusqlite::Connection;
 /// Add a step here when the schema changes.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
-    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12,
+    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13,
 ];
 
 #[cfg(test)]
@@ -235,6 +235,23 @@ ALTER TABLE player_metrics ADD COLUMN second_level_upgrade_loop INTEGER;
 /// the re-import the analysis version bump that came with this triggers.
 const SCHEMA_V12: &str = "
 ALTER TABLE players ADD COLUMN mmr INTEGER;
+";
+
+/// Each player's opening build, workers left out, for timing one opening over many games. Filled
+/// by the re-import the analysis version bump that came with this triggers.
+const SCHEMA_V13: &str = "
+CREATE TABLE player_build_items (
+    game_id       INTEGER NOT NULL,
+    player_id     INTEGER NOT NULL,
+    position      INTEGER NOT NULL,
+    name          TEXT NOT NULL,
+    start_seconds REAL NOT NULL,
+    is_estimated  INTEGER NOT NULL,
+    is_research   INTEGER NOT NULL,
+    supply        INTEGER NOT NULL,
+    PRIMARY KEY (game_id, player_id, position),
+    FOREIGN KEY (game_id, player_id) REFERENCES players (game_id, player_id) ON DELETE CASCADE
+);
 ";
 
 /// Runs the steps the database has not had, in one transaction so a failing step leaves

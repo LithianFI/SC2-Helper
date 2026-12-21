@@ -152,6 +152,50 @@ export interface ReferenceGame {
 /** Every player of every pro game as a row from that player's view, for benchmarks. */
 export const listReferenceRows = () => invoke<GameRecord[]>("list_reference_rows");
 export const listReferenceGames = () => invoke<ReferenceGame[]>("list_reference_games");
+/** One opening's start times, median and middle half, over the games that made the step. */
+export interface StepSpread {
+  medianSeconds: number;
+  lowSeconds: number;
+  highSeconds: number;
+  medianSupply: number;
+  games: number;
+}
+
+export interface OpeningStep {
+  name: string;
+  /** 1 for the first of the name; only structures go past 1. */
+  nth: number;
+  kind: "structure" | "research" | "unit";
+  reference: StepSpread;
+  /** Null when too few of your games made the step. */
+  own: StepSpread | null;
+  /** Your median start is past the pros' middle half. */
+  isLate: boolean;
+}
+
+/** The pro game whose opening is closest to the others. */
+export interface TypicalGame {
+  gameId: number;
+  playerId: number;
+  name: string;
+  opponent: string | null;
+  map: string;
+  endedAtUnix: number;
+  result: string;
+}
+
+export interface OpeningTimings {
+  referenceGames: number;
+  ownGames: number;
+  /** Below this many games a side has no timings. */
+  minGames: number;
+  steps: OpeningStep[];
+  typical: TypicalGame | null;
+}
+
+/** `map` null for every map. */
+export const openingTimings = (matchup: string, opening: string, map: string | null) =>
+  invoke<OpeningTimings>("opening_timings_view", { matchup, opening, map });
 export const addReferenceFolder = (path: string) => invoke<void>("add_reference_folder", { path });
 /** Also removes the folder's games from the library; the files stay. */
 export const removeReferenceFolder = (path: string) => invoke<void>("remove_reference_folder", { path });

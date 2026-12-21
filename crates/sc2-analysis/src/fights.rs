@@ -26,7 +26,7 @@ const ACTIVE_MIN_RESOURCES: i32 = 150;
 /// pro games' constant skirmishing into fights minutes long.
 const FIGHT_LULL_SECONDS: f64 = 8.0;
 
-const WORKERS: &[&str] = &["Probe", "SCV", "Drone"];
+pub(crate) const WORKERS: &[&str] = &["Probe", "SCV", "Drone"];
 /// Structures that only exist as a morph of one in [`STRUCTURES`], or as a bare add-on.
 const MORPHED_STRUCTURES: &[&str] = &[
     "WarpGate",

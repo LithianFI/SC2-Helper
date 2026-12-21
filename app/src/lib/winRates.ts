@@ -36,6 +36,7 @@ export function breakdowns(games: GameRow[], allPlayed: GameRow[], showMatchups:
     named("Map", games, (game) => [game.map]),
     named("Your opening", games, (game) => tagNames(game, true)),
     named("Opponent's opening", games, (game) => tagNames(game, false)),
+    named("Your opening vs theirs", games, openingPairs),
     ordered("Game length", games, groupsOf(LENGTH_MINUTES), (game) => game.durationSeconds),
     ordered("First fight", games, groupsOf(FIGHT_MINUTES), (game) => game.firstFightSeconds, "No fight"),
     ordered(
@@ -49,6 +50,12 @@ export function breakdowns(games: GameRow[], allPlayed: GameRow[], showMatchups:
 
 const tagNames = (game: GameRow, isOwn: boolean) =>
   game.tags.filter((tag) => tag.isOwn === isOwn).map((tag) => tag.name);
+
+/** "Stargate vs Early pool": each of the player's opening tags against each of the opponent's. */
+function openingPairs(game: GameRow): string[] {
+  const theirs = tagNames(game, false);
+  return tagNames(game, true).flatMap((own) => theirs.map((other) => `${own} vs ${other}`));
+}
 
 function tally(label: string, games: GameRow[]): WinRateRow {
   const wins = games.filter((game) => game.result === "Win").length;

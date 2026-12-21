@@ -15,6 +15,7 @@ mod game_time;
 mod library;
 mod live;
 mod live_record;
+mod opening_timings;
 mod opponents;
 mod overlay;
 mod reference;
@@ -125,6 +126,7 @@ fn main() {
             reference::remove_reference_folder,
             reference::list_reference_games,
             reference::list_reference_rows,
+            opening_timings::opening_timings_view,
             draft::draft_build_from_game,
             draft::save_build_from_game,
             opponents::list_opponents,

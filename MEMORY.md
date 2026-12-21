@@ -35,6 +35,11 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   file (`GameRef` stored | file) and "Compare with…" (figures from `GameDetail.record`).
 - Benchmarks = median + 25–75 % band per matchup, ≥5 games; ⚠ only when worse than the band, else fallback limits.
 - Opponent lookup shown, not spoken. All folder settings in Settings; Live keeps cue/align controls.
+- Roadmap (user, 2026-12-21, ideas from Replayman): B openings (Benchmarks Openings view: step timings vs pros,
+  most typical real pro game, not a composite; pro openings table; Win rates "your opening vs theirs") → A trained
+  win-probability line (user can supply more replays) → C approximate minimap. SALT export deferred.
+- Opening builds: `player_build_items` (first 6:00, no workers); a step = nth structure or 1st unit/research,
+  kept if ≥ half the pro games made it; ≥5 games per side.
 - Later/deferred: replay viewer (parse UnitPositions then), fights in My stats (not wanted for now).
 
 ## Overlay (`overlay.rs`)

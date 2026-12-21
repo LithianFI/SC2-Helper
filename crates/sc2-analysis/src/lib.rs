@@ -11,6 +11,7 @@ mod game_state;
 mod inject;
 mod larvae;
 mod minutes;
+mod opening_timings;
 mod openings;
 mod period;
 mod production;
@@ -38,6 +39,10 @@ pub use game_state::{StateEntry, StateKind, state_entries};
 pub use inject::InjectUsage;
 pub use larvae::LarvaUsage;
 pub use minutes::{IdleMinute, InjectMinute, MinuteStats};
+pub use opening_timings::{
+    MIN_GAMES, OPENING_BUILD_SECONDS, StepSpread, StepTiming, most_typical, opening_items,
+    opening_timings,
+};
 pub use openings::{OpeningTag, opening_tags};
 pub use period::Period;
 pub use production::ProductionUsage;
@@ -53,7 +58,7 @@ use sc2_model::{Command, GameLoop, Race, Replay, StatsSnapshot, UnitLife, UnitTa
 use std::collections::{HashMap, HashSet};
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 15;
+pub const ANALYSIS_VERSION: u32 = 16;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {
@@ -92,6 +97,8 @@ pub struct PlayerAnalysis {
     pub larvae: Option<LarvaUsage>,
     /// How the player opened, earliest first.
     pub opening: Vec<OpeningTag>,
+    /// Items started in the first [`OPENING_BUILD_SECONDS`], workers left out, by start time.
+    pub opening_build: Vec<StartedItem>,
     /// The time-based figures above by game minute, for time ranges.
     pub minutes: Vec<MinuteStats>,
 }
@@ -185,6 +192,7 @@ pub fn analyse_player(
         inject,
         larvae,
         opening: opening_tags(replay, player_id),
+        opening_build: opening_items(replay, player_id),
         minutes,
     })
 }

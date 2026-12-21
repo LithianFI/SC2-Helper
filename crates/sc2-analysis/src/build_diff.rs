@@ -51,7 +51,7 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
-    fn of(item: &StartedItem) -> Self {
+    pub(crate) fn of(item: &StartedItem) -> Self {
         if item.is_research {
             Self::Research
         } else if STRUCTURES.contains(&item.name) || STRUCTURE_MORPHS.contains(&item.name) {

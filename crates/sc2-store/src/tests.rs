@@ -1,6 +1,7 @@
 use super::*;
 use sc2_analysis::{
-    Checkpoint, ChronoMinute, IdleMinute, InjectMinute, KeyTimings, MinuteStats, OpeningTag, Period,
+    Checkpoint, ChronoMinute, IdleMinute, InjectMinute, KeyTimings, MinuteStats, OpeningTag,
+    Period, StartedItem,
 };
 use sc2_model::{Player, ToonHandle};
 
@@ -69,6 +70,13 @@ fn analysis(player_id: u8, blocked: f64) -> PlayerAnalysis {
         inject: None,
         larvae: None,
         opening: vec![opening_tag(player_id)],
+        opening_build: vec![StartedItem {
+            name: "Gateway",
+            start_seconds: 40.0,
+            is_estimated: false,
+            is_research: false,
+            supply: 14,
+        }],
         minutes: minutes(blocked),
     }
 }
@@ -142,7 +150,7 @@ fn tag_view(tags: &[SummaryTag]) -> Vec<(bool, &str)> {
 
 /// Takes a database back to before schema version 5 (and so before later ones), to test upgrades.
 /// Version 10's dropped columns come back empty; version 8 adds the inject ones itself.
-const UNDO_VERSION_5: &str = "DROP TABLE player_minutes;
+const UNDO_VERSION_5: &str = "DROP TABLE player_build_items; DROP TABLE player_minutes;
     ALTER TABLE players DROP COLUMN mmr;
     ALTER TABLE player_metrics DROP COLUMN first_fight_loop;
     ALTER TABLE player_metrics DROP COLUMN first_upgrade_loop;
@@ -795,4 +803,56 @@ fn opponents_carry_their_latest_known_rating() {
     save(&mut store, &stamp("c.SC2Replay", 10), &rated(300, None), 1);
     let opponent = &store.opponents(GameModes::WithTeamGames).unwrap()[0];
     assert_eq!(opponent.mmr, Some(3600));
+}
+
+fn opening_query<'a>(source: GameSource, matchup: &'a str, tag: &'a str) -> OpeningQuery<'a> {
+    OpeningQuery {
+        source,
+        matchup,
+        tag,
+        map: None,
+    }
+}
+
+#[test]
+fn opening_games_are_the_owners_own_with_their_build() {
+    let mut store = Store::open_in_memory().unwrap();
+    save(&mut store, &stamp("a.SC2Replay", 10), &replay(100), 1);
+    let games = store
+        .opening_games(&opening_query(GameSource::Own(OWNER), "PvZ", "Stargate"))
+        .unwrap();
+    assert_eq!(games.len(), 1);
+    assert_eq!(
+        (games[0].player_id, games[0].opponent.as_deref()),
+        (2, Some("p1"))
+    );
+    let items: Vec<_> = games[0]
+        .items
+        .iter()
+        .map(|item| (item.name, item.supply))
+        .collect();
+    assert_eq!(items, [("Gateway", 14)]);
+    // The opponent's opening is not the owner's.
+    let theirs = opening_query(GameSource::Own(OWNER), "ZvP", "Early pool");
+    assert!(store.opening_games(&theirs).unwrap().is_empty());
+}
+
+#[test]
+fn opening_games_of_reference_games_are_any_players() {
+    let mut store = Store::open_in_memory().unwrap();
+    save_reference(&mut store, "pro/a.SC2Replay", &replay(100));
+    let query = opening_query(GameSource::Reference, "ZvP", "Early pool");
+    let games = store.opening_games(&query).unwrap();
+    assert_eq!(
+        games.iter().map(|game| game.player_id).collect::<Vec<_>>(),
+        [1]
+    );
+    let elsewhere = OpeningQuery {
+        map: Some("Other LE"),
+        ..query
+    };
+    assert!(store.opening_games(&elsewhere).unwrap().is_empty());
+    // Reference games are not the owner's.
+    let own = opening_query(GameSource::Own(OWNER), "ZvP", "Early pool");
+    assert!(store.opening_games(&own).unwrap().is_empty());
 }

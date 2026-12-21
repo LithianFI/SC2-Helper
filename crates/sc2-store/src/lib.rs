@@ -2,6 +2,7 @@
 //! timelines are re-read from the replay file when needed (~10 ms).
 
 mod minutes;
+mod opening_builds;
 mod opponents;
 mod planned_builds;
 mod schema;
@@ -12,6 +13,7 @@ use sc2_model::{GameLoop, GameResult, Race, Replay, ToonHandle};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+pub use opening_builds::{OpeningGame, OpeningQuery};
 pub use opponents::{GameModes, OpponentGame, OpponentSummary};
 pub use planned_builds::{LiveBuild, PlannedBuild};
 pub use rusqlite::Error as StoreError;
@@ -511,6 +513,12 @@ impl Store {
         Ok(games)
     }
 
+    /// The players with an opening and their opening builds, newest game first: the owner in
+    /// their own games, or every player of the reference games.
+    pub fn opening_games(&self, query: &OpeningQuery<'_>) -> StoreResult<Vec<OpeningGame>> {
+        opening_builds::opening_games(&self.connection, query)
+    }
+
     /// Players of every reference game, by game id.
     fn reference_players(&self) -> StoreResult<HashMap<i64, Vec<ReferencePlayer>>> {
         let mut statement = self.connection.prepare(
@@ -693,6 +701,12 @@ fn insert_analysis(
         ],
     )?;
     minutes::insert(transaction, game_id, analysis.player_id, &analysis.minutes)?;
+    opening_builds::insert(
+        transaction,
+        game_id,
+        analysis.player_id,
+        &analysis.opening_build,
+    )?;
     for tag in &analysis.opening {
         transaction.execute(
             "INSERT INTO player_tags (game_id, player_id, tag, at_loop, detail)

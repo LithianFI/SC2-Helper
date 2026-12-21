@@ -15,6 +15,7 @@
   import { describeFailure, type Failure } from "./errors";
   import TagChips from "./TagChips.svelte";
   import BenchmarkValues from "./BenchmarkValues.svelte";
+  import OpeningTimings from "./OpeningTimings.svelte";
 
   /** `onOpenSettings`: the reference folders are chosen there. `proRows`: the same games, one row per
    * player, over the chosen game time, for the benchmark values. */
@@ -34,9 +35,10 @@
     onTimeChange: (time: GameTime) => void;
   } = $props();
 
-  type View = "values" | "replays";
+  type View = "values" | "openings" | "replays";
   const VIEWS: { view: View; label: string }[] = [
     { view: "values", label: "Values" },
+    { view: "openings", label: "Openings" },
     { view: "replays", label: "Replays" },
   ];
   let view = $state<View>("values");
@@ -77,8 +79,12 @@
     const player =
       game.players.find((candidate) => isMatchingPlayer(candidate) && isSearchedPlayer(candidate)) ??
       game.players.find(isMatchingPlayer);
+    openPlayer(game.id, player?.playerId ?? null);
+  }
+
+  function openPlayer(gameId: number, playerId: number | null) {
     restoreScroll = rememberScroll();
-    selected = { gameId: game.id, playerId: player?.playerId ?? null };
+    selected = { gameId, playerId };
   }
 
   /** Puts the list back where it was when the game page closes. */
@@ -172,6 +178,16 @@
           </p>
         {:else}
           <BenchmarkValues {proRows} {time} {phases} {onTimeChange} />
+        {/if}
+      </div>
+    {:else if view === "openings"}
+      <div role="tabpanel" id="benchmarks-openings" aria-labelledby="benchmarks-openings-tab">
+        {#if folders.length === 0}
+          <p class="muted">
+            No reference folders yet. <button class="link" onclick={onOpenSettings}>Add one in Settings</button>
+          </p>
+        {:else}
+          <OpeningTimings {games} onOpenGame={openPlayer} />
         {/if}
       </div>
     {:else}
