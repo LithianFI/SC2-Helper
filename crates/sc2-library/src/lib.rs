@@ -15,7 +15,7 @@ pub use import::{
 /// For detail views, which re-read the replay instead of storing timelines.
 pub use sc2_parse::{ParseError, parse_replay};
 pub use training::{
-    Comparison, MIN_TRAINING_GAMES, TrainingData, TrainingGame, TrainingReport,
-    read_training_games, train,
+    Comparison, MIN_TRAINING_GAMES, TrainingData, TrainingGame, TrainingReport, VariantScores,
+    compare_variants, read_training_games, train,
 };
 pub use watch::{NewReplay, ReplayWatcher};

@@ -40,7 +40,10 @@ pub fn active_model(store: &Store) -> StoreResult<(WinModel, bool)> {
 pub struct WinModelStatus {
     /// Refitted to the library rather than the built-in model.
     pub is_custom: bool,
-    /// The last recalibration's scores; `None` before the first.
+    /// A refitted model was kept, but for inputs the app no longer uses, so the built-in one
+    /// stands in until the next recalibration.
+    pub is_outdated: bool,
+    /// The last recalibration's scores; `None` before the first, or when its model is outdated.
     pub report: Option<ReportView>,
     pub training_folders: Vec<String>,
     pub min_training_games: usize,
@@ -89,13 +92,20 @@ pub struct BinView {
 pub fn win_model_status(library: State<'_, Library>) -> Result<WinModelStatus, String> {
     let store = library.store.lock().map_err(|error| error.to_string())?;
     let (_, is_custom) = active_model(&store).map_err(|error| error.to_string())?;
+    let has_saved_model = store
+        .setting(WEIGHTS_SETTING)
+        .map_err(|error| error.to_string())?
+        .is_some();
+    let is_outdated = has_saved_model && !is_custom;
     let report = store
         .setting(REPORT_SETTING)
         .map_err(|error| error.to_string())?
         .as_deref()
-        .and_then(report_text::read);
+        .and_then(report_text::read)
+        .filter(|_| !is_outdated);
     Ok(WinModelStatus {
         is_custom,
+        is_outdated,
         report,
         training_folders: training_folders(&store)
             .map_err(|error| error.to_string())?
@@ -205,7 +215,7 @@ fn recalibrate(
         let store = library.store.lock().map_err(|error| error.to_string())?;
         active_model(&store).map_err(|error| error.to_string())?
     };
-    let report = train(&data, &previous).ok_or_else(|| {
+    let report = train(&data, &previous, WinModel::builtin().spec).ok_or_else(|| {
         format!(
             "Only {} games could be used (1v1s between humans with a winner); recalibrating needs \
              at least {MIN_TRAINING_GAMES} to fit plus a few to test on.",

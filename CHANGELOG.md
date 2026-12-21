@@ -6,12 +6,14 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 
 ### Added
 - Chance to win on the game page (1v1s): a chart of your chance over the game, from workers, income, bank,
-  army and resources invested, with the key moments where it swung most and the fight behind each. Click a
-  moment to see it in the game state. Swings in the first three minutes are left out (the usual opening).
+  army and resources invested, measured against what's usual in that matchup at that minute (a Zerg's early
+  drones aren't a lead), with the key moments where it swung most and the fight behind each. Click a moment to
+  see it in the game state. Swings in the first three minutes are left out (early on it moves a lot in any game).
 - Settings → Win model: recalibrate the model behind the chart to your own games, the reference games and
   optional training folders (replays read only for this, never added to your games or benchmarks). It shows
   how the new model scores on held-out games against the one it replaces and against the lead alone, and
-  whether it's right when it's sure; "Use built-in model" goes back.
+  whether it's right when it's sure; "Use built-in model" goes back. A recalibrated model made for an earlier
+  version of the model's inputs is set aside, with a note, until you recalibrate.
 - Openings on the Benchmarks tab: pick a matchup, an opening and optionally a map to see when pros start each
   step of it (median and middle half, with supply) next to your own median, marked ⚠ where you're later than
   most pros. It also names the most typical pro game for that opening, the real build closest to all the

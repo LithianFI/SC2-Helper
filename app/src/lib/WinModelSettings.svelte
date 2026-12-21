@@ -73,6 +73,12 @@
       the built-in one.
     {/if}
   </p>
+  {#if model?.isOutdated}
+    <p class="warn">
+      Your recalibrated model was made for an earlier version of the model's inputs, so game pages use the built-in one
+      until you recalibrate.
+    </p>
+  {/if}
   <div class="actions">
     <button
       class="primary"

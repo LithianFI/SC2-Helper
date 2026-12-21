@@ -1,9 +1,7 @@
 //! How well weights predict games they were not fitted to: overall, by game phase, and whether
 //! "70 %" moments are won about 70 % of the time.
 
-use super::Sample;
-use super::features::Features;
-use super::fit::probability;
+use super::{Sample, WinModel};
 
 /// Phase starts in game minutes; the last phase runs to the end.
 pub const PHASE_MINUTES: [u32; 4] = [0, 5, 10, 15];
@@ -51,10 +49,11 @@ pub struct Evaluation {
     pub calibration: Vec<CalibrationBin>,
 }
 
-pub fn evaluate(weights: &Features, samples: &[Sample]) -> Evaluation {
+pub fn evaluate(model: &WinModel, samples: &[Sample]) -> Evaluation {
+    let mut inputs = Vec::new();
     let predictions: Vec<(f64, &Sample)> = samples
         .iter()
-        .map(|sample| (probability(weights, &sample.features), sample))
+        .map(|sample| (model.chance(sample, &mut inputs), sample))
         .collect();
     let phases = PHASE_MINUTES
         .iter()
@@ -66,7 +65,7 @@ pub fn evaluate(weights: &Features, samples: &[Sample]) -> Evaluation {
             let in_phase: Vec<(f64, &Sample)> = predictions
                 .iter()
                 .filter(|(_, sample)| {
-                    let minutes = sample.seconds / SECONDS_PER_MINUTE;
+                    let minutes = f64::from(sample.point.seconds) / SECONDS_PER_MINUTE;
                     minutes >= f64::from(from) && minutes < to
                 })
                 .copied()
@@ -157,28 +156,35 @@ fn calibration(predictions: &[(f64, &Sample)]) -> Vec<CalibrationBin> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::win_model::features::FEATURE_COUNT;
+    use crate::win_model::features::{BASE_COUNT, FeatureSpec, Norms, RawPoint};
+    use sc2_model::Race;
 
-    fn sample(lead: f64, seconds: f64, won: bool) -> Sample {
-        let mut features = [0.0; FEATURE_COUNT];
-        features[0] = lead;
+    fn sample(lead: f32, seconds: f32, won: bool) -> Sample {
+        let mut base = [0.0; BASE_COUNT];
+        base[0] = lead;
         Sample {
-            seconds,
-            features,
+            point: RawPoint {
+                seconds,
+                base,
+                supply_total: 0.0,
+            },
+            races: (Race::Protoss, Race::Zerg),
             won,
         }
     }
 
-    fn lead_weights(weight: f64) -> Features {
-        let mut weights = [0.0; FEATURE_COUNT];
-        weights[0] = weight;
-        weights
+    fn lead_model(weight: f64) -> WinModel {
+        WinModel {
+            spec: FeatureSpec::LEAD_ONLY,
+            weights: vec![weight],
+            norms: Norms::default(),
+        }
     }
 
     #[test]
     fn a_coin_flip_scores_as_one() {
         let samples = [sample(1.0, 60.0, true), sample(-1.0, 60.0, true)];
-        let evaluation = evaluate(&[0.0; FEATURE_COUNT], &samples);
+        let evaluation = evaluate(&lead_model(0.0), &samples);
         assert!((evaluation.overall.log_loss - 2.0_f64.ln()).abs() < 1e-12);
         assert!((evaluation.overall.brier - 0.25).abs() < 1e-12);
         assert_eq!(evaluation.overall.accuracy, 0.0);
@@ -188,13 +194,13 @@ mod tests {
     #[test]
     fn moments_fall_into_their_phase_and_calibration_group() {
         // ln 3 makes a lead of 1 a 75 % favourite.
-        let weights = lead_weights(3.0_f64.ln());
+        let model = lead_model(3.0_f64.ln());
         let samples = [
             sample(1.0, 30.0, true),
             sample(1.0, 400.0, false),
             sample(-1.0, 700.0, false),
         ];
-        let evaluation = evaluate(&weights, &samples);
+        let evaluation = evaluate(&model, &samples);
         let counts: Vec<usize> = evaluation
             .phases
             .iter()

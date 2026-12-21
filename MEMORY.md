@@ -39,12 +39,15 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   most typical real pro game, not a composite; pro openings table; Win rates "your opening vs theirs") → A trained
   win-probability line (user can supply more replays) → C approximate minimap. SALT export deferred.
 - Win model (A, user): trained in-app (Settings → Win model, Recalibrate on the worker; re-reads replays, no
-  stored snapshots), built-in default weights committed; optional training folders (never imported, unlike
-  reference). Lower-level tester replays only if they improve held-out scores on the user's own games: on
-  2026-12-21 they didn't (19 own test games, a tie), so the built-in model is own + pro replays.
-- Win model facts: logistic, no intercept, antisymmetric features (`win_model/features.rs`, bump
-  `FEATURE_VERSION` when changed + regenerate `builtin.rs` with `--example train_win_model`). No matchup input:
-  PvZ openings swing ±25 points, so swings before 3:00 are dropped; matchup features = next improvement.
+  stored snapshots), built-in model committed; optional training folders (never imported). Built-in = own +
+  ~/Documents/Replays + ~/Documents/Replays-training (SC2ReSet, non-commercial licence: refit without it if the
+  app is ever sold); tester replays excluded (a tie on own games). Only 13 own held-out games: own scores are noisy.
+- Win model facts: logistic, no intercept, antisymmetric features. `FeatureSpec::CURRENT` (V2) = V1's 11 inputs
+  measured against per-matchup, per-minute norms (saved in the model text and `builtin_model.txt`). M1 compare
+  (2026-12-21, 18.5k games, `--compare-variants`): norms only best; race-balance inputs hurt own games; time
+  effects / late scaling no gain. More data barely moves scores (input-limited). Bump `FEATURE_VERSION` when
+  inputs change and regenerate with `--example train_win_model -- --write`. Swings before 3:00 stay dropped:
+  early noise in every matchup, not a race artefact.
 - Opening builds: `player_build_items` (first 6:00, no workers); a step = nth structure or 1st unit/research,
   kept if ≥ half the pro games made it; ≥5 games per side.
 - Later/deferred: replay viewer (parse UnitPositions then), fights in My stats (not wanted for now).

@@ -893,6 +893,8 @@ export interface WinModelReport {
 
 export interface WinModelStatus {
   isCustom: boolean;
+  /** A recalibrated model for inputs the app no longer uses: the built-in one stands in. */
+  isOutdated: boolean;
   report: WinModelReport | null;
   trainingFolders: string[];
   minTrainingGames: number;
