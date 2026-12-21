@@ -314,7 +314,11 @@ pub fn game_detail(
 ) -> Result<GameDetail, String> {
     let (replay, owner) = load_game(&library, &game)?;
     let player_id = player_id.or_else(|| default_player(&game, &replay, owner));
-    crate::detail::game_detail(&replay, owner, player_id)
+    let (model, is_custom_model) = {
+        let store = library.store.lock().map_err(|error| error.to_string())?;
+        crate::win_model::active_model(&store).map_err(|error| error.to_string())?
+    };
+    crate::detail::game_detail(&replay, owner, player_id, (&model, is_custom_model))
         .ok_or_else(|| format!("{game}: the replay has no players"))
 }
 

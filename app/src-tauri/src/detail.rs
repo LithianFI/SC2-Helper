@@ -4,6 +4,8 @@ use crate::army::{ArmyView, army_view};
 use crate::commands::{GameRow, MinuteRow, TagRow, minute_row, tag_row, to_row};
 use crate::game_state::{PlayerStateView, game_state};
 use crate::turn::{TurningPointView, turning_point_view};
+use crate::win_chance::{WinChanceView, win_chance_view};
+use sc2_analysis::win_model::WinModel;
 use sc2_analysis::{
     AnalysisSettings, Period, PlayerAnalysis, StartEvidence, SupplyCount, analyse_player,
     chrono_casts, chrono_text, fights, opening_tags, readable_name, start_evidence, step_start,
@@ -43,6 +45,8 @@ pub struct GameDetail {
     pub army: ArmyView,
     /// When the game turned for good, from the shown player's side; 1v1s only.
     pub turning_point: Option<TurningPointView>,
+    /// The shown player's chance to win over the game; 1v1s only.
+    pub win_chance: Option<WinChanceView>,
     pub supply_blocks: Vec<TimeRange>,
     /// When Nexuses or Command Centers weren't making workers.
     pub probe_gaps: Vec<TimeRange>,
@@ -131,11 +135,12 @@ pub fn shown_player(
         .or_else(|| replay.players.first())
 }
 
-/// `None` if the replay has no players.
+/// `None` if the replay has no players. `model` and `is_custom_model`: the win model in use.
 pub fn game_detail(
     replay: &Replay,
     owner: Option<ToonHandle>,
     requested: Option<u8>,
+    (model, is_custom_model): (&WinModel, bool),
 ) -> Option<GameDetail> {
     let owner_player = owner.and_then(|owner| replay.player_by_toon(owner));
     let player = shown_player(replay, owner, requested)?;
@@ -176,6 +181,7 @@ pub fn game_detail(
         series: stats_series(&replay.stats, player.player_id),
         army: army_view(replay, player, &game_fights),
         turning_point: turning_point_view(replay, player, &game_fights),
+        win_chance: win_chance_view(replay, player, &game_fights, model, is_custom_model),
         supply_blocks: ranges(
             analysis
                 .as_ref()

@@ -31,7 +31,19 @@
     lines,
     bands = null,
     height = DEFAULT_HEIGHT,
-  }: { title: string; seconds: number[]; lines: ChartLine[]; bands?: ChartBands | null; height?: number } = $props();
+    yRange = null,
+    yUnit = "",
+  }: {
+    title: string;
+    seconds: number[];
+    lines: ChartLine[];
+    bands?: ChartBands | null;
+    height?: number;
+    /** A fixed value axis, e.g. 0–100 for percentages; by default it fits the values. */
+    yRange?: [number, number] | null;
+    /** Appended to the value axis's labels, e.g. "%". */
+    yUnit?: string;
+  } = $props();
 
   const DASH = [6, 4];
   /** Time-axis tick steps in seconds, so ticks land on whole minutes. */
@@ -97,10 +109,10 @@
       width,
       height,
       cursor: { drag: { x: false, y: false } },
-      scales: { x: { time: false } },
+      scales: { x: { time: false }, ...(yRange ? { y: { range: yRange } } : {}) },
       axes: [
         { ...axis(), incrs: TIME_TICK_STEPS, values: (_plot, ticks) => ticks.map(gameTime) },
-        axis(),
+        yUnit === "" ? axis() : { ...axis(), values: (_plot, ticks) => ticks.map((tick) => `${tick}${yUnit}`) },
       ],
       series: [
         { label: "Time", value: (_plot, value) => (value === null ? "–" : gameTime(value)) },

@@ -157,7 +157,7 @@ fn lead_series(stats: &[StatsSnapshot], own: &impl Fn(u8) -> bool) -> Vec<LeadPo
 
 /// Each player's snapshots in time order; the game repeats some at its end, and the last
 /// one at a time wins.
-fn by_player(stats: &[StatsSnapshot]) -> BTreeMap<u8, Vec<&StatsSnapshot>> {
+pub(crate) fn by_player(stats: &[StatsSnapshot]) -> BTreeMap<u8, Vec<&StatsSnapshot>> {
     let mut players: BTreeMap<u8, Vec<&StatsSnapshot>> = BTreeMap::new();
     for snapshot in stats {
         let snapshots = players.entry(snapshot.player_id).or_default();
@@ -172,7 +172,7 @@ fn by_player(stats: &[StatsSnapshot]) -> BTreeMap<u8, Vec<&StatsSnapshot>> {
 
 /// Resources spent on what is still alive, at each snapshot. Rates are per game minute and
 /// snapshot times are game time, so the integral is in resources.
-fn invested(snapshots: &[&StatsSnapshot]) -> Vec<i32> {
+pub(crate) fn invested(snapshots: &[&StatsSnapshot]) -> Vec<i32> {
     let rate = |snapshot: &StatsSnapshot| {
         f64::from(snapshot.minerals_per_minute + snapshot.vespene_per_minute) / 60.0
     };

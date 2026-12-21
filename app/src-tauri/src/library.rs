@@ -48,6 +48,12 @@ pub struct LibraryStatus {
     pub last_error: Option<String>,
     /// Goes up when stored games changed in a way the UI should reload its lists for.
     pub games_version: u64,
+    /// The win model is being recalibrated: files read of `training_total`.
+    pub is_training: bool,
+    pub training_done: u32,
+    pub training_total: u32,
+    /// Why the last recalibration kept the model it had.
+    pub training_error: Option<String>,
 }
 
 /// What the worker acts on, in arrival order.
@@ -70,6 +76,29 @@ pub struct Library {
     /// The system's Documents folder, searched for the game's folder.
     pub documents_dir: Option<PathBuf>,
     pub worker: Sender<WorkerEvent>,
+}
+
+impl Library {
+    /// Applies a change to the shared status and tells the UI, for work outside the import
+    /// worker; returns what `change` returns.
+    pub fn change_status<T>(
+        &self,
+        app: &AppHandle,
+        change: impl FnOnce(&mut LibraryStatus) -> T,
+    ) -> T {
+        let (result, snapshot) = {
+            let mut status = self
+                .status
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let result = change(&mut status);
+            (result, status.clone())
+        };
+        if let Err(error) = app.emit(LIBRARY_CHANGED_EVENT, snapshot) {
+            eprintln!("failed to notify the UI: {error}");
+        }
+        result
+    }
 }
 
 pub fn start(

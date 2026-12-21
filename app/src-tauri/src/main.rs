@@ -21,6 +21,8 @@ mod overlay;
 mod reference;
 mod settings;
 mod turn;
+mod win_chance;
+mod win_model;
 mod worker_targets;
 
 use std::sync::Arc;
@@ -127,6 +129,11 @@ fn main() {
             reference::list_reference_games,
             reference::list_reference_rows,
             opening_timings::opening_timings_view,
+            win_model::win_model_status,
+            win_model::add_training_folder,
+            win_model::remove_training_folder,
+            win_model::reset_win_model,
+            win_model::recalibrate_win_model,
             draft::draft_build_from_game,
             draft::save_build_from_game,
             opponents::list_opponents,

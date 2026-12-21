@@ -122,6 +122,12 @@ export interface LibraryStatus {
   lastError: string | null;
   /** Goes up when the game lists should be reloaded; import progress alone doesn't move it. */
   gamesVersion: number;
+  /** The win model is being recalibrated: files read of `trainingTotal`. */
+  isTraining: boolean;
+  trainingDone: number;
+  trainingTotal: number;
+  /** Why the last recalibration kept the model it had. */
+  trainingError: string | null;
 }
 
 export const listGames = () => invoke<GameRecord[]>("list_games");
@@ -295,6 +301,25 @@ export interface FightSide {
   lossesTo: { name: string; killer: string | null; count: number }[];
 }
 
+export interface WinChance {
+  seconds: number[];
+  /** 0–1, the shown player's. */
+  chance: number[];
+  /** Where the chance moved most, in time order. */
+  swings: Swing[];
+  /** Recalibrated to the library rather than the built-in model. */
+  isCustomModel: boolean;
+}
+
+export interface Swing {
+  fromSeconds: number;
+  toSeconds: number;
+  /** Change in the shown player's chance, e.g. −0.3. */
+  change: number;
+  /** Into the army view's fights, when one overlaps the swing. */
+  fightIndex: number | null;
+}
+
 export interface Fight {
   startSeconds: number;
   endSeconds: number;
@@ -379,6 +404,8 @@ export interface GameDetail {
   army: ArmyView;
   /** 1v1s only; null when the lead never got decisive. */
   turningPoint: TurningPoint | null;
+  /** The shown player's chance to win over the game; 1v1s only. */
+  winChance: WinChance | null;
   supplyBlocks: TimeRange[];
   /** When Nexuses or Command Centers weren't making workers. */
   probeGaps: TimeRange[];
@@ -829,3 +856,51 @@ export const previewOverlay = (matchup: string | null) => invoke<void>("preview_
 /** In the overlay window: it is being shown, so builds may have changed since it last was. */
 export const onOverlayShown = (handler: (previewMatchup: string | null) => void): Promise<UnlistenFn> =>
   listen<{ previewMatchup: string | null }>("overlay-shown", (event) => handler(event.payload.previewMatchup));
+
+export interface WinModelScores {
+  /** 0.693 is a coin flip; lower is better. */
+  logLoss: number;
+  /** 0.25 is a coin flip; lower is better. */
+  brier: number;
+  /** Share of moments where the favourite went on to win. */
+  accuracy: number;
+}
+
+export interface CalibrationBin {
+  /** The favourite's chance from here to 10 points higher. */
+  fromPercent: number;
+  samples: number;
+  predicted: number;
+  actual: number;
+}
+
+/** The new model, the one it replaced and the lead alone, on the same held-out games. */
+export interface WinModelComparison {
+  fitted: WinModelScores;
+  previous: WinModelScores;
+  leadOnly: WinModelScores;
+  calibration: CalibrationBin[];
+}
+
+export interface WinModelReport {
+  trainedAtUnix: number;
+  trainingGames: number;
+  testGames: number;
+  ownTestGames: number;
+  test: WinModelComparison;
+  ownTest: WinModelComparison | null;
+}
+
+export interface WinModelStatus {
+  isCustom: boolean;
+  report: WinModelReport | null;
+  trainingFolders: string[];
+  minTrainingGames: number;
+}
+
+export const winModelStatus = () => invoke<WinModelStatus>("win_model_status");
+/** Runs in the background; progress and the outcome come as library status. */
+export const recalibrateWinModel = () => invoke<void>("recalibrate_win_model");
+export const resetWinModel = () => invoke<void>("reset_win_model");
+export const addTrainingFolder = (path: string) => invoke<void>("add_training_folder", { path });
+export const removeTrainingFolder = (path: string) => invoke<void>("remove_training_folder", { path });

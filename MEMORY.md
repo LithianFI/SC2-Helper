@@ -38,6 +38,13 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
 - Roadmap (user, 2026-12-21, ideas from Replayman): B openings (Benchmarks Openings view: step timings vs pros,
   most typical real pro game, not a composite; pro openings table; Win rates "your opening vs theirs") → A trained
   win-probability line (user can supply more replays) → C approximate minimap. SALT export deferred.
+- Win model (A, user): trained in-app (Settings → Win model, Recalibrate on the worker; re-reads replays, no
+  stored snapshots), built-in default weights committed; optional training folders (never imported, unlike
+  reference). Lower-level tester replays only if they improve held-out scores on the user's own games: on
+  2026-12-21 they didn't (19 own test games, a tie), so the built-in model is own + pro replays.
+- Win model facts: logistic, no intercept, antisymmetric features (`win_model/features.rs`, bump
+  `FEATURE_VERSION` when changed + regenerate `builtin.rs` with `--example train_win_model`). No matchup input:
+  PvZ openings swing ±25 points, so swings before 3:00 are dropped; matchup features = next improvement.
 - Opening builds: `player_build_items` (first 6:00, no workers); a step = nth structure or 1st unit/research,
   kept if ≥ half the pro games made it; ≥5 games per side.
 - Later/deferred: replay viewer (parse UnitPositions then), fights in My stats (not wanted for now).

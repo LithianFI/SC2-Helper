@@ -21,6 +21,7 @@ mod supply_count;
 mod timings;
 mod turn_context;
 mod unit_spans;
+pub mod win_model;
 mod worker_production;
 mod workers;
 

@@ -1,0 +1,161 @@
+//! Fits the win model and prints how it scores on held-out games; with `--write`, saves the
+//! weights as the app's built-in model.
+//!
+//! cargo run --release -p sc2-library --example train_win_model -- \
+//!     [--own-account <number>]... [--folder <path>]... [--write]
+//!
+//! `--own-account` reads that Battle.net account's replay folders (found as the app finds them)
+//! and reports its games separately; `--folder` adds any other replays.
+
+use sc2_analysis::win_model::{
+    Evaluation, FEATURE_COUNT, FEATURE_NAMES, FEATURE_VERSION, WinModel,
+};
+use sc2_library::{
+    Comparison, default_starcraft_dirs, read_training_games, replay_files, replay_folders, train,
+};
+use std::path::{Path, PathBuf};
+
+const BUILTIN_PATH: &str = "../sc2-analysis/src/win_model/builtin.rs";
+
+struct Options {
+    own_accounts: Vec<String>,
+    folders: Vec<PathBuf>,
+    should_write: bool,
+}
+
+fn main() -> Result<(), String> {
+    let options = options()?;
+    let mut files = Vec::new();
+    let mut owners = Vec::new();
+    let documents = std::env::var_os("HOME").map(|home| Path::new(&home).join("Documents"));
+    for dir in default_starcraft_dirs(documents.as_deref()) {
+        for folder in replay_folders(&dir) {
+            if options.own_accounts.contains(&folder.account) {
+                files.extend(replay_files(&folder.path));
+                owners.push(folder.toon);
+            }
+        }
+    }
+    for folder in &options.folders {
+        files.extend(replay_files(folder));
+    }
+    eprintln!("Reading {} replay files…", files.len());
+    let data = read_training_games(&files, &owners, |_, _| {});
+    println!(
+        "{} games ({} unreadable files, {} skipped: not a decided 1v1 between humans, or a copy)",
+        data.games.len(),
+        data.unreadable,
+        data.skipped
+    );
+    let report = train(&data, &WinModel::builtin()).ok_or("too few games to fit")?;
+    println!(
+        "Fitted on {} games, tested on {} held out.",
+        report.training_games, report.test_games
+    );
+    print_comparison("All held-out games", &report.test);
+    if let Some(own) = &report.own_test {
+        print_comparison(
+            &format!("Your {} held-out games", report.own_test_games),
+            own,
+        );
+    }
+    println!("\nWeights:");
+    for (name, weight) in FEATURE_NAMES.iter().zip(report.model.weights) {
+        println!("  {name:<18} {weight:>10.6}");
+    }
+    if options.should_write {
+        write_builtin(&report.model, report.training_games)?;
+        println!("\nWrote {BUILTIN_PATH}");
+    }
+    Ok(())
+}
+
+fn options() -> Result<Options, String> {
+    let mut options = Options {
+        own_accounts: Vec::new(),
+        folders: Vec::new(),
+        should_write: false,
+    };
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--own-account" => options
+                .own_accounts
+                .push(args.next().ok_or("--own-account needs a number")?),
+            "--folder" => options
+                .folders
+                .push(args.next().ok_or("--folder needs a path")?.into()),
+            "--write" => options.should_write = true,
+            other => return Err(format!("unknown argument {other}")),
+        }
+    }
+    Ok(options)
+}
+
+fn print_comparison(title: &str, comparison: &Comparison) {
+    println!("\n{title}:");
+    println!(
+        "  {:<12} {:>9} {:>7} {:>9}",
+        "", "log loss", "Brier", "accuracy"
+    );
+    for (name, evaluation) in [
+        ("fitted", &comparison.fitted),
+        ("previous", &comparison.previous),
+        ("lead only", &comparison.lead_only),
+    ] {
+        let scores = &evaluation.overall;
+        println!(
+            "  {name:<12} {:>9.4} {:>7.4} {:>8.1}%",
+            scores.log_loss,
+            scores.brier,
+            scores.accuracy * 100.0
+        );
+    }
+    print_details(&comparison.fitted);
+}
+
+fn print_details(evaluation: &Evaluation) {
+    let phases: Vec<String> = evaluation
+        .phases
+        .iter()
+        .map(|phase| {
+            format!(
+                "{}+ min {:.1}% ({})",
+                phase.from_minutes,
+                phase.scores.accuracy * 100.0,
+                phase.scores.samples
+            )
+        })
+        .collect();
+    println!("  fitted accuracy by phase: {}", phases.join(", "));
+    println!("  calibration (favourite's chance → how often it won):");
+    for bin in &evaluation.calibration {
+        println!(
+            "    {}–{}%: predicted {:.1}%, won {:.1}% ({} moments)",
+            bin.from_percent,
+            bin.from_percent + 10,
+            bin.predicted * 100.0,
+            bin.actual * 100.0,
+            bin.samples
+        );
+    }
+}
+
+fn write_builtin(model: &WinModel, games: usize) -> Result<(), String> {
+    let weights: Vec<String> = model
+        .weights
+        .iter()
+        .map(|weight| format!("    {weight:?},"))
+        .collect();
+    let text = format!(
+        "// Generated by `cargo run --release -p sc2-library --example train_win_model`; do not edit.\n\
+         // Fitted on {games} games.\n\n\
+         use super::features::FEATURE_COUNT;\n\n\
+         pub const BUILTIN_FEATURE_VERSION: u32 = {FEATURE_VERSION};\n\
+         pub const BUILTIN_WEIGHTS: [f64; FEATURE_COUNT] = [\n{}\n];\n",
+        weights.join("\n")
+    );
+    debug_assert_eq!(weights.len(), FEATURE_COUNT);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(BUILTIN_PATH);
+    std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))
+}

@@ -106,7 +106,7 @@ const RESERVED_THREADS: usize = 2;
 /// Read games waiting to be saved, per reader; bounds memory if saving falls behind.
 const QUEUED_PER_READER: usize = 2;
 
-fn reader_count(files: usize) -> usize {
+pub(crate) fn reader_count(files: usize) -> usize {
     let available = std::thread::available_parallelism().map_or(1, usize::from);
     available
         .saturating_sub(RESERVED_THREADS)
@@ -115,7 +115,7 @@ fn reader_count(files: usize) -> usize {
 
 /// Replay files in the folder and its subfolders. Unreadable folders are skipped;
 /// symlinked folders are not followed, so links cannot loop.
-fn replay_files(folder: &Path) -> Vec<PathBuf> {
+pub fn replay_files(folder: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut pending = vec![folder.to_owned()];
     while let Some(current) = pending.pop() {

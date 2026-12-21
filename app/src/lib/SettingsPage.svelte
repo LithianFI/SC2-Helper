@@ -8,6 +8,7 @@
   import { isOneVsOne } from "./filters";
   import { REPLAY_MATCHUPS } from "./matchups";
   import ReplayFolderSettings from "./ReplayFolderSettings.svelte";
+  import WinModelSettings from "./WinModelSettings.svelte";
   import { MAX_TILT_STREAK } from "./session";
 
   /** `games`: every game, unfiltered, so each matchup's games can be counted. */
@@ -179,6 +180,8 @@
     </label>
     <p class="muted hint">Shown on the Games and Live tabs while the session is going on; never spoken.</p>
   </section>
+
+  <WinModelSettings {status} />
 
 </main>
 

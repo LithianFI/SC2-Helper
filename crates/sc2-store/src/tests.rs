@@ -442,6 +442,15 @@ fn player_names_are_the_accounts_names() {
 }
 
 #[test]
+fn removed_settings_are_gone() {
+    let store = Store::open_in_memory().unwrap();
+    store.set_setting("a", "1").unwrap();
+    store.remove_setting("a").unwrap();
+    store.remove_setting("never set").unwrap();
+    assert_eq!(store.setting("a").unwrap(), None);
+}
+
+#[test]
 fn settings_round_trip_and_overwrite() {
     let store = Store::open_in_memory().unwrap();
     assert_eq!(store.setting("build.PvZ").unwrap(), None);

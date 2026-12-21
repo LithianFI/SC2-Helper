@@ -30,6 +30,7 @@
   import ComparePage from "./ComparePage.svelte";
   import { endedAt, gameTime } from "./format";
   import TimeChart from "./TimeChart.svelte";
+  import WinChanceSection from "./WinChanceSection.svelte";
   import ArmySection from "./ArmySection.svelte";
   import Timeline from "./Timeline.svelte";
   import PlanCheck from "./PlanCheck.svelte";
@@ -366,6 +367,16 @@
               : []),
           ]}
         />
+        {#if detail.winChance}
+          {#key detail.playerId}
+            <WinChanceSection
+              winChance={detail.winChance}
+              fights={detail.army.fights}
+              playerLabel={detail.playerName}
+              chartHeight={CHART_HEIGHT}
+            />
+          {/key}
+        {/if}
         <GameStateSection players={detail.gameState} durationSeconds={detail.durationSeconds} cursor={timeCursor} />
         {#key detail.playerId}
           <PlanCheck {game} playerId={detail.playerId} matchup={detail.matchup} />

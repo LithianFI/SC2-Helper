@@ -11,6 +11,9 @@
       if (status.importTotal === 0) return "Importing replays…";
       return `Importing replays… ${status.importDone.toLocaleString()} / ${status.importTotal.toLocaleString()}`;
     }
+    if (status.isTraining) {
+      return `Recalibrating the win model… ${status.trainingDone.toLocaleString()} / ${status.trainingTotal.toLocaleString()}`;
+    }
     if (status.isWatching) return "Watching for new games";
     return "Not watching";
   });
@@ -26,7 +29,7 @@
   <div class="title">SC2 Helper</div>
   <nav aria-label="Sections">{@render sections()}</nav>
   {#if status}
-    <div class="item state" class:active={status.isImporting || status.isWatching} title={statusText}>{statusText}</div>
+    <div class="item state" class:active={status.isImporting || status.isTraining || status.isWatching} title={statusText}>{statusText}</div>
     <div class="item folders">
       {#if status.folders.length === 0}
         No replay folders found

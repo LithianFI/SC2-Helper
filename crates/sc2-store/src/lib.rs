@@ -599,6 +599,13 @@ impl Store {
             .optional()
     }
 
+    /// Forgets a setting; nothing happens if it was never set.
+    pub fn remove_setting(&self, key: &str) -> StoreResult<()> {
+        self.connection
+            .execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
     pub fn set_setting(&self, key: &str, value: &str) -> StoreResult<()> {
         self.connection.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
