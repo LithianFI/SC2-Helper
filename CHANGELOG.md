@@ -25,6 +25,9 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   others; open it to save its build. Your library is re-imported once to record the opening builds.
 - Which openings pros choose: the Openings view lists each opening of the matchup (or of one map) with how often
   pros opened that way and how it went; click one to time it.
+- Filters on the Openings view: the opponent's opening and a minimum game length (both also narrow your own
+  games, so like is compared with like), and for pro games only the player, how recent (last 3, 6 or 12 months)
+  and wins only.
 - My stats → Win rates has "Your opening vs theirs": your record with each of your openings against each of
   your opponents'.
 - Game state on the game page, below the timeline: scrub to any moment and see what each player had —
@@ -126,6 +129,8 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.
 
 ### Fixed
+- Benchmarks listed team and free-for-all games' matchups such as "PPvTZ" in the Values table and the Replays
+  matchup filter; both show 1v1s only.
 - Chrono Boost is now recognised in replays from before game build 97563 (most pro replay packs), so Chrono
   stats, Benchmarks and the start times of trained units are right for those games too. Your games are
   re-analysed once.

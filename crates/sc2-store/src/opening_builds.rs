@@ -4,7 +4,8 @@
 use crate::{GameSource, MIN_GAME_DURATION, StoreResult};
 use rusqlite::{Connection, Transaction, params};
 use sc2_analysis::{StartedItem, known_name};
-use sc2_model::GameResult;
+use sc2_model::{GameLoop, GameResult};
+use std::collections::HashMap;
 
 /// One player's game with the opening asked for.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +32,15 @@ pub struct OpeningQuery<'a> {
     /// An opening tag the player has.
     pub tag: &'a str,
     pub map: Option<&'a str>,
+    /// An opening tag a player on another team has.
+    pub opponent_tag: Option<&'a str>,
+    /// Games at least this long; never below [`MIN_GAME_DURATION`].
+    pub min_duration: Option<GameLoop>,
+    /// The player's name, without clan tag.
+    pub player_name: Option<&'a str>,
+    /// Games that ended at or after this time.
+    pub since_unix: Option<i64>,
+    pub requires_win: bool,
 }
 
 pub(crate) fn insert(
@@ -59,8 +69,8 @@ pub(crate) fn insert(
     Ok(())
 }
 
-/// The players with the opening, newest game first. Games against the AI and games shorter than
-/// [`MIN_GAME_DURATION`] are left out, as in the lists.
+/// The players with the opening and the query's other conditions, newest game first. Games against
+/// the AI and games shorter than [`MIN_GAME_DURATION`] are left out, as in the lists.
 pub(crate) fn opening_games(
     connection: &Connection,
     query: &OpeningQuery<'_>,
@@ -80,17 +90,31 @@ pub(crate) fn opening_games(
            AND p.matchup = ?4 AND (?5 IS NULL OR g.map = ?5)
            AND EXISTS (SELECT 1 FROM player_tags t
                        WHERE t.game_id = p.game_id AND t.player_id = p.player_id AND t.tag = ?6)
+           AND (?7 IS NULL OR EXISTS (SELECT 1 FROM players o
+                                      JOIN player_tags t ON t.game_id = o.game_id AND t.player_id = o.player_id
+                                      WHERE o.game_id = p.game_id AND o.team <> p.team AND t.tag = ?7))
+           AND (?8 IS NULL OR p.name = ?8) AND (?9 IS NULL OR g.ended_at_unix >= ?9)
+           AND (?10 IS NULL OR p.result = ?10)
          ORDER BY g.ended_at_unix DESC, p.game_id, p.player_id, i.position",
     )?;
+    let min_duration = query.min_duration.map_or(MIN_GAME_DURATION, |duration| {
+        duration.max(MIN_GAME_DURATION)
+    });
     let mut rows = statement.query(params![
         query.source.as_str(),
         query.source.owner_text(),
-        MIN_GAME_DURATION.0,
+        min_duration.0,
         query.matchup,
         query.map,
         query.tag,
+        query.opponent_tag,
+        query.player_name,
+        query.since_unix,
+        query.requires_win.then(|| GameResult::Win.name()),
     ])?;
     let mut games: Vec<OpeningGame> = Vec::new();
+    // Tens of thousands of rows carry a few dozen names, and matching a name is a scan.
+    let mut known_names: HashMap<String, Option<&'static str>> = HashMap::new();
     while let Some(row) = rows.next()? {
         let game_id: i64 = row.get(0)?;
         let player_id: u8 = row.get(1)?;
@@ -109,7 +133,7 @@ pub(crate) fn opening_games(
                 items: Vec::new(),
             });
         }
-        if let Some(item) = item_from_row(row)? {
+        if let Some(item) = item_from_row(row, &mut known_names)? {
             games.last_mut().expect("pushed above").items.push(item);
         }
     }
@@ -118,11 +142,17 @@ pub(crate) fn opening_games(
 
 /// `None` without an item (the player started nothing stored) or for a name this version no
 /// longer knows.
-fn item_from_row(row: &rusqlite::Row<'_>) -> StoreResult<Option<StartedItem>> {
+fn item_from_row(
+    row: &rusqlite::Row<'_>,
+    known_names: &mut HashMap<String, Option<&'static str>>,
+) -> StoreResult<Option<StartedItem>> {
     let Some(name) = row.get::<_, Option<String>>(7)? else {
         return Ok(None);
     };
-    let Some(name) = known_name(&name) else {
+    let known = *known_names
+        .entry(name)
+        .or_insert_with_key(|name| known_name(name));
+    let Some(name) = known else {
         return Ok(None);
     };
     Ok(Some(StartedItem {

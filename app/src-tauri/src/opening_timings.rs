@@ -6,9 +6,24 @@ use sc2_analysis::{
     ItemKind, MIN_GAMES, StartedItem, StepSpread, StepTiming, most_typical, opening_timings,
     readable_name,
 };
+use sc2_model::GameLoop;
 use sc2_store::{GameSource, OpeningGame, OpeningQuery};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
+
+/// Which games to time, beyond the matchup and opening. The opponent's opening and the game length
+/// hold for both sides, so like is timed against like; the rest are about the pros only.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpeningFilters {
+    pub map: Option<String>,
+    pub opponent_opening: Option<String>,
+    pub min_duration_seconds: Option<f64>,
+    pub pro_player: Option<String>,
+    pub since_unix: Option<i64>,
+    #[serde(default)]
+    pub is_wins_only: bool,
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,12 +70,13 @@ pub struct TypicalGame {
     pub result: &'static str,
 }
 
+/// Async so the timing runs off the UI thread.
 #[tauri::command]
-pub fn opening_timings_view(
+pub async fn opening_timings_view(
     library: State<'_, Library>,
     matchup: String,
     opening: String,
-    map: Option<String>,
+    filters: OpeningFilters,
 ) -> Result<OpeningTimingsView, String> {
     let owners: Vec<_> = library
         .folders
@@ -69,21 +85,41 @@ pub fn opening_timings_view(
         .iter()
         .map(|folder| folder.toon)
         .collect();
+    // The store stays locked only while reading, not while timing.
     let store = library.store.lock().map_err(|error| error.to_string())?;
-    let games_of = |source| {
-        let query = OpeningQuery {
-            source,
-            matchup: &matchup,
-            tag: &opening,
-            map: map.as_deref(),
-        };
-        store.opening_games(&query)
+    let both_sides = OpeningQuery {
+        source: GameSource::Reference,
+        matchup: &matchup,
+        tag: &opening,
+        map: filters.map.as_deref(),
+        opponent_tag: filters.opponent_opening.as_deref(),
+        min_duration: filters.min_duration_seconds.map(GameLoop::from_seconds),
+        player_name: None,
+        since_unix: None,
+        requires_win: false,
     };
-    let reference = games_of(GameSource::Reference).map_err(|error| error.to_string())?;
+    let pros = OpeningQuery {
+        player_name: filters.pro_player.as_deref(),
+        since_unix: filters.since_unix,
+        requires_win: filters.is_wins_only,
+        ..both_sides
+    };
+    let reference = store
+        .opening_games(&pros)
+        .map_err(|error| error.to_string())?;
     let mut own = Vec::new();
     for owner in owners {
-        own.extend(games_of(GameSource::Own(owner)).map_err(|error| error.to_string())?);
+        let query = OpeningQuery {
+            source: GameSource::Own(owner),
+            ..both_sides
+        };
+        own.extend(
+            store
+                .opening_games(&query)
+                .map_err(|error| error.to_string())?,
+        );
     }
+    drop(store);
     Ok(view(&reference, &own))
 }
 

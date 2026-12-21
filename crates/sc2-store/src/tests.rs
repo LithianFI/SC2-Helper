@@ -821,6 +821,11 @@ fn opening_query<'a>(source: GameSource, matchup: &'a str, tag: &'a str) -> Open
         matchup,
         tag,
         map: None,
+        opponent_tag: None,
+        min_duration: None,
+        player_name: None,
+        since_unix: None,
+        requires_win: false,
     }
 }
 
@@ -865,4 +870,48 @@ fn opening_games_of_reference_games_are_any_players() {
     // Reference games are not the owner's.
     let own = opening_query(GameSource::Own(OWNER), "ZvP", "Early pool");
     assert!(store.opening_games(&own).unwrap().is_empty());
+}
+
+#[test]
+fn opening_games_keep_only_games_matching_the_filters() {
+    let mut store = Store::open_in_memory().unwrap();
+    save_reference(&mut store, "pro/a.SC2Replay", &replay(100));
+    let query = opening_query(GameSource::Reference, "PvZ", "Stargate");
+    let count = |query: OpeningQuery<'_>| store.opening_games(&query).unwrap().len();
+    // The game: p2 (Protoss, Stargate) beat p1 (Zerg, Early pool), ended at 100, 10 minutes long.
+    let matching = OpeningQuery {
+        opponent_tag: Some("Early pool"),
+        min_duration: Some(GameLoop(13440)),
+        player_name: Some("p2"),
+        since_unix: Some(100),
+        requires_win: true,
+        ..query
+    };
+    assert_eq!(count(matching), 1);
+    let missing = [
+        OpeningQuery {
+            opponent_tag: Some("Stargate"),
+            ..query
+        },
+        OpeningQuery {
+            min_duration: Some(GameLoop(13441)),
+            ..query
+        },
+        OpeningQuery {
+            player_name: Some("p1"),
+            ..query
+        },
+        OpeningQuery {
+            since_unix: Some(101),
+            ..query
+        },
+    ];
+    for query in missing {
+        assert_eq!(count(query), 0, "{query:?}");
+    }
+    let losers = OpeningQuery {
+        requires_win: true,
+        ..opening_query(GameSource::Reference, "ZvP", "Early pool")
+    };
+    assert_eq!(count(losers), 0);
 }

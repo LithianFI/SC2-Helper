@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { GamePhases, GameRow, GameTime } from "./api";
   import GameTimePicker from "./GameTimePicker.svelte";
+  import { isOneVsOne } from "./filters";
   import { MIN_BENCHMARK_GAMES, TREND_METRICS, benchmarkLookup, proRange } from "./trends";
 
   /** `proRows`: reference games, one per player, over the chosen game time. */
@@ -16,8 +17,9 @@
     onTimeChange: (time: GameTime) => void;
   } = $props();
 
+  /** 1v1 only: team and free-for-all games would add columns like "PPvTZ" and "Pv". */
   const matchups = $derived(
-    [...new Set(proRows.map((row) => row.matchup).filter((matchup) => matchup !== null))].sort(),
+    [...new Set(proRows.map((row) => row.matchup).filter((matchup) => matchup !== null && isOneVsOne(matchup)))].sort(),
   );
   const gameCounts = $derived(
     new Map(matchups.map((matchup) => [matchup, proRows.filter((row) => row.matchup === matchup).length])),

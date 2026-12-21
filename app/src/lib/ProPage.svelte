@@ -16,6 +16,7 @@
   import TagChips from "./TagChips.svelte";
   import BenchmarkValues from "./BenchmarkValues.svelte";
   import OpeningTimings from "./OpeningTimings.svelte";
+  import { isOneVsOne } from "./filters";
 
   /** `onOpenSettings`: the reference folders are chosen there. `proRows`: the same games, one row per
    * player, over the chosen game time, for the benchmark values. */
@@ -57,8 +58,9 @@
   let isLoaded = $state(false);
 
   const folders = $derived(status?.referenceFolders ?? []);
+  /** 1v1 only: team and free-for-all games would list matchups like "PPvTZ" and "Pv". */
   const matchups = $derived(
-    [...new Set(games.flatMap((game) => game.players.map((player) => player.matchup)))].sort(),
+    [...new Set(games.flatMap((game) => game.players.map((player) => player.matchup)))].filter(isOneVsOne).sort(),
   );
   const openings = $derived(
     [...new Set(games.flatMap((game) => game.players.flatMap((player) => player.tags.map((tag) => tag.name))))].sort(),

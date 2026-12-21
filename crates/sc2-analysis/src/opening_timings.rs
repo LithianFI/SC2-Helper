@@ -108,15 +108,42 @@ pub fn most_typical(reference: &[Vec<StartedItem>]) -> Option<usize> {
     let keys: Vec<StepKey> = standard_steps(reference).into_keys().collect();
     let starts: Vec<HashMap<StepKey, f64>> =
         reference.iter().map(|items| step_starts(items)).collect();
-    (0..starts.len()).min_by(|&a, &b| {
-        let total = |index: usize| -> f64 {
-            starts
-                .iter()
-                .map(|other| distance(&starts[index], other, &keys))
-                .sum()
-        };
-        total(a).total_cmp(&total(b))
-    })
+    // Each game's summed gap to all the others, step by step. Averaging over the steps would
+    // divide every total alike, so it would not change which game is closest.
+    let mut totals = vec![0.0; starts.len()];
+    for key in &keys {
+        let mut made: Vec<(usize, f64)> = starts
+            .iter()
+            .enumerate()
+            .filter_map(|(index, game)| game.get(key).map(|&start| (index, start)))
+            .collect();
+        add_step_gaps(&mut totals, &mut made);
+    }
+    (0..totals.len()).min_by(|&a, &b| totals[a].total_cmp(&totals[b]))
+}
+
+/// Adds to each game its gaps at one step to every other game: the difference in start where
+/// both made the step, [`MISSING_STEP_SECONDS`] where only one did. `made` holds the games that
+/// made it with their starts; sorted, with running sums, that is n log n rather than every pair,
+/// which took seconds over a few hundred pro games.
+fn add_step_gaps(totals: &mut [f64], made: &mut [(usize, f64)]) {
+    made.sort_by(|first, second| first.1.total_cmp(&second.1));
+    let made_count = made.len();
+    let skipped_count = totals.len() - made_count;
+    let sum_all: f64 = made.iter().map(|&(_, start)| start).sum();
+    let mut sum_below = 0.0;
+    let mut has_made = vec![false; totals.len()];
+    for (rank, &(index, start)) in made.iter().enumerate() {
+        let sum_above = sum_all - sum_below - start;
+        let above_count = made_count - rank - 1;
+        let gaps = (start * rank as f64 - sum_below) + (sum_above - start * above_count as f64);
+        totals[index] += gaps + skipped_count as f64 * MISSING_STEP_SECONDS;
+        sum_below += start;
+        has_made[index] = true;
+    }
+    for (total, _) in totals.iter_mut().zip(&has_made).filter(|(_, made)| !**made) {
+        *total += made_count as f64 * MISSING_STEP_SECONDS;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -192,23 +219,59 @@ fn step_starts(items: &[StartedItem]) -> HashMap<StepKey, f64> {
         .collect()
 }
 
-/// Mean gap over the standard steps, a step only one game made counting as
-/// [`MISSING_STEP_SECONDS`].
-fn distance(a: &HashMap<StepKey, f64>, b: &HashMap<StepKey, f64>, keys: &[StepKey]) -> f64 {
-    let total: f64 = keys
-        .iter()
-        .map(|key| match (a.get(key), b.get(key)) {
-            (Some(first), Some(second)) => (first - second).abs(),
-            (None, None) => 0.0,
-            _ => MISSING_STEP_SECONDS,
-        })
-        .sum();
-    total / keys.len().max(1) as f64
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every pair compared, as `most_typical` once did: the reference for its faster sums.
+    fn most_typical_by_pairs(reference: &[Vec<StartedItem>]) -> Option<usize> {
+        let keys: Vec<StepKey> = standard_steps(reference).into_keys().collect();
+        let starts: Vec<HashMap<StepKey, f64>> =
+            reference.iter().map(|items| step_starts(items)).collect();
+        let distance = |a: &HashMap<StepKey, f64>, b: &HashMap<StepKey, f64>| -> f64 {
+            keys.iter()
+                .map(|key| match (a.get(key), b.get(key)) {
+                    (Some(first), Some(second)) => (first - second).abs(),
+                    (None, None) => 0.0,
+                    _ => MISSING_STEP_SECONDS,
+                })
+                .sum()
+        };
+        let totals: Vec<f64> = starts
+            .iter()
+            .map(|game| starts.iter().map(|other| distance(game, other)).sum())
+            .collect();
+        (0..totals.len()).min_by(|&a, &b| totals[a].total_cmp(&totals[b]))
+    }
+
+    #[test]
+    fn most_typical_matches_comparing_every_pair() {
+        // Varied starts and skipped steps, from a fixed sequence so the test is repeatable.
+        let mut seed = 7_u64;
+        let mut next = move || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            seed >> 33
+        };
+        for game_count in [5, 9, 40] {
+            let games: Vec<Vec<StartedItem>> = (0..game_count)
+                .map(|_| {
+                    let mut items = Vec::new();
+                    for name in ["Pylon", "Gateway", "Assimilator", "Gateway", "Stalker"] {
+                        if next() % 5 != 0 {
+                            items.push(item(name, (next() % 300) as f64 + 0.5));
+                        }
+                    }
+                    items.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
+                    items
+                })
+                .collect();
+            assert_eq!(
+                most_typical(&games),
+                most_typical_by_pairs(&games),
+                "{game_count} games"
+            );
+        }
+    }
 
     fn item(name: &'static str, start_seconds: f64) -> StartedItem {
         StartedItem {

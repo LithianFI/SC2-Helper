@@ -1,8 +1,16 @@
 <script lang="ts">
-  import { openingTimings, type OpeningStep, type OpeningTimings, type ReferenceGame } from "./api";
+  import {
+    openingTimings,
+    type OpeningFilters,
+    type OpeningStep,
+    type OpeningTimings,
+    type ReferenceGame,
+    type ReferencePlayer,
+  } from "./api";
   import { describeFailure, type Failure } from "./errors";
   import ErrorNote from "./ErrorNote.svelte";
   import { endedAt, gameTime } from "./format";
+  import { isOneVsOne } from "./filters";
 
   /** `games`: the reference games, for the matchups, openings and maps to pick from. */
   let {
@@ -20,43 +28,94 @@
   let matchup = $state("");
   let opening = $state("");
   let map = $state(ALL_MAPS);
+  // Null is "any" for the filters below.
+  let opponentOpening = $state<string | null>(null);
+  let proPlayer = $state<string | null>(null);
+  let sinceDays = $state<number | null>(null);
+  let minMinutes = $state<number | null>(null);
+  let isWinsOnly = $state(false);
   let timings = $state<OpeningTimings | null>(null);
   let error = $state<Failure | null>(null);
   /** Only the newest request's answer is shown, when picks change faster than answers come. */
   let request = 0;
 
-  const players = $derived(games.flatMap((game) => game.players.map((player) => ({ game, player }))));
+  const SECONDS_PER_DAY = 86400;
+  const SECONDS_PER_MINUTE = 60;
+  const SINCE_OPTIONS = [
+    { days: 91, label: "Last 3 months" },
+    { days: 182, label: "Last 6 months" },
+    { days: 365, label: "Last 12 months" },
+  ];
+  /** Openings are read from the first 6 minutes, so "6 min+" keeps only games that played theirs out. */
+  const MIN_MINUTES_OPTIONS = [4, 6, 8, 10];
+
+  /** Team games are left out: their matchups ("PPvTZ") have no openings worth timing yet. */
+  const players = $derived(
+    games.flatMap((game) => game.players.filter((player) => isOneVsOne(player.matchup)).map((player) => ({ game, player }))),
+  );
   const matchups = $derived([...new Set(players.map(({ player }) => player.matchup))].sort());
+  const inMatchup = $derived(players.filter(({ player }) => player.matchup === matchup));
   /** The matchup's openings, most played first. */
-  const openings = $derived(
-    mostCommon(
-      players.filter(({ player }) => player.matchup === matchup).flatMap(({ player }) => player.tags.map((tag) => tag.name)),
-    ),
-  );
+  const openings = $derived(mostCommon(inMatchup.flatMap(({ player }) => tagNames(player))));
   /** Maps of the matchup's games, so the openings table can be read per map too. */
-  const maps = $derived(
-    [...new Set(players.filter(({ player }) => player.matchup === matchup).map(({ game }) => game.map))].sort(),
+  const maps = $derived([...new Set(inMatchup.map(({ game }) => game.map))].sort());
+  const opponentOpenings = $derived(
+    mostCommon(inMatchup.flatMap(({ game, player }) => opponentsOf(game, player).flatMap(tagNames))),
   );
-  /** How often pros chose each opening in the matchup (on the map), and how it went. */
+  const proPlayers = $derived(
+    [...new Set(inMatchup.map(({ player }) => player.name))].sort((first, second) => first.localeCompare(second)),
+  );
+  /** Ended at or after this, by the "Since" pick; for pro games only. */
+  const sinceUnix = $derived(sinceDays === null ? null : Math.floor(Date.now() / 1000) - sinceDays * SECONDS_PER_DAY);
+  const hasFilters = $derived(
+    map !== ALL_MAPS || opponentOpening !== null || proPlayer !== null || sinceDays !== null || minMinutes !== null || isWinsOnly,
+  );
+  /** How often pros chose each opening in the matchup under the filters, and how it went. */
   const openingStats = $derived.by(() => {
-    const inMatchup = players.filter(
-      ({ game, player }) => player.matchup === matchup && (map === ALL_MAPS || game.map === map),
-    );
+    const picked = inMatchup.filter(({ game, player }) => isPicked(game, player));
     return openings
       .map((name) => {
-        const withIt = inMatchup.filter(({ player }) => player.tags.some((tag) => tag.name === name));
+        const withIt = picked.filter(({ player }) => player.tags.some((tag) => tag.name === name));
         const wins = withIt.filter(({ player }) => player.result === "Win").length;
         const losses = withIt.filter(({ player }) => player.result === "Loss").length;
         return {
           name,
           games: withIt.length,
-          share: inMatchup.length > 0 ? withIt.length / inMatchup.length : 0,
+          share: picked.length > 0 ? withIt.length / picked.length : 0,
           wins,
           losses,
         };
       })
       .filter((stat) => stat.games > 0);
   });
+
+  function tagNames(player: ReferencePlayer): string[] {
+    return player.tags.map((tag) => tag.name);
+  }
+
+  function opponentsOf(game: ReferenceGame, player: ReferencePlayer): ReferencePlayer[] {
+    return game.players.filter((other) => other.team !== player.team);
+  }
+
+  /** The filters other than matchup and opening, as the timings apply them to pro games. */
+  function isPicked(game: ReferenceGame, player: ReferencePlayer): boolean {
+    if (map !== ALL_MAPS && game.map !== map) return false;
+    if (minMinutes !== null && game.durationSeconds < minMinutes * SECONDS_PER_MINUTE) return false;
+    if (sinceUnix !== null && game.endedAtUnix < sinceUnix) return false;
+    if (proPlayer !== null && player.name !== proPlayer) return false;
+    if (isWinsOnly && player.result !== "Win") return false;
+    const theirOpening = opponentOpening;
+    return theirOpening === null || opponentsOf(game, player).some((other) => tagNames(other).includes(theirOpening));
+  }
+
+  function clearFilters() {
+    map = ALL_MAPS;
+    opponentOpening = null;
+    proPlayer = null;
+    sinceDays = null;
+    minMinutes = null;
+    isWinsOnly = false;
+  }
 
   function mostCommon(names: string[]): string[] {
     const counts = new Map<string, number>();
@@ -74,20 +133,33 @@
   $effect(() => {
     if (map !== ALL_MAPS && !maps.includes(map)) map = ALL_MAPS;
   });
+  $effect(() => {
+    if (opponentOpening !== null && !opponentOpenings.includes(opponentOpening)) opponentOpening = null;
+  });
+  $effect(() => {
+    if (proPlayer !== null && !proPlayers.includes(proPlayer)) proPlayer = null;
+  });
 
   $effect(() => {
     void games;
-    load(matchup, opening, map === ALL_MAPS ? null : map);
+    load(matchup, opening, {
+      map: map === ALL_MAPS ? null : map,
+      opponentOpening,
+      minDurationSeconds: minMinutes === null ? null : minMinutes * SECONDS_PER_MINUTE,
+      proPlayer,
+      sinceUnix,
+      isWinsOnly,
+    });
   });
 
-  async function load(forMatchup: string, forOpening: string, forMap: string | null) {
+  async function load(forMatchup: string, forOpening: string, filters: OpeningFilters) {
     const id = ++request;
     if (forMatchup === "" || forOpening === "") {
       timings = null;
       return;
     }
     try {
-      const answer = await openingTimings(forMatchup, forOpening, forMap);
+      const answer = await openingTimings(forMatchup, forOpening, filters);
       if (id !== request) return;
       timings = answer;
       error = null;
@@ -147,9 +219,59 @@
     </select>
   </label>
 </div>
+<div class="filters">
+  <label title="Their opening; your games are filtered by it too">
+    Against
+    <select bind:value={opponentOpening}>
+      <option value={null}>Any opening</option>
+      {#each opponentOpenings as option (option)}
+        <option value={option}>{option}</option>
+      {/each}
+    </select>
+  </label>
+  <label title="Your games are filtered by it too">
+    Length
+    <select bind:value={minMinutes}>
+      <option value={null}>Any</option>
+      {#each MIN_MINUTES_OPTIONS as minutes (minutes)}
+        <option value={minutes}>{minutes} min+</option>
+      {/each}
+    </select>
+  </label>
+  <span class="divider muted">Pros only:</span>
+  <label>
+    Player
+    <select bind:value={proPlayer}>
+      <option value={null}>All</option>
+      {#each proPlayers as option (option)}
+        <option value={option}>{option}</option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    Since
+    <select bind:value={sinceDays}>
+      <option value={null}>All time</option>
+      {#each SINCE_OPTIONS as option (option.days)}
+        <option value={option.days}>{option.label}</option>
+      {/each}
+    </select>
+  </label>
+  <label>
+    <input type="checkbox" bind:checked={isWinsOnly} />
+    Wins only
+  </label>
+  {#if hasFilters}
+    <button class="link" onclick={clearFilters}>Clear filters</button>
+  {/if}
+</div>
 
 {#if error}
   <ErrorNote failure={error} />
+{/if}
+
+{#if openingStats.length === 0 && hasFilters && matchups.length > 0}
+  <p class="muted">No pro games in {matchup} match these filters.</p>
 {/if}
 
 {#if openingStats.length > 0}
@@ -157,7 +279,9 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th>Pro openings in {matchup}{map === ALL_MAPS ? "" : ` on ${map}`}</th>
+          <th>Pro openings in {matchup}{map === ALL_MAPS ? "" : ` on ${map}`}{opponentOpening === null
+              ? ""
+              : ` against ${opponentOpening}`}</th>
           <th class="num">Games</th>
           <th class="num" title="Share of the matchup's pro players who opened this way">Share</th>
           <th class="num">Won–lost</th>
@@ -247,7 +371,9 @@
       </table>
     </div>
   {:else}
-    <p class="muted">Timings need at least {minGames} pro games with this opening{map === ALL_MAPS ? "" : " on this map"}.</p>
+    <p class="muted">
+      Timings need at least {minGames} pro games with this opening{hasFilters ? " that match the filters" : ""}.
+    </p>
   {/if}
 {:else if matchups.length === 0}
   <p class="muted">No pro games with openings yet.</p>
@@ -256,9 +382,13 @@
 <style>
   .filters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-5);
     margin-bottom: var(--space-3);
+  }
+  .divider {
+    margin-left: var(--space-3);
   }
   label {
     display: flex;

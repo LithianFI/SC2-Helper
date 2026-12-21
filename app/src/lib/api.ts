@@ -200,8 +200,19 @@ export interface OpeningTimings {
 }
 
 /** `map` null for every map. */
-export const openingTimings = (matchup: string, opening: string, map: string | null) =>
-  invoke<OpeningTimings>("opening_timings_view", { matchup, opening, map });
+/** Which games to time. The opponent's opening and the game length hold for your games too; the rest
+ * are about the pros only. */
+export interface OpeningFilters {
+  map: string | null;
+  opponentOpening: string | null;
+  minDurationSeconds: number | null;
+  proPlayer: string | null;
+  sinceUnix: number | null;
+  isWinsOnly: boolean;
+}
+
+export const openingTimings = (matchup: string, opening: string, filters: OpeningFilters) =>
+  invoke<OpeningTimings>("opening_timings_view", { matchup, opening, filters });
 export const addReferenceFolder = (path: string) => invoke<void>("add_reference_folder", { path });
 /** Also removes the folder's games from the library; the files stay. */
 export const removeReferenceFolder = (path: string) => invoke<void>("remove_reference_folder", { path });
