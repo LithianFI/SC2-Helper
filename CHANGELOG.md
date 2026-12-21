@@ -105,6 +105,14 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   hover it to see which unit fell to which).
 
 ### Changed
+- The game page is split into tabs. Summary has the figures, the chance to win's key moments and the fights;
+  click a moment or a fight to open it on Timeline. Timeline puts a larger minimap, with play/pause (Space) and
+  speed, beside one stack of charts on a shared time axis (lanes, chance to win, army value, workers, supply,
+  bank), each reading out its values at the chosen moment; click or drag on any chart to move it. Builds shows
+  both builds side by side, the planned build's times and differences in your own build instead of a separate
+  table, repeats started together as one row ("Zergling ×4"), a rule at each minute, and where the timeline's
+  moment is. Structures and upgrades in the game
+  state are folded away until asked for. The page reopens on the tab you used last.
 - Closing the window with unsaved build edits asks first, as switching tabs already did.
 - Importing is about 10× faster on a multi-core PC: replays are read on several threads (all but two).
 - A large import no longer makes the app stutter: progress updates only the status bar, and the game

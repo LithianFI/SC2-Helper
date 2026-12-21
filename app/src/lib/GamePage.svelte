@@ -1,3 +1,14 @@
+<script lang="ts" module>
+  type GameTab = "summary" | "timeline" | "builds";
+  const TABS: { tab: GameTab; label: string }[] = [
+    { tab: "summary", label: "Summary" },
+    { tab: "timeline", label: "Timeline" },
+    { tab: "builds", label: "Builds" },
+  ];
+  /** The tab last shown, so the next game opens on it. */
+  let lastTab: GameTab = "summary";
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
@@ -16,7 +27,6 @@
     type MatchupTargets,
     type OpponentRow,
   } from "./api";
-  import { targetLine } from "./workerTargets";
   import GameTimePicker from "./GameTimePicker.svelte";
   import { WHOLE_GAME, minuteSpan } from "./timeRange";
   import { exportFileStem, gameCardPng, gameJson } from "./gameExport";
@@ -25,18 +35,15 @@
   import { describeFailure, type Failure } from "./errors";
   import SaveBuildPanel from "./SaveBuildPanel.svelte";
   import TagChips from "./TagChips.svelte";
-  import BuildTable from "./BuildTable.svelte";
   import ComparePicker from "./ComparePicker.svelte";
   import ComparePage from "./ComparePage.svelte";
   import { endedAt, gameTime } from "./format";
-  import TimeChart from "./TimeChart.svelte";
   import WinChanceSection from "./WinChanceSection.svelte";
   import ArmySection from "./ArmySection.svelte";
-  import Timeline from "./Timeline.svelte";
-  import PlanCheck from "./PlanCheck.svelte";
   import GameStateSection from "./GameStateSection.svelte";
+  import TimelineCharts from "./TimelineCharts.svelte";
+  import GameBuilds from "./GameBuilds.svelte";
   import { provideTimeCursor } from "./timeCursor";
-  import { CHART } from "./theme";
   import { TILE_GROUPS, gameTiles } from "./gameTiles";
   import StatTile from "./StatTile.svelte";
   import { MIN_BENCHMARK_GAMES, benchmarkLookup } from "./trends";
@@ -85,13 +92,10 @@
   let opponents = $state<OpponentRow[]>([]);
   /** Opponents whose note editor is open. */
   let editingToons = $state<string[]>([]);
-  /** Whose build shows beside the shown player's, in team games; by default the first opponent's. */
-  let opponentBuildId = $state<number | null>(null);
-  const opponentBuild = $derived(
-    detail?.opponentBuilds.find((entry) => entry.playerId === opponentBuildId) ?? detail?.opponentBuilds[0] ?? null,
-  );
-
-  const CHART_HEIGHT = 160;
+  let tab = $state<GameTab>(lastTab);
+  $effect(() => {
+    lastTab = tab;
+  });
   /** The game state opens here: past the opening, with armies out in most games. */
   const STATE_START_SECONDS = 300;
 
@@ -180,6 +184,12 @@
       },
       (error) => (loadError = describeFailure("Could not load this game.", error)),
     );
+  }
+
+  /** Opens the timeline at `seconds`, e.g. from a key moment or a fight. */
+  function showMoment(seconds: number) {
+    timeCursor.seconds = seconds;
+    tab = "timeline";
   }
 
   /** The other player in a 1v1, whose rating shows next to their name. */
@@ -305,34 +315,6 @@
       </section>
     {/each}
 
-    {#if timeFilter !== null}
-      <div class="game-time">
-        <GameTimePicker time={timeFilter.time} phases={timeFilter.phases} onChange={timeFilter.onChange} />
-        {#if span.from * SECONDS_PER_MINUTE >= detail.durationSeconds}
-          <span class="muted">The game ended before {span.from}:00, so there are no figures for this part.</span>
-        {/if}
-      </div>
-    {/if}
-    <section class="panel tiles" aria-label="Game figures">
-      {#each tileGroups as group (group.name)}
-        <div class="group">
-          <h3 class="heading">{group.name}</h3>
-          <div class="group-tiles">
-            {#each group.tiles as tile (tile.label)}
-              <StatTile {...tile} />
-            {/each}
-          </div>
-        </div>
-      {/each}
-    </section>
-    {#if comparedRow !== null && !hasProComparison}
-      <p class="muted">
-        {proRows.length === 0
-          ? "Add reference replays on the Benchmarks tab to compare with pros."
-          : `Fewer than ${MIN_BENCHMARK_GAMES} pro games in ${comparedRow.matchup} to compare with.`}
-      </p>
-    {/if}
-
     {#if isPickingCompare}
       <ComparePicker
         games={compareChoices}
@@ -353,108 +335,88 @@
       {/key}
     {/if}
 
-    <div class="layout" class:with-opponent={opponentBuild !== null}>
-      <div class="charts">
-        <Timeline
-          durationSeconds={detail.durationSeconds}
-          lanes={[
-            { label: "Supply blocked", ranges: detail.supplyBlocks, color: CHART.supplyBlock },
-            ...(detail.race === "Protoss" || detail.race === "Terran"
-              ? [
-                  { label: "Worker gaps", ranges: detail.probeGaps, color: CHART.probeGap },
-                  { label: "Production idle", ranges: detail.productionIdle, color: CHART.productionIdle },
-                ]
-              : []),
-          ]}
-        />
+    <div class="tab-strip tabs" role="tablist">
+      {#each TABS as option (option.tab)}
+        <button
+          role="tab"
+          id="game-{option.tab}-tab"
+          aria-controls="game-{option.tab}"
+          aria-selected={tab === option.tab}
+          class:active={tab === option.tab}
+          onclick={() => (tab = option.tab)}>{option.label}</button
+        >
+      {/each}
+    </div>
+
+    {#if tab === "summary"}
+      <div class="tab-panel" role="tabpanel" id="game-summary" aria-labelledby="game-summary-tab">
+        {#if timeFilter !== null}
+          <div class="game-time">
+            <GameTimePicker time={timeFilter.time} phases={timeFilter.phases} onChange={timeFilter.onChange} />
+            {#if span.from * SECONDS_PER_MINUTE >= detail.durationSeconds}
+              <span class="muted">The game ended before {span.from}:00, so there are no figures for this part.</span>
+            {/if}
+          </div>
+        {/if}
+        <section class="panel tiles" aria-label="Game figures">
+          {#each tileGroups as group (group.name)}
+            <div class="group">
+              <h3 class="heading">{group.name}</h3>
+              <div class="group-tiles">
+                {#each group.tiles as tile (tile.label)}
+                  <StatTile {...tile} />
+                {/each}
+              </div>
+            </div>
+          {/each}
+        </section>
+        {#if comparedRow !== null && !hasProComparison}
+          <p class="muted">
+            {proRows.length === 0
+              ? "Add reference replays on the Benchmarks tab to compare with pros."
+              : `Fewer than ${MIN_BENCHMARK_GAMES} pro games in ${comparedRow.matchup} to compare with.`}
+          </p>
+        {/if}
         {#if detail.winChance}
           {#key detail.playerId}
             <WinChanceSection
               winChance={detail.winChance}
               fights={detail.army.fights}
               playerLabel={detail.playerName}
-              chartHeight={CHART_HEIGHT}
+              onShowMoment={showMoment}
             />
           {/key}
         {/if}
-        <GameStateSection
-          players={detail.gameState}
-          minimap={detail.minimap}
-          durationSeconds={detail.durationSeconds} cursor={timeCursor} />
-        {#key detail.playerId}
-          <PlanCheck {game} playerId={detail.playerId} matchup={detail.matchup} />
-        {/key}
-        <div class="pair">
-          <TimeChart
-            title="Workers"
-            height={CHART_HEIGHT}
-            seconds={detail.series.seconds}
-            lines={[
-              { label: "Workers", values: detail.series.workers, color: CHART.accent },
-              ...(targets.length > 0
-                ? [{ label: "Target", values: targetLine(detail.series.seconds, targets), color: CHART.muted, isDashed: true }]
-                : []),
-            ]}
-            bands={{ ranges: detail.probeGaps, color: CHART.probeGapBand }}
-          />
-          <TimeChart
-            title="Supply"
-            height={CHART_HEIGHT}
-            seconds={detail.series.seconds}
-            lines={[
-              { label: "Used", values: detail.series.supplyUsed, color: CHART.accent },
-              { label: "Cap", values: detail.series.supplyCap, color: CHART.muted, isDashed: true },
-            ]}
-            bands={{ ranges: detail.supplyBlocks, color: CHART.supplyBlockBand }}
-          />
-        </div>
-        <TimeChart
-          title="Bank (unspent)"
-          height={CHART_HEIGHT}
-          seconds={detail.series.seconds}
-          lines={[
-            { label: "Minerals", values: detail.series.minerals, color: CHART.minerals },
-            { label: "Vespene", values: detail.series.vespene, color: CHART.vespene },
-          ]}
-          bands={{ ranges: detail.productionIdle, color: CHART.productionIdleBand }}
-        />
         {#key detail.playerId}
           <ArmySection
             army={detail.army}
-            chartHeight={CHART_HEIGHT}
             {...armyLabels}
             decidingFight={detail.turningPoint?.fightIndex ?? null}
+            onShowMoment={showMoment}
           />
         {/key}
       </div>
-
-      <!-- One scroll for both builds, so they stay side by side. -->
-      <div class="builds">
-        <section class="build panel" aria-label="Build order of {detail.playerName}">
-          <h3 class="heading" title={detail.playerName}>{detail.playerName}</h3>
-          <BuildTable steps={detail.build} />
-        </section>
-        {#if opponentBuild !== null}
-          <section class="build panel" aria-label="Build order of {opponentBuild.name}">
-            {#if detail.opponentBuilds.length > 1}
-              <select
-                class="build-picker"
-                aria-label="Opponent whose build is shown"
-                value={opponentBuild.playerId}
-                onchange={(event) => (opponentBuildId = Number(event.currentTarget.value))}
-              >
-                {#each detail.opponentBuilds as entry (entry.playerId)}
-                  <option value={entry.playerId}>{entry.name} ({entry.race})</option>
-                {/each}
-              </select>
-            {:else}
-              <h3 class="heading" title={opponentBuild.name}>{opponentBuild.name}</h3>
-            {/if}
-            <BuildTable steps={opponentBuild.build} />
-          </section>
-        {/if}
+    {:else if tab === "timeline"}
+      <div class="tab-panel workspace" role="tabpanel" id="game-timeline" aria-labelledby="game-timeline-tab">
+        <GameStateSection
+          players={detail.gameState}
+          minimap={detail.minimap}
+          durationSeconds={detail.durationSeconds}
+          cursor={timeCursor}
+        />
+        <div class="charts">
+          {#key detail.playerId}
+            <TimelineCharts {detail} {...armyLabels} {targets} />
+          {/key}
+        </div>
       </div>
-    </div>
+    {:else}
+      <div class="tab-panel" role="tabpanel" id="game-builds" aria-labelledby="game-builds-tab">
+        {#key detail.playerId}
+          <GameBuilds {game} {detail} cursorSeconds={timeCursor.seconds} />
+        {/key}
+      </div>
+    {/if}
   {/if}
 </main>
 {/if}
@@ -465,9 +427,9 @@
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    margin-bottom: var(--space-2);
   }
   main {
+    --tabs-height: 34px;
     padding: var(--space-3) var(--space-4);
   }
   .top {
@@ -530,7 +492,6 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: var(--space-3) var(--space-4);
-    margin-bottom: var(--space-3);
   }
   .group {
     padding: 0 var(--space-4);
@@ -548,60 +509,37 @@
     flex-direction: column;
     gap: var(--space-2);
   }
-  .layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-4);
-    align-items: start;
+  /* Stays in view, so the tabs are a click away anywhere on the page. */
+  .tabs {
+    position: sticky;
+    top: var(--header-height);
+    z-index: 2;
+    height: var(--tabs-height);
+    margin-bottom: var(--space-3);
+    background: var(--bg);
   }
-  .layout.with-opponent .builds {
-    grid-auto-columns: 250px;
-  }
-  .charts {
+  .tab-panel {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
   }
-  .pair {
+  /* The map and game state beside the charts, which stay in view while the unit lists scroll. */
+  .workspace {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-  /* Stays in view while the charts scroll past. */
-  .builds {
-    position: sticky;
-    top: calc(var(--header-height) + var(--space-3));
-    max-height: calc(100vh - var(--header-height) - 2 * var(--space-3));
-    overflow-y: auto;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 260px;
-    gap: var(--space-3);
+    grid-template-columns: minmax(320px, 2fr) minmax(0, 3fr);
     align-items: start;
   }
-  .build {
-    padding: 0 var(--space-3) var(--space-2);
-  }
-  /* Names stay in view while the builds scroll. */
-  .build .heading,
-  .build-picker {
+  .charts {
     position: sticky;
-    top: 0;
-    z-index: 1;
+    top: calc(var(--header-height) + var(--tabs-height) + var(--space-3));
   }
-  .build .heading {
-    margin: 0;
-    padding: var(--space-2) 0;
-    background: var(--panel-solid);
-  }
-  .build .heading {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .build-picker {
-    width: 100%;
-    margin: var(--space-2) 0;
+  @media (max-width: 1100px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .charts {
+      position: static;
+    }
   }
   /* Sits in the line of game facts, so no taller than its text. */
   .shown-player select {

@@ -10,10 +10,18 @@
   import type { TimeRange } from "./api";
   import { gameTime } from "./format";
   import { useTimeCursor } from "./timeCursor";
+  import { COMPACT_AXIS_WIDTH, COMPACT_RIGHT_PAD } from "./TimeChart.svelte";
 
-  let { durationSeconds, lanes }: { durationSeconds: number; lanes: TimelineLane[] } = $props();
+  /** `compact`: no panel, and the lanes line up with compact time charts stacked below. */
+  let {
+    durationSeconds,
+    lanes,
+    compact = false,
+  }: { durationSeconds: number; lanes: TimelineLane[]; compact?: boolean } = $props();
 
   const TICK_SECONDS = 60;
+  /** Space between a lane's label and its track (the .lane gap). */
+  const LABEL_GAP = 12;
   const PERCENT = 100;
 
   const ticks = $derived(
@@ -23,7 +31,18 @@
   /** The game page's moment: marked on every lane, moved by a click on one. */
   const cursor = useTimeCursor();
 
-  function pick(event: MouseEvent) {
+  /** A click moves the moment; dragging scrubs. */
+  function press(event: PointerEvent) {
+    if (cursor === null || event.button !== 0) return;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    pick(event);
+  }
+
+  function drag(event: PointerEvent) {
+    if ((event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) pick(event);
+  }
+
+  function pick(event: PointerEvent) {
     if (cursor === null) return;
     const track = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const share = Math.min(Math.max((event.clientX - track.left) / track.width, 0), 1);
@@ -36,13 +55,18 @@
     `${gameTime(range.startSeconds)}–${gameTime(range.endSeconds)} (${Math.round(range.endSeconds - range.startSeconds)}s)`;
 </script>
 
-<section class="panel">
+<section
+  class:panel={!compact}
+  class:compact
+  style:--label-width={compact ? `${COMPACT_AXIS_WIDTH - LABEL_GAP}px` : undefined}
+  style:padding-right={compact ? `${COMPACT_RIGHT_PAD}px` : undefined}
+>
   {#each lanes as lane (lane.label)}
     <div class="lane">
       <span class="label">{lane.label}</span>
       <!-- Keyboard users move the moment with the game state's slider. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="track" class:pickable={cursor !== null} onclick={pick}>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="track" class:pickable={cursor !== null} onpointerdown={press} onpointermove={drag}>
         {#each lane.ranges as range, index (index)}
           <span
             class="range"
@@ -56,19 +80,24 @@
       </div>
     </div>
   {/each}
-  <div class="lane">
-    <span class="label"></span>
-    <div class="axis">
-      {#each ticks as tick (tick)}
-        <span class="tick" style:left={position(tick)}>{gameTime(tick)}</span>
-      {/each}
+  {#if !compact}
+    <div class="lane">
+      <span class="label"></span>
+      <div class="axis">
+        {#each ticks as tick (tick)}
+          <span class="tick" style:left={position(tick)}>{gameTime(tick)}</span>
+        {/each}
+      </div>
     </div>
-  </div>
+  {/if}
 </section>
 
 <style>
   section {
     padding: var(--space-3);
+  }
+  .compact {
+    padding: 0;
   }
   .lane {
     display: flex;
@@ -76,8 +105,11 @@
     gap: 12px;
     margin-bottom: 6px;
   }
+  .compact .lane {
+    margin-bottom: 4px;
+  }
   .label {
-    width: 110px;
+    width: var(--label-width, 110px);
     flex-shrink: 0;
     color: var(--muted);
     font-size: 13px;
@@ -87,6 +119,14 @@
     position: relative;
     flex: 1;
     height: 16px;
+  }
+  .compact .track {
+    height: 12px;
+  }
+  .compact .label {
+    font-size: 12px;
+    text-align: right;
+    white-space: nowrap;
   }
   .track {
     background: var(--bg);

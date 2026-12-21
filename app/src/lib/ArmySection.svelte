@@ -1,20 +1,19 @@
 <script lang="ts">
   import type { ArmyView, Fight, FightSide } from "./api";
   import { gameTime } from "./format";
-  import TimeChart from "./TimeChart.svelte";
-  import { CHART } from "./theme";
 
   let {
     army,
     ownLabel,
     enemyLabel,
-    chartHeight,
     decidingFight = null,
+    onShowMoment,
   }: {
     army: ArmyView;
     ownLabel: string;
     enemyLabel: string;
-    chartHeight: number;
+    /** Shows a moment on the timeline. */
+    onShowMoment: (seconds: number) => void;
     /** Index into `army.fights` of the fight that decided the game, marked in the list. */
     decidingFight?: number | null;
   } = $props();
@@ -47,22 +46,7 @@
       .map((loss) => `${loss.count} ${loss.name} to ${loss.killer ?? "unknown"}`)
       .join("\n");
   }
-
-  const fightRanges = $derived(
-    army.fights.map((fight) => ({ startSeconds: fight.startSeconds, endSeconds: fight.endSeconds })),
-  );
 </script>
-
-<TimeChart
-  title="Army value (resources)"
-  height={chartHeight}
-  seconds={army.seconds}
-  lines={[
-    { label: ownLabel, values: army.ownValue, color: CHART.accent },
-    { label: enemyLabel, values: army.enemyValue, color: CHART.enemy },
-  ]}
-  bands={{ ranges: fightRanges, color: CHART.fightBand }}
-/>
 
 <section class="panel fights" aria-label="Fights">
   <h3 class="heading">
@@ -82,7 +66,13 @@
       </thead>
       <tbody>
         {#each army.fights as fight, index (fight.startSeconds)}
-          <tr>
+          <tr
+            class="clickable"
+            tabindex="0"
+            onclick={() => onShowMoment(Math.floor(fight.startSeconds))}
+            onkeydown={(event) => event.key === "Enter" && onShowMoment(Math.floor(fight.startSeconds))}
+            title="Show this fight on the timeline"
+          >
             <td class="nowrap num">{gameTime(fight.startSeconds)}–{gameTime(fight.endSeconds)}</td>
             <td>
               <span class={VERDICT_CLASS[fight.verdict]}>{VERDICT_TEXT[fight.verdict]}</span>

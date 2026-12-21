@@ -1,23 +1,24 @@
 <script lang="ts">
   import type { Fight, WinChance } from "./api";
   import { gameTime } from "./format";
-  import TimeChart from "./TimeChart.svelte";
-  import { CHART } from "./theme";
-  import { useTimeCursor } from "./timeCursor";
 
-  /** `fights`: the game page's fights, which swings point into. */
+  /** The chance to win's key moments. `fights`: the game page's fights, which swings point into;
+   * `onShowMoment` shows a moment on the timeline. */
   let {
     winChance,
     fights,
     playerLabel,
-    chartHeight,
-  }: { winChance: WinChance; fights: Fight[]; playerLabel: string; chartHeight: number } = $props();
+    onShowMoment,
+  }: {
+    winChance: WinChance;
+    fights: Fight[];
+    playerLabel: string;
+    onShowMoment: (seconds: number) => void;
+  } = $props();
 
   const PERCENT = 100;
-  const EVEN = 50;
   const VERDICT_TEXT: Record<Fight["verdict"], string> = { won: "won", lost: "lost", even: "even" };
 
-  const cursor = useTimeCursor();
   const percents = $derived(winChance.chance.map((chance) => chance * PERCENT));
 
   function changeText(change: number): string {
@@ -38,22 +39,8 @@
   }
 </script>
 
-<section class="win-chance">
-  <TimeChart
-    title="Chance to win"
-    height={chartHeight}
-    seconds={winChance.seconds}
-    lines={[
-      { label: playerLabel, values: percents, color: CHART.accent },
-      { label: "Even", values: winChance.seconds.map(() => EVEN), color: CHART.muted, isDashed: true },
-    ]}
-    bands={{
-      ranges: winChance.swings.map((swing) => ({ startSeconds: swing.fromSeconds, endSeconds: swing.toSeconds })),
-      color: CHART.fightBand,
-    }}
-    yRange={[0, PERCENT]}
-    yUnit="%"
-  />
+<section class="panel win-chance" aria-label="Key moments">
+  <h3 class="heading">Chance to win</h3>
   <p class="muted note">
     From workers, income, bank, army and resources invested, by a model
     {winChance.isCustomModel ? "recalibrated to your library" : "built in"} (Settings → Win model). It can't see
@@ -72,11 +59,11 @@
       <tbody>
         {#each winChance.swings as swing (swing.fromSeconds)}
           <tr
-            class:clickable={cursor !== null}
-            tabindex={cursor ? 0 : undefined}
-            onclick={() => cursor && (cursor.seconds = Math.floor(swing.fromSeconds))}
-            onkeydown={(event) => event.key === "Enter" && cursor && (cursor.seconds = Math.floor(swing.fromSeconds))}
-            title={cursor ? "Show this moment in the game state and charts" : undefined}
+            class="clickable"
+            tabindex="0"
+            onclick={() => onShowMoment(Math.floor(swing.fromSeconds))}
+            onkeydown={(event) => event.key === "Enter" && onShowMoment(Math.floor(swing.fromSeconds))}
+            title="Show this moment on the timeline"
           >
             <td>{gameTime(swing.fromSeconds)}–{gameTime(swing.toSeconds)}</td>
             <td class="num" class:win={swing.change > 0} class:loss={swing.change < 0}>{changeText(swing.change)}</td>
@@ -92,8 +79,11 @@
 </section>
 
 <style>
+  .win-chance {
+    padding: var(--space-2) var(--space-3);
+  }
   .note {
-    margin: var(--space-1) 0 var(--space-2);
+    margin: 0 0 var(--space-2);
     font-size: 12px;
   }
   td,

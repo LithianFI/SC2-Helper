@@ -31,7 +31,9 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   pros) opens games on Recent. Live stays in the main window; the overlay is the only second window.
 - Recent: session card, last 5 side by side, review queue = 5 worst losses of last 30 (severity past pros' band,
   else fallback limits; `flags.ts`). No "reviewed" mark yet (later).
-- Game page: tiles (Macro/Economy/Timings), both builds side by side, charts, Army section (below). Open a replay
+- Game page tabs (2026-12-22): Summary (tiles, key moments, fights; rows jump to Timeline), Timeline (GameStateSection
+  map+playback left, `TimelineCharts` compact stack right, aligned via `COMPACT_AXIS_WIDTH`), Builds (`GameBuilds`;
+  plan merged into own build by exact start time, `planMerge.ts`). Last tab kept module-level. Open a replay
   file (`GameRef` stored | file) and "Compare with…" (figures from `GameDetail.record`).
 - Benchmarks = median + 25–75 % band per matchup, ≥5 games; ⚠ only when worse than the band, else fallback limits.
 - Opponent lookup shown, not spoken. All folder settings in Settings; Live keeps cue/align controls.
