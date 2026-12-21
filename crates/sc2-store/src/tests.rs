@@ -745,15 +745,30 @@ fn a_picked_build_wins_over_live_and_survives_reimports() {
     store
         .record_live_build(&live_build(1000, 600.0, "PvZ", "PvZ/blink.toml"))
         .unwrap();
-    store.pick_game_build(game, "PvZ/glaives.toml").unwrap();
-    store.pick_game_build(game, "PvZ/stalkers.toml").unwrap();
+    store.pick_game_build(game, Some("PvZ/glaives.toml")).unwrap();
+    store.pick_game_build(game, Some("PvZ/stalkers.toml")).unwrap();
     // Re-importing rewrites the game rows, with a new id.
     let game = save(&mut store, &stamp("a.SC2Replay", 11), &replay(1000), 2);
     assert_eq!(
         store.planned_build(game, "PvZ").unwrap(),
         PlannedBuild::Picked("PvZ/stalkers.toml".into())
     );
-    assert!(store.pick_game_build(9999, "PvZ/blink.toml").is_err());
+    assert!(store.pick_game_build(9999, Some("PvZ/blink.toml")).is_err());
+}
+
+#[test]
+fn picking_no_plan_wins_over_live() {
+    let mut store = Store::open_in_memory().unwrap();
+    let game = save(&mut store, &stamp("a.SC2Replay", 10), &replay(1000), 1);
+    store
+        .record_live_build(&live_build(1000, 600.0, "PvZ", "PvZ/blink.toml"))
+        .unwrap();
+    store.pick_game_build(game, Some("PvZ/stalkers.toml")).unwrap();
+    store.pick_game_build(game, None).unwrap();
+    assert_eq!(
+        store.planned_build(game, "PvZ").unwrap(),
+        PlannedBuild::NoPlan
+    );
 }
 
 #[test]

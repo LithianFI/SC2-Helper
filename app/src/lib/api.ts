@@ -757,7 +757,7 @@ export const compareBuilds = (a: GameRef, aPlayerId: number, b: GameRef, bPlayer
   invoke<BuildDiff>("compare_builds", { a, aPlayerId, b, bPlayerId });
 
 export interface PlannedBuild {
-  /** Null when neither picked nor recorded live. */
+  /** Null when neither picked nor recorded live, or when "None" was picked. */
   buildId: string | null;
   /** Picked on the game page, ran in live mode, or unknown. */
   source: "picked" | "live" | "none";
@@ -766,7 +766,8 @@ export interface PlannedBuild {
 /** `matchup`: the game's, from the shown player's side. */
 export const plannedBuild = (gameId: number, matchup: string) =>
   invoke<PlannedBuild>("planned_build", { gameId, matchup });
-export const pickGameBuild = (gameId: number, buildId: string) =>
+/** `buildId` null: no plan. */
+export const pickGameBuild = (gameId: number, buildId: string | null) =>
   invoke<void>("pick_game_build", { gameId, buildId });
 
 export interface GameFilters {

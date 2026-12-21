@@ -4,7 +4,7 @@ use rusqlite::Connection;
 /// Add a step here when the schema changes.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
-    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13,
+    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14,
 ];
 
 #[cfg(test)]
@@ -252,6 +252,18 @@ CREATE TABLE player_build_items (
     PRIMARY KEY (game_id, player_id, position),
     FOREIGN KEY (game_id, player_id) REFERENCES players (game_id, player_id) ON DELETE CASCADE
 );
+";
+
+/// A game's picked build may be none: no plan, chosen on its page. SQLite cannot drop NOT NULL
+/// in place, so the table is rebuilt.
+const SCHEMA_V14: &str = "
+CREATE TABLE game_builds_v14 (
+    game_key TEXT PRIMARY KEY,
+    build_id TEXT
+);
+INSERT INTO game_builds_v14 (game_key, build_id) SELECT game_key, build_id FROM game_builds;
+DROP TABLE game_builds;
+ALTER TABLE game_builds_v14 RENAME TO game_builds;
 ";
 
 /// Runs the steps the database has not had, in one transaction so a failing step leaves

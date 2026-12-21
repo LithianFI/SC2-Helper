@@ -562,7 +562,7 @@ pub fn compare_build(
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedBuildView {
-    /// Null when neither picked nor recorded live.
+    /// Null when neither picked nor recorded live, or when "None" was picked.
     pub build_id: Option<String>,
     /// "picked" (on the game page), "live" (ran in live mode) or "none".
     pub source: &'static str,
@@ -584,6 +584,10 @@ pub fn planned_build(
             build_id: Some(id),
             source: "picked",
         },
+        PlannedBuild::NoPlan => PlannedBuildView {
+            build_id: None,
+            source: "picked",
+        },
         PlannedBuild::Live(id) => PlannedBuildView {
             build_id: Some(id),
             source: "live",
@@ -595,21 +599,24 @@ pub fn planned_build(
     })
 }
 
-/// Remembers which build a game was played with; only builds that exist can be picked.
+/// Remembers which build a game was played with, null for no plan; only builds that exist can
+/// be picked.
 #[tauri::command]
 pub fn pick_game_build(
     folder: State<'_, BuildsFolder>,
     library: State<'_, Library>,
     game_id: i64,
-    build_id: String,
+    build_id: Option<String>,
 ) -> Result<(), String> {
-    let (builds, _) = load_builds(&folder.0);
-    if !builds.iter().any(|build| build.id == build_id) {
-        return Err(format!("build {build_id} not found"));
+    if let Some(build_id) = &build_id {
+        let (builds, _) = load_builds(&folder.0);
+        if !builds.iter().any(|build| &build.id == build_id) {
+            return Err(format!("build {build_id} not found"));
+        }
     }
     let store = library.store.lock().map_err(|error| error.to_string())?;
     store
-        .pick_game_build(game_id, &build_id)
+        .pick_game_build(game_id, build_id.as_deref())
         .map_err(|error| format!("game {game_id}: {error}"))
 }
 

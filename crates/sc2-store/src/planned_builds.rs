@@ -28,6 +28,8 @@ pub struct LiveBuild {
 pub enum PlannedBuild {
     /// Picked on the game's page.
     Picked(String),
+    /// "None" picked on the game's page: checked against no build.
+    NoPlan,
     /// Ran in live mode during the game.
     Live(String),
     /// Neither is known.
@@ -49,8 +51,8 @@ impl Store {
         Ok(())
     }
 
-    /// Remembers the build picked for a game; fails if the game is unknown.
-    pub fn pick_game_build(&self, game_id: i64, build_id: &str) -> StoreResult<()> {
+    /// Remembers the build picked for a game, `None` for no plan; fails if the game is unknown.
+    pub fn pick_game_build(&self, game_id: i64, build_id: Option<&str>) -> StoreResult<()> {
         let changed = self.connection.execute(
             "INSERT INTO game_builds (game_key, build_id)
              SELECT game_key, ?2 FROM games WHERE id = ?1
@@ -77,7 +79,7 @@ impl Store {
             return Ok(PlannedBuild::Unknown);
         };
         if let Some(picked) = self.picked_build(&game_key)? {
-            return Ok(PlannedBuild::Picked(picked));
+            return Ok(picked.map_or(PlannedBuild::NoPlan, PlannedBuild::Picked));
         }
         let duration_seconds = GameLoop(duration_loops).as_seconds();
         Ok(self
@@ -85,7 +87,8 @@ impl Store {
             .map_or(PlannedBuild::Unknown, PlannedBuild::Live))
     }
 
-    fn picked_build(&self, game_key: &str) -> StoreResult<Option<String>> {
+    /// `Some(None)` when "None" was picked.
+    fn picked_build(&self, game_key: &str) -> StoreResult<Option<Option<String>>> {
         self.connection
             .query_row(
                 "SELECT build_id FROM game_builds WHERE game_key = ?1",

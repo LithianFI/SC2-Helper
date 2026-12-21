@@ -16,17 +16,19 @@
   import { describeFailure, type Failure } from "./errors";
 
   /** Picks the planned build `playerId`'s build (the player the game page shows) is checked
-   * against, and hands the checks to `onChecks`. */
+   * against, and hands the checks to `onChecks`: null when "None" is picked. */
   let {
     game,
     playerId,
     matchup,
     onChecks,
-  }: { game: GameRef; playerId: number; matchup: string; onChecks: (checks: StepCheck[]) => void } = $props();
+  }: { game: GameRef; playerId: number; matchup: string; onChecks: (checks: StepCheck[] | null) => void } = $props();
 
   /** Only stored games keep a picked build; an opened file has no record to keep it in. */
   const gameId = $derived(storedId(game));
   const NOTHING_PLANNED: PlannedBuild = { buildId: null, source: "none" };
+  /** The "None" option's value: no build ids are empty. */
+  const NO_PLAN = "";
 
   /** Where the shown build comes from: picked for this game, ran live, or the matchup's current one. */
   type Source = "picked" | "live" | "current";
@@ -43,8 +45,13 @@
   let missingBuildId = $state<string | null>(null);
   let loadError = $state<Failure | null>(null);
 
-  async function compare(id: string) {
+  async function compare(id: string | null) {
     buildId = id;
+    if (id === null) {
+      onChecks(null);
+      loadError = null;
+      return;
+    }
     try {
       onChecks(await compareBuild(game, id, playerId));
       loadError = null;
@@ -54,7 +61,7 @@
   }
 
   /** Saves the choice for this game, then checks against it. */
-  async function pick(id: string) {
+  async function pick(id: string | null) {
     if (gameId === null) {
       await compare(id);
       return;
@@ -78,6 +85,11 @@
         ...view.builds.filter((build) => build.matchup === matchup),
         ...view.builds.filter((build) => build.matchup !== matchup && build.matchup === versusRandom(matchup)),
       ];
+      if (planned.source === "picked" && planned.buildId === null) {
+        source = "picked";
+        await compare(null);
+        return;
+      }
       const recorded = builds.find((build) => build.id === planned.buildId);
       if (planned.source !== "none" && recorded) {
         source = planned.source;
@@ -96,7 +108,12 @@
 {#if builds.length > 0}
   <label class="picker">
     <span class="muted">Plan</span>
-    <select value={buildId} onchange={(event) => pick(event.currentTarget.value)} aria-label="Planned build">
+    <select
+      value={buildId ?? NO_PLAN}
+      onchange={(event) => pick(event.currentTarget.value === NO_PLAN ? null : event.currentTarget.value)}
+      aria-label="Planned build"
+    >
+      <option value={NO_PLAN}>None</option>
       {#each builds as build (build.id)}<option value={build.id}
           >{build.name}{build.matchup === matchup ? "" : ` (${build.matchup})`}</option
         >{/each}
