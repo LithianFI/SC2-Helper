@@ -224,60 +224,49 @@
     selectTab("opponents");
   }
 
+  /** Saves a change already shown; a failure is shown, the change kept on screen. */
+  function persist(saving: Promise<unknown>, failureSummary: string) {
+    saving.then(
+      () => (appError = null),
+      (error) => (appError = describeFailure(failureSummary, error)),
+    );
+  }
+
+  /** Loads a saved value into place; a failure is shown and the default kept. */
+  function loadInto<T>(loading: Promise<T>, apply: (value: T) => void, failureSummary: string) {
+    loading.then(apply, (error) => (appError = describeFailure(failureSummary, error)));
+  }
+
   function changeFilters(next: GameFilters) {
     filters = next;
-    setGameFilters(next).then(
-      () => (appError = null),
-      (error) => (appError = describeFailure("Could not save the settings.", error)),
-    );
+    persist(setGameFilters(next), "Could not save the settings.");
   }
 
   const changeGameTime = (gameTime: GameTime) => changeFilters({ ...filters, gameTime });
 
   function changeWorkerTargets(next: MatchupTargets[]) {
     workerTargets = next;
-    setWorkerTargets(next).then(
-      () => (appError = null),
-      (error) => (appError = describeFailure("Could not save the worker targets.", error)),
-    );
+    persist(setWorkerTargets(next), "Could not save the worker targets.");
   }
 
   function changeSort(list: SortedList, next: ListSort) {
     sorts[list] = next;
-    setListSort(list, next).then(
-      () => (appError = null),
-      (error) => (appError = describeFailure("Could not save the sort order.", error)),
-    );
+    persist(setListSort(list, next), "Could not save the sort order.");
   }
 
   function changeTiltStreak(next: number) {
     tiltStreak = next;
-    setTiltStreak(next).then(
-      () => (appError = null),
-      (error) => (appError = describeFailure("Could not save the settings.", error)),
-    );
+    persist(setTiltStreak(next), "Could not save the settings.");
   }
 
   const CLOCK_TICK_MILLISECONDS = 60_000;
 
   onMount(() => {
     const ticker = setInterval(() => (nowUnix = Date.now() / 1000), CLOCK_TICK_MILLISECONDS);
-    listSorts().then(
-      (saved) => (sorts = saved),
-      (error) => (appError = describeFailure("Could not load the settings.", error)),
-    );
-    loadTiltStreak().then(
-      (saved) => (tiltStreak = saved),
-      (error) => (appError = describeFailure("Could not load the settings.", error)),
-    );
-    gameFilters().then(
-      (saved) => (filters = saved),
-      (error) => (appError = describeFailure("Could not load the settings.", error)),
-    );
-    loadWorkerTargets().then(
-      (saved) => (workerTargets = saved),
-      (error) => (appError = describeFailure("Could not load the worker targets.", error)),
-    );
+    loadInto(listSorts(), (saved) => (sorts = saved), "Could not load the settings.");
+    loadInto(loadTiltStreak(), (saved) => (tiltStreak = saved), "Could not load the settings.");
+    loadInto(gameFilters(), (saved) => (filters = saved), "Could not load the settings.");
+    loadInto(loadWorkerTargets(), (saved) => (workerTargets = saved), "Could not load the worker targets.");
     const unlistenDrop = onReplayDropped(openReplayFile);
     // Only sent while the Builds tab has unsaved edits; it asks as it does for tab switches.
     const unlistenClose = onCloseRequested(() => {
@@ -291,10 +280,7 @@
       status = next;
       if (hasNewGames) refresh();
     });
-    libraryStatus().then(
-      (current) => (status = current),
-      (error) => (appError = describeFailure("Could not read the replay library's status.", error)),
-    );
+    loadInto(libraryStatus(), (current) => (status = current), "Could not read the replay library's status.");
     refresh();
     return () => {
       clearInterval(ticker);

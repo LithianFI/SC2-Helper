@@ -1,8 +1,8 @@
 // The latest playing session: games played close together, how they went, and a nudge to take a
 // break after a losing streak.
 import type { GameRow } from "./api";
-import { RECAP_MIN_GAMES } from "./recap";
-import { METRICS, average, compare, difference, type Comparison, type TrendMetric } from "./trends";
+import { RECAP_MIN_GAMES, cardFigures } from "./recap";
+import { average, compare, difference, type Comparison, type TrendMetric } from "./trends";
 
 /** A longer pause between two games starts a new session. */
 export const SESSION_GAP_SECONDS = 60 * 60;
@@ -45,15 +45,15 @@ export interface Session {
 }
 
 /** Macro habits that hold across matchups; chrono or inject, whichever the games have. */
-const FIGURES: { label: string; metric: TrendMetric; unit: string }[] = [
-  { label: "Supply blocked", metric: METRICS.supplyBlocked, unit: "s" },
-  { label: "Chrono used", metric: METRICS.chronoUsed, unit: "%" },
-  { label: "Inject uptime", metric: METRICS.injectUptime, unit: "%" },
-  { label: "Town hall idle", metric: METRICS.nexusIdle, unit: "%" },
-  { label: "Idle larva", metric: METRICS.larvaIdle, unit: "%" },
-  { label: "Workers at 6:00", metric: METRICS.workersAt6, unit: "" },
-  { label: "Spending quotient", metric: METRICS.spendingQuotient, unit: "" },
-];
+const FIGURES = cardFigures([
+  "supplyBlocked",
+  "chronoUsed",
+  "injectUptime",
+  "nexusIdle",
+  "larvaIdle",
+  "workersAt6",
+  "spendingQuotient",
+]);
 
 const startOf = (game: GameRow) => game.endedAtUnix - game.durationSeconds;
 

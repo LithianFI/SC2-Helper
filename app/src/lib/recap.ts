@@ -1,7 +1,7 @@
 // The latest game's key figures against the player's own recent games, for the Games tab.
 import type { GameRow } from "./api";
 import { flagOf, type BenchmarkFor } from "./flags";
-import { METRICS, average, compare, difference, type Comparison, type TrendMetric } from "./trends";
+import { METRICS, average, compare, difference, type Comparison, type MetricKey, type TrendMetric } from "./trends";
 
 /** How many earlier games in the matchup the latest is compared with. */
 export const RECAP_WINDOW = 20;
@@ -34,17 +34,45 @@ export interface Recap {
   worst: RecapFigure | null;
 }
 
+export interface CardFigure {
+  label: string;
+  metric: TrendMetric;
+  unit: string;
+}
+
+/** Short names and units for figures on cards (latest game, session), where a value carries its unit. */
+const CARD_FIGURES: Partial<Record<MetricKey, { label: string; unit: string }>> = {
+  supplyBlocked: { label: "Supply blocked", unit: "s" },
+  chronoUsed: { label: "Chrono used", unit: "%" },
+  injectUptime: { label: "Inject uptime", unit: "%" },
+  nexusIdle: { label: "Town hall idle", unit: "%" },
+  larvaIdle: { label: "Idle larva", unit: "%" },
+  workersAt6: { label: "Workers at 6:00", unit: "" },
+  incomeAt8: { label: "Income at 8:00", unit: "/min" },
+  secondBase: { label: "2nd base", unit: "" },
+  spendingQuotient: { label: "Spending quotient", unit: "" },
+};
+
+/** The card figures for these metrics, in this order. */
+export function cardFigures(keys: MetricKey[]): CardFigure[] {
+  return keys.map((key) => {
+    const card = CARD_FIGURES[key];
+    if (!card) throw new Error(`no card label for ${key}`);
+    return { ...card, metric: METRICS[key] };
+  });
+}
+
 /** Shown in this order; chrono or inject, whichever the game has. */
-const FIGURES: { label: string; metric: TrendMetric; unit: string }[] = [
-  { label: "Supply blocked", metric: METRICS.supplyBlocked, unit: "s" },
-  { label: "Chrono used", metric: METRICS.chronoUsed, unit: "%" },
-  { label: "Inject uptime", metric: METRICS.injectUptime, unit: "%" },
-  { label: "Town hall idle", metric: METRICS.nexusIdle, unit: "%" },
-  { label: "Idle larva", metric: METRICS.larvaIdle, unit: "%" },
-  { label: "Workers at 6:00", metric: METRICS.workersAt6, unit: "" },
-  { label: "Income at 8:00", metric: METRICS.incomeAt8, unit: "/min" },
-  { label: "2nd base", metric: METRICS.secondBase, unit: "" },
-];
+const FIGURES = cardFigures([
+  "supplyBlocked",
+  "chronoUsed",
+  "injectUptime",
+  "nexusIdle",
+  "larvaIdle",
+  "workersAt6",
+  "incomeAt8",
+  "secondBase",
+]);
 
 interface Scored {
   figure: RecapFigure;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { pickFolder } from "./folderPicker";
   import {
     addReferenceFolder,
     addStarcraftFolder,
@@ -46,11 +46,6 @@
     } finally {
       isSaving = false;
     }
-  }
-
-  async function pickFolder(title: string): Promise<string | null> {
-    const picked = await open({ directory: true, title });
-    return typeof picked === "string" ? picked : null;
   }
 
   async function addStarcraft() {

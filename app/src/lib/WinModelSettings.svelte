@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
+  import { pickFolder } from "./folderPicker";
   import {
     addTrainingFolder,
     recalibrateWinModel,
@@ -50,8 +50,8 @@
   }
 
   async function addFolder() {
-    const picked = await open({ directory: true, title: "Choose a folder of replays to train the win model on" });
-    if (typeof picked === "string") await save(() => addTrainingFolder(picked), "Could not add the folder.");
+    const picked = await pickFolder("Choose a folder of replays to train the win model on");
+    if (picked) await save(() => addTrainingFolder(picked), "Could not add the folder.");
   }
 
   // Reads the model again when a recalibration finishes (or the library otherwise changes).
