@@ -3,8 +3,10 @@
 
 mod accounts;
 mod army;
+mod build_choice;
 mod build_diff;
 mod builds;
+mod close_guard;
 mod commands;
 mod cues;
 mod detail;
@@ -20,6 +22,7 @@ mod minimap;
 mod opening_timings;
 mod opponents;
 mod overlay;
+mod planned;
 mod reference;
 mod setting_values;
 mod settings;
@@ -75,7 +78,7 @@ fn main() {
             app.manage(stream);
             Ok(())
         })
-        .manage(builds::UnsavedEdits::default())
+        .manage(close_guard::UnsavedEdits::default())
         .on_window_event(|window, event| {
             if window.label() != MAIN_WINDOW_LABEL {
                 return;
@@ -83,7 +86,7 @@ fn main() {
             match event {
                 WindowEvent::CloseRequested { api, .. } if has_unsaved_edits(window) => {
                     api.prevent_close();
-                    if let Err(error) = window.emit(builds::CLOSE_REQUESTED_EVENT, ()) {
+                    if let Err(error) = window.emit(close_guard::CLOSE_REQUESTED_EVENT, ()) {
                         eprintln!("failed to ask about unsaved edits: {error}");
                     }
                 }
@@ -98,15 +101,15 @@ fn main() {
             commands::library_status,
             commands::live_state,
             builds::list_builds,
-            builds::select_build,
-            builds::live_build_options,
-            builds::set_live_build_options,
-            builds::compare_build,
+            build_choice::select_build,
+            build_choice::live_build_options,
+            build_choice::set_live_build_options,
+            planned::compare_build,
             build_diff::compare_builds,
-            builds::set_unsaved_edits,
-            builds::close_main_window,
-            builds::planned_build,
-            builds::pick_game_build,
+            close_guard::set_unsaved_edits,
+            close_guard::close_main_window,
+            planned::planned_build,
+            planned::pick_game_build,
             builds::save_build,
             builds::create_build,
             builds::delete_build,
@@ -164,7 +167,7 @@ fn main() {
 
 fn has_unsaved_edits(window: &tauri::Window) -> bool {
     window
-        .state::<builds::UnsavedEdits>()
+        .state::<close_guard::UnsavedEdits>()
         .0
         .load(std::sync::atomic::Ordering::Relaxed)
 }

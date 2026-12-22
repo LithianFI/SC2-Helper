@@ -1,7 +1,7 @@
 //! Spoken build-order cues: settings shared with the UI, and the announcer the live
 //! poller drives once per poll.
 
-use crate::builds::{read_live_build_options, roulette_build, selected_build};
+use crate::build_choice::{read_live_build_options, roulette_build, selected_build};
 use crate::library::Library;
 use crate::locks::lock_recovering;
 use crate::setting_values::{flag_text, read_flag};

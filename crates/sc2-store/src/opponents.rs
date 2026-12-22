@@ -1,7 +1,8 @@
 //! Everyone the owners have played against, with their history and the owners' notes.
 //! Notes and labels are keyed by account, not game, so re-importing games keeps them.
 
-use crate::{MIN_GAME_DURATION, OWN_SOURCE, Store, StoreResult, tag_from_row, toon_from_row};
+use crate::summaries::tag_from_row;
+use crate::{MIN_GAME_DURATION, OWN_SOURCE, Store, StoreResult, toon_from_row};
 use rusqlite::params;
 use sc2_analysis::OpeningTag;
 use sc2_model::{GameLoop, GameResult, Race, ToonHandle};
