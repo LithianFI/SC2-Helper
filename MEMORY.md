@@ -65,6 +65,13 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   the focused window's screen. First show never drew until `linux.rs` sent a configure after map (found with
   `WAYLAND_DEBUG=client`). Verified on KDE Wayland/gamescope; Windows untested. Closing main window quits.
 
+## Stream card (`stream.rs`, `streamCard.ts`, `streamTrigger.ts`)
+- Off by default; while off no server/port. `tiny_http` on 127.0.0.1:`stream.port` (47119), routes `/`,
+  `/state`, `/card.png`, Host must be own (DNS rebinding), GET only. Main window draws the PNG; Rust stores it.
+- Sent when the recap's game is new (the first recap seen at app start is never sent), ended ≤10 min ago,
+  played 1v1, and (Rust) Live isn't loading/playing. Restart on a just-freed port retries 1 s (tiny_http
+  closes the listener on its own thread).
+
 ## Library, accounts, opponents
 - "Me" = toon handle, the profile folder above `Replays/`. Own folders: OS Documents + usual places + Wine/Proton +
   `library.starcraft_folders`; subfolders read too. Per-account exclusion (`library.excluded_accounts`) removes
@@ -138,5 +145,4 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
 - Zergling pairs count 2 in drafts. Live build matching on open is unverified.
 - Town hall idle = Nexus + CC (`worker_production.rs`), summed per town hall (intended, user); OC/PF morphs
   and flying excluded, CCs that never made an SCV skipped. Internal names `probe*`/`nexusIdle` kept.
-- Not verified in the real app: open replay, compare page (incl. build diff, pro picker), close prompt, MMR.
 - Cleanup pass planned to keep features lean, not bloated (user, 2026-12-20).

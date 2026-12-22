@@ -38,6 +38,9 @@ usually does).
   built-in local Client API (`localhost:6119`); nothing is sent over the internet.
 - **Builds** are stored as files in `%APPDATA%\dev.sc2helper.app\builds\<matchup>\`. An example PvZ
   build is included. Spoken cues use the Windows voice.
+- **Stream card**: turn it on in Settings → Stream, copy the address shown there
+  (`http://127.0.0.1:47119/` by default) and add it in OBS as a Browser Source. After each 1v1 a
+  summary card shows on it for a few seconds; the rest of the time it is empty.
 - **Your data** (game summaries, notes, settings) lives in `%APPDATA%\dev.sc2helper.app\`. Delete that
   folder to start over. Uninstalling the app does not remove it.
 

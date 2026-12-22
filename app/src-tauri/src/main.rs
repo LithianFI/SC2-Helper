@@ -21,6 +21,7 @@ mod opponents;
 mod overlay;
 mod reference;
 mod settings;
+mod stream;
 mod turn;
 mod win_chance;
 mod win_model;
@@ -49,6 +50,10 @@ fn main() {
                 let store = library.store.lock().map_err(|error| error.to_string())?;
                 overlay::Overlay::start(app.handle(), &store)?
             };
+            let stream = {
+                let store = library.store.lock().map_err(|error| error.to_string())?;
+                Arc::new(stream::StreamCard::start(&store)?)
+            };
             let live = live::start(
                 app.handle(),
                 live::LiveSetup {
@@ -64,6 +69,7 @@ fn main() {
             app.manage(builds_folder);
             app.manage(cues);
             app.manage(overlay);
+            app.manage(stream);
             Ok(())
         })
         .manage(builds::UnsavedEdits::default())
@@ -121,6 +127,9 @@ fn main() {
             overlay::overlay_settings,
             overlay::set_overlay_settings,
             overlay::preview_overlay,
+            stream::stream_status,
+            stream::set_stream_settings,
+            stream::show_stream_card,
             export::save_export,
             accounts::list_accounts,
             accounts::set_account_included,

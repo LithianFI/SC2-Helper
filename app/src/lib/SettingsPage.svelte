@@ -9,6 +9,8 @@
   import { REPLAY_MATCHUPS } from "./matchups";
   import ReplayFolderSettings from "./ReplayFolderSettings.svelte";
   import WinModelSettings from "./WinModelSettings.svelte";
+  import StreamSettings from "./StreamSettings.svelte";
+  import type { Recap } from "./recap";
   import { MAX_TILT_STREAK } from "./session";
 
   /** `games`: every game, unfiltered, so each matchup's games can be counted. */
@@ -21,6 +23,7 @@
     onTiltStreakChange,
     workerTargets,
     onWorkerTargetsChange,
+    recap,
   }: {
     status: LibraryStatus | null;
     games: GameRow[];
@@ -30,6 +33,8 @@
     onTiltStreakChange: (next: number) => void;
     workerTargets: MatchupTargets[];
     onWorkerTargetsChange: (next: MatchupTargets[]) => void;
+    /** The latest game, for the stream card's test. */
+    recap: Recap | null;
   } = $props();
 
   const matchupCounts = $derived.by(() => {
@@ -180,6 +185,8 @@
     </label>
     <p class="muted hint">Shown on the Games and Live tabs while the session is going on; never spoken.</p>
   </section>
+
+  <StreamSettings {recap} />
 
   <WinModelSettings {status} />
 

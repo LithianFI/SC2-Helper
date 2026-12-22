@@ -34,3 +34,5 @@ gtk = "0.19.0"
 libloading = "0.8.9"
 # Plain HTTP to the local SC2 client only, so no TLS.
 ureq = { version = "3.6.0", default-features = false }
+# Serves the stream card page to OBS on 127.0.0.1, only while that feature is on.
+tiny_http = "0.12.0"

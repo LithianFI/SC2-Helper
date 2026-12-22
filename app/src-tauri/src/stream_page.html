@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- The stream card page for an OBS Browser Source: shows each new card for its time, else nothing. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SC2 Helper stream card</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+      }
+      img {
+        display: block;
+        max-width: 100vw;
+        opacity: 0;
+        transition: opacity 300ms ease;
+      }
+      img.shown {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <img id="card" alt="" />
+    <script>
+      const POLL_MS = 1500;
+      const card = document.getElementById("card");
+      let shownSequence = 0;
+      let hideTimer = null;
+
+      function hide() {
+        card.classList.remove("shown");
+      }
+
+      function show(sequence, remainingMs) {
+        shownSequence = sequence;
+        card.onload = () => card.classList.add("shown");
+        card.src = "/card.png?s=" + sequence;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(hide, remainingMs);
+      }
+
+      async function poll() {
+        try {
+          const response = await fetch("/state", { cache: "no-store" });
+          const state = await response.json();
+          if (state.remainingMs <= 0) hide();
+          else if (state.sequence !== shownSequence) show(state.sequence, state.remainingMs);
+        } catch {
+          // The app is closed or restarting: show nothing, and nothing that looks like an error.
+          hide();
+        }
+      }
+
+      poll();
+      setInterval(poll, POLL_MS);
+    </script>
+  </body>
+</html>

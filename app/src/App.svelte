@@ -48,6 +48,7 @@
   import { GAME_SORT_OPTIONS, NEWEST_FIRST, sortGames } from "./lib/listSort";
   import { playedMaps } from "./lib/buildMaps";
   import { latestGameRecap } from "./lib/recap";
+  import { streamNewGame } from "./lib/streamTrigger";
   import { benchmarkLookup } from "./lib/trends";
   import RecentPage from "./lib/RecentPage.svelte";
   import { DEFAULT_TILT_STREAK, latestSession } from "./lib/session";
@@ -156,6 +157,10 @@
   );
   // From what the settings include, not the list's filters: always the game just played.
   const recap = $derived(latestGameRecap(includedWholeGames, benchmarkLookup(proWholeRows)));
+  $effect(() => {
+    // Nowhere on screen to show a failure: the stream simply gets no card.
+    streamNewGame(recap, Date.now() / 1000).catch((error) => console.error("stream card failed:", error));
+  });
   let tiltStreak = $state(DEFAULT_TILT_STREAK);
   /** Ticks so a session stops counting as ongoing while the app sits open. */
   let nowUnix = $state(Date.now() / 1000);
@@ -409,6 +414,7 @@
     onTiltStreakChange={changeTiltStreak}
     {workerTargets}
     onWorkerTargetsChange={changeWorkerTargets}
+    {recap}
   />
 {:else if openGames.games !== undefined}
   {@render gamePage(openGames.games, "Games")}

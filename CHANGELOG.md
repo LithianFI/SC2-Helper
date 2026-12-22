@@ -5,6 +5,12 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- A post-game card on stream (Settings → Stream, off by default). After each 1v1, once the replay is
+  saved, a card with the result, opponent, MMR, your figures against your average, "Went well" and
+  "Cost you" shows for a set time on a page that OBS (or any streaming app) adds as a Browser Source.
+  Choose which parts show; "Send test card" shows the latest game's card at once. The page is served
+  only on this PC (127.0.0.1), and only while the card is on. No card while the next game is already
+  loading or playing, nor for games that ended more than 10 minutes ago.
 - A minimap in the game page's game state, following its time: structures where they stood (hollow while
   building), units near where the replay last saw them (where they appeared, in fights and where they died,
   fading over 20 s) and kills marked ×, over the map's own minimap image. The image comes from the map

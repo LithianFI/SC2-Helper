@@ -937,6 +937,32 @@ export const setOverlaySettings = (isEnabled: boolean, corner: OverlayCorner, sc
   invoke<OverlaySettings>("set_overlay_settings", { isEnabled, corner, screen });
 /** Shows the overlay for a few seconds; `matchup` is the build to show outside a game. */
 export const previewOverlay = (matchup: string | null) => invoke<void>("preview_overlay", { matchup });
+export interface StreamSettings {
+  isEnabled: boolean;
+  port: number;
+  /** How long a card shows. */
+  seconds: number;
+  showsOpponent: boolean;
+  showsMmr: boolean;
+  showsFigures: boolean;
+  showsWentWell: boolean;
+  showsCostYou: boolean;
+}
+export interface StreamStatus {
+  settings: StreamSettings;
+  /** The page OBS loads, while the server runs. */
+  address: string | null;
+  /** Why the server isn't running although the card is on. */
+  problem: string | null;
+}
+export const streamStatus = () => invoke<StreamStatus>("stream_status");
+/** Fails, leaving the card off, when the port can't be opened. */
+export const setStreamSettings = (settings: StreamSettings) =>
+  invoke<StreamStatus>("set_stream_settings", { settings });
+/** Whether it was shown: not while off, nor (outside a test) while a game is loading or played. */
+export const showStreamCard = (png: Uint8Array, isTest: boolean) =>
+  // As a plain array: invoke sends arguments as JSON, which has no byte arrays.
+  invoke<boolean>("show_stream_card", { png: Array.from(png), isTest });
 /** In the overlay window: it is being shown, so builds may have changed since it last was. */
 export const onOverlayShown = (handler: (previewMatchup: string | null) => void): Promise<UnlistenFn> =>
   listen<{ previewMatchup: string | null }>("overlay-shown", (event) => handler(event.payload.previewMatchup));

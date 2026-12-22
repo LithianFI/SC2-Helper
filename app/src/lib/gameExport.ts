@@ -2,6 +2,7 @@
 import type { GameDetail, GameRow } from "./api";
 import { endedAt, gameTime } from "./format";
 import type { TileSpec } from "./gameTiles";
+import { canvasPng, newCanvas, text } from "./canvasText";
 import { CARD, CHART } from "./theme";
 
 /** Bumped when the JSON's shape changes, so a later reader (e.g. the team server) can tell. */
@@ -44,29 +45,13 @@ export function exportFileStem(detail: GameDetail): string {
 
 /** The summary card as PNG bytes. */
 export async function gameCardPng(detail: GameDetail, tiles: TileSpec[]): Promise<Uint8Array> {
-  const canvas = document.createElement("canvas");
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("this window cannot draw images");
+  const { canvas, context } = newCanvas(WIDTH, HEIGHT);
   drawBackground(context);
   drawHeader(context, detail);
   drawTiles(context, tiles.slice(0, TILE_COLUMNS * TILE_ROWS));
   drawChart(context, detail);
   drawFooter(context);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  if (!blob) throw new Error("the image could not be encoded");
-  return new Uint8Array(await blob.arrayBuffer());
-}
-
-function font(size: number, weight = 400): string {
-  return `${weight} ${size}px ${CARD.fontFamily}`;
-}
-
-function text(context: CanvasRenderingContext2D, value: string, x: number, y: number, style: { size: number; color: string; weight?: number; maxWidth?: number }) {
-  context.font = font(style.size, style.weight);
-  context.fillStyle = style.color;
-  context.fillText(value, x, y, style.maxWidth);
+  return canvasPng(canvas);
 }
 
 function drawBackground(context: CanvasRenderingContext2D) {
