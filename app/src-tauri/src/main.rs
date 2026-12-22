@@ -21,6 +21,7 @@ mod opponents;
 mod overlay;
 mod reference;
 mod settings;
+mod speech;
 mod stream;
 mod turn;
 mod win_chance;
@@ -112,6 +113,8 @@ fn main() {
             builds::save_general_reminders,
             cues::cue_settings,
             cues::set_cue_settings,
+            cues::set_cue_voice,
+            cues::test_cue_voice,
             settings::game_filters,
             settings::set_game_filters,
             settings::live_align,

@@ -7,6 +7,8 @@
     liveBuildOptions,
     selectBuild,
     setCueSettings,
+    setCueVoice,
+    testCueVoice,
     setLiveBuildOptions,
     type BuildsView,
     type CueSettings,
@@ -26,6 +28,7 @@
   import { gameTime, stepWhen } from "./format";
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
+  import { sortedVoices, voiceLabel } from "./voices";
 
   /** `liveMatchup`, `clock` and `liveBuild` come from the running game; null outside one (`liveBuild`
    * is the build the cues follow). `align` is the Live tab's layout, chosen here with the other Live
@@ -117,6 +120,20 @@
       loadError = describeFailure("Could not save the cue settings.", error);
     }
   }
+
+  async function saveVoice(voice: string | null) {
+    try {
+      cues = await setCueVoice(voice);
+    } catch (error) {
+      loadError = describeFailure("Could not save the voice.", error);
+    }
+  }
+
+  function testVoice() {
+    testCueVoice().catch((error) => (loadError = describeFailure("Could not test the voice.", error)));
+  }
+
+  const voices = $derived(cues ? sortedVoices(cues.voices, navigator.language) : []);
 
   function stepClass(index: number, atSeconds: number): string {
     if (clock === null) return "";
@@ -218,7 +235,21 @@
     {#if buildOptions.isRoulette && !isDrawn}
       <span class="muted">A random build is drawn when a game starts.</span>
     {/if}
+    {#if cues && !cues.speechError}
+      <label class="cue" title="The voice cues and reminders are spoken in">
+        Voice
+        <select value={cues.voice ?? ""} onchange={(event) => saveVoice(event.currentTarget.value || null)}>
+          <option value="">System default</option>
+          {#each voices as voice (voice.id)}<option value={voice.id}>{voiceLabel(voice)}</option>{/each}
+          {#if cues.voice && !cues.voices.some((voice) => voice.id === cues!.voice)}
+            <option value={cues.voice}>Not installed (the default speaks)</option>
+          {/if}
+        </select>
+      </label>
+      <button onclick={testVoice} title="Says a sample cue, even when muted">Test</button>
+    {/if}
   </div>
+  {#if cues?.voiceNote}<p class="muted">{cues.voiceNote}</p>{/if}
   {#if cues?.speechError}
     <ErrorNote failure={{ summary: "Steps can't be spoken.", detail: cues.speechError }} />
   {/if}

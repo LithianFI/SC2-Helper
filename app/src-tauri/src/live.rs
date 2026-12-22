@@ -118,6 +118,7 @@ impl Poller {
                 Ok(LiveState::Game(game)) => Some(game),
                 _ => None,
             };
+            announcer.tick();
             match &state {
                 Ok(LiveState::Game(game)) => announcer.on_game(game, store.as_ref()),
                 Ok(_) => announcer.on_no_game(),

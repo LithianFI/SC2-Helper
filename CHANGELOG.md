@@ -5,6 +5,10 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Choose the voice cues are spoken in, on the Live tab next to the map choice, with a Test button
+  that says a sample cue (even when muted). Lists the voices installed in Windows, or speech-dispatcher's
+  on Linux (piper voices included); your language's voices come first. A voice that's no longer
+  installed falls back to the default, with a note.
 - A post-game card on stream (Settings → Stream, off by default). After each 1v1, once the replay is
   saved, a card with the result, opponent, MMR, your figures against your average, "Went well" and
   "Cost you" shows for a set time on a page that OBS (or any streaming app) adds as a Browser Source.

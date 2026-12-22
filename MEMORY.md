@@ -86,6 +86,9 @@ matchup (auto via Client API); local replay stats benchmarked against pros; much
   (Live has a hand-set map), roulette per game (never twice in a row). Save as build drafts from a replay.
 - Client API `:6119/game` works under Proton-GE; no toon/supply, so "me" = known own name, else the only human.
 - Cues via `tts` (Linux speech-dispatcher; natural voice = piper, no app code); reminders edited on the Builds tab.
+- Voice (`speech.rs`, `cue.voice` = voice id): listed once at poller start, applied by `Announcer::tick`
+  each poll. speech-dispatcher's `Tts::voice()` panics (unimplemented): never call it; default = a fresh `Tts`.
+  Piper voice names are model paths (UI shows the stem).
 - Planned vs actual within 60 s, else "missed"; Chrono rows have no unit and are skipped (user).
 - Finished morphs are build steps (user); WarpGate, lift-off, siege stay out. Hallucinations/ForceField skipped.
 - Random opponent: Live's matchup is "PvR" (Client API never reveals the race) and loads PvR builds; a

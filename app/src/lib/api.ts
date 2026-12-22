@@ -674,11 +674,27 @@ export interface CueSettings {
   /** How long before a step's time it is spoken. */
   leadSeconds: number;
   speechError: string | null;
+  /** The chosen voice's id; null is the system default. */
+  voice: string | null;
+  /** The installed voices, listed when speech starts. */
+  voices: VoiceOption[];
+  /** Why the chosen voice isn't speaking, if it isn't. */
+  voiceNote: string | null;
+}
+export interface VoiceOption {
+  id: string;
+  name: string;
+  /** A BCP 47 tag, e.g. "en-US". */
+  language: string;
 }
 
 export const cueSettings = () => invoke<CueSettings>("cue_settings");
 export const setCueSettings = (isMuted: boolean, leadSeconds: number) =>
   invoke<CueSettings>("set_cue_settings", { isMuted, leadSeconds });
+/** Takes effect within a poll (about a second). */
+export const setCueVoice = (voice: string | null) => invoke<CueSettings>("set_cue_voice", { voice });
+/** Speaks a sample in the chosen voice, even when muted. */
+export const testCueVoice = () => invoke<void>("test_cue_voice");
 
 export interface StepCheck {
   plannedSeconds: number;

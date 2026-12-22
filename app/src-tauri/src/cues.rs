@@ -3,6 +3,7 @@
 
 use crate::builds::{read_live_build_options, roulette_build, selected_build};
 use crate::library::Library;
+use crate::speech::{Speech, VoiceOption};
 use sc2_live::{
     BuildOrder, CueTracker, GamePhase, LiveGame, Reminder, load_general_reminders,
     reminder_schedule,
@@ -10,13 +11,16 @@ use sc2_live::{
 use sc2_store::Store;
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::State;
-use tts::Tts;
 
 const MUTED_SETTING: &str = "cue.muted";
 const LEAD_SETTING: &str = "cue.lead_seconds";
+/// A voice id; empty means the system default.
+const VOICE_SETTING: &str = "cue.voice";
+/// What "Test" says: short, and like a real cue.
+const TEST_PHRASE: &str = "Gateway, then Cybernetics Core";
 const DEFAULT_LEAD_SECONDS: f64 = 5.0;
 const MAX_LEAD_SECONDS: f64 = 30.0;
 /// The clock going back more than this means another game (or a replay rewound).
@@ -30,6 +34,12 @@ pub struct CueSettings {
     pub lead_seconds: f64,
     /// Why speech is unavailable, if it is.
     pub speech_error: Option<String>,
+    /// The chosen voice's id; none is the system default.
+    pub voice: Option<String>,
+    /// The installed voices, listed when speech starts.
+    pub voices: Vec<VoiceOption>,
+    /// Why the chosen voice isn't speaking, if it isn't.
+    pub voice_note: Option<String>,
 }
 
 /// Shared between commands and the live poller.
@@ -38,6 +48,8 @@ pub struct CueControl {
     /// Bumped whenever the build files are re-read or a build is picked, so the
     /// announcer reloads its build.
     builds_revision: AtomicU64,
+    /// "Test" was pressed: the announcer speaks a sample on its next poll.
+    is_test_requested: AtomicBool,
 }
 
 impl CueControl {
@@ -49,13 +61,20 @@ impl CueControl {
             .setting(LEAD_SETTING)?
             .and_then(|value| value.parse().ok())
             .unwrap_or(DEFAULT_LEAD_SECONDS);
+        let voice = store
+            .setting(VOICE_SETTING)?
+            .filter(|value| !value.is_empty());
         Ok(Self {
             settings: Mutex::new(CueSettings {
                 is_muted,
                 lead_seconds,
                 speech_error: None,
+                voice,
+                voices: Vec::new(),
+                voice_note: None,
             }),
             builds_revision: AtomicU64::new(0),
+            is_test_requested: AtomicBool::new(false),
         })
     }
 
@@ -113,11 +132,35 @@ pub fn set_cue_settings(
     Ok(control.settings())
 }
 
+/// Saves the voice; the announcer switches to it on its next poll.
+#[tauri::command]
+pub fn set_cue_voice(
+    control: State<'_, Arc<CueControl>>,
+    library: State<'_, Library>,
+    voice: Option<String>,
+) -> Result<CueSettings, String> {
+    let voice = voice.filter(|id| !id.is_empty());
+    {
+        let store = library.store.lock().map_err(|error| error.to_string())?;
+        store
+            .set_setting(VOICE_SETTING, voice.as_deref().unwrap_or(""))
+            .map_err(|error| error.to_string())?;
+    }
+    control.update(|settings| settings.voice = voice);
+    Ok(control.settings())
+}
+
+/// Speaks a sample in the chosen voice within a poll (about a second), even when muted.
+#[tauri::command]
+pub fn test_cue_voice(control: State<'_, Arc<CueControl>>) {
+    control.is_test_requested.store(true, Ordering::Relaxed);
+}
+
 /// Lives on the poller thread; speech handles are not shared across threads.
 pub struct Announcer {
     control: Arc<CueControl>,
     builds_dir: PathBuf,
-    speech: Option<Tts>,
+    speech: Option<Speech>,
     tracker: CueTracker,
     build: Option<BuildOrder>,
     /// When the build's steps are due, for `tracker`.
@@ -183,12 +226,14 @@ pub struct LoadedBuild<'a> {
 
 impl Announcer {
     pub fn new(control: Arc<CueControl>, builds_dir: PathBuf) -> Self {
-        let speech = match Tts::default() {
-            Ok(speech) => Some(speech),
+        let speech = match Speech::start() {
+            Ok(speech) => {
+                let voices = speech.voice_options();
+                control.update(|settings| settings.voices = voices);
+                Some(speech)
+            }
             Err(error) => {
-                control.update(|settings| {
-                    settings.speech_error = Some(format!("speech unavailable: {error}"));
-                });
+                control.update(|settings| settings.speech_error = Some(error));
                 None
             }
         };
@@ -206,6 +251,24 @@ impl Announcer {
             games: GameCounter::default(),
             drawn_id: None,
             previous_drawn_id: None,
+        }
+    }
+
+    /// Called on every poll: switches to a newly chosen voice and speaks a requested test.
+    pub fn tick(&mut self) {
+        let Some(speech) = &mut self.speech else {
+            return;
+        };
+        let wanted = self.control.settings().voice;
+        if let Some(note) = speech.use_voice(wanted.as_deref()) {
+            self.control.update(|settings| settings.voice_note = note);
+        }
+        if self
+            .control
+            .is_test_requested
+            .swap(false, Ordering::Relaxed)
+        {
+            speech.speak(TEST_PHRASE);
         }
     }
 
@@ -253,9 +316,7 @@ impl Announcer {
             return;
         };
         for text in texts {
-            if let Err(error) = speech.speak(text, false) {
-                eprintln!("speaking {text:?} failed: {error}");
-            }
+            speech.speak(text);
         }
     }
 
