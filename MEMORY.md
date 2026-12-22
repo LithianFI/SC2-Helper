@@ -9,7 +9,9 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
   summaries only), `sc2-library` (discovery incl. Wine/Proton, import, watcher), `sc2-live` (Client API, builds).
   Tauri 2 + Svelte 5/TS (pnpm) in `app/`. Pins: Tauri 2.x, TypeScript 6 (svelte-check lacks TS 7).
 - Checks: `cargo test -q`, `cargo clippy -q --all-targets`, `cargo fmt --check` (clean), `pnpm check`. No serde_json
-  in the app crate. Frontend has no formatter: don't run `npx prettier` (it fetched one and reformatted api.ts).
+  in the app crate. CI `checks.yml` runs them on Windows (clippy `-D warnings`). Dev profile optimises deps
+  (~6x faster parsing); release has no `panic = "abort"` (import catches panics). Frontend has no formatter:
+  don't run `npx prettier` (it fetched one and reformatted api.ts).
 - `CHANGELOG.md` (Keep a Changelog, user-facing wording): add each change under `[Unreleased]` as made (user).
 - App crate helpers: `library.store()?` in commands; `lock_recovering` for UI/status state; `setting_values` for
   on/off and folder-list settings and picked folders.

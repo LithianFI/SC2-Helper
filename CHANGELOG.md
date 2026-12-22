@@ -137,6 +137,7 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   hover it to see which unit fell to which).
 
 ### Changed
+- The app is a smaller download: the program itself is about 40 % smaller.
 - Steps a few seconds apart are spoken as one cue ("Gate and Gas") instead of a queue of sentences.
 - Steps without their own "say" are spoken in short, as players call them: "Core", "Robo", "Twilight",
   "Gas", "3 Gates", "Ground Weapons 1".
