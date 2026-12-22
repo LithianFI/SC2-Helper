@@ -18,6 +18,7 @@ const STARCRAFT_DIR: &str = "StarCraft II";
 const ACCOUNTS_DIR: &str = "Accounts";
 const DOCUMENTS_DIR: &str = "Documents";
 const WINE_DRIVE_DIR: &str = "drive_c";
+#[cfg(target_os = "linux")]
 const WINE_USERS_DIR: &str = "users";
 /// Battle.net's download cache (maps and mods) under `ProgramData` on Windows and in Wine.
 const BATTLE_NET_CACHE_DIR: &str = "Blizzard Entertainment/Battle.net/Cache";
