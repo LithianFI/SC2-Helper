@@ -134,33 +134,10 @@ pub fn analyse_player(
         ),
         _ => (None, None),
     };
-    let production = matches!(player.race, Race::Protoss | Race::Terran).then(|| {
-        production::production_usage(&production::ProductionInputs {
-            player_id,
-            units: &replay.units,
-            chrono_casts: &chrono_commands(replay, player_id),
-            warp_gate_done: warp_gate_done(replay, player_id),
-            snapshots: &snapshots,
-            supply_blocks: &supply_blocks,
-            game_end: replay.duration,
-        })
-    });
+    let production = matches!(player.race, Race::Protoss | Race::Terran)
+        .then(|| army_production(replay, player_id, &snapshots, &supply_blocks));
     let (inject, larvae) = if player.race == Race::Zerg {
-        let not_maxed = supply::not_maxed(&snapshots, replay.duration);
-        (
-            Some(inject::inject_usage(
-                &replay.units,
-                player_id,
-                &not_maxed,
-                replay.duration,
-            )),
-            Some(larvae::larva_usage(
-                &replay.units,
-                player_id,
-                &not_maxed,
-                replay.duration,
-            )),
-        )
+        zerg_metrics(replay, player_id, &snapshots)
     } else {
         (None, None)
     };
@@ -174,21 +151,11 @@ pub fn analyse_player(
         actions: &action_times(replay, player_id),
         game_end: replay.duration,
     });
-    let mut timings = replay
-        .build_of(player_id)
-        .map(timings::key_timings)
-        .unwrap_or_default();
-    if let Some(build) = replay.build_of(player_id) {
-        (timings.first_upgrade, timings.second_level_upgrade) =
-            timings::upgrade_starts(build, &start_evidence(replay, player_id));
-    }
-    timings.first_fight = fights::first_fight(&replay.stats);
-
     Some(PlayerAnalysis {
         player_id,
         supply_blocks,
         checkpoints: workers::checkpoints(&snapshots, replay.duration),
-        timings,
+        timings: key_timings(replay, player_id),
         chrono,
         worker_production,
         production,
@@ -198,6 +165,48 @@ pub fn analyse_player(
         opening_build: opening_items(replay, player_id),
         minutes,
     })
+}
+
+fn army_production(
+    replay: &Replay,
+    player_id: u8,
+    snapshots: &[&StatsSnapshot],
+    supply_blocks: &[Period],
+) -> ProductionUsage {
+    production::production_usage(&production::ProductionInputs {
+        player_id,
+        units: &replay.units,
+        chrono_casts: &chrono_commands(replay, player_id),
+        warp_gate_done: warp_gate_done(replay, player_id),
+        snapshots,
+        supply_blocks,
+        game_end: replay.duration,
+    })
+}
+
+/// Inject and larva use, counted only while not maxed out.
+fn zerg_metrics(
+    replay: &Replay,
+    player_id: u8,
+    snapshots: &[&StatsSnapshot],
+) -> (Option<InjectUsage>, Option<LarvaUsage>) {
+    let not_maxed = supply::not_maxed(snapshots, replay.duration);
+    let inject = inject::inject_usage(&replay.units, player_id, &not_maxed, replay.duration);
+    let larvae = larvae::larva_usage(&replay.units, player_id, &not_maxed, replay.duration);
+    (Some(inject), Some(larvae))
+}
+
+fn key_timings(replay: &Replay, player_id: u8) -> KeyTimings {
+    let mut timings = replay
+        .build_of(player_id)
+        .map(timings::key_timings)
+        .unwrap_or_default();
+    if let Some(build) = replay.build_of(player_id) {
+        (timings.first_upgrade, timings.second_level_upgrade) =
+            timings::upgrade_starts(build, &start_evidence(replay, player_id));
+    }
+    timings.first_fight = fights::first_fight(&replay.stats);
+    timings
 }
 
 fn action_times(replay: &Replay, player_id: u8) -> Vec<GameLoop> {

@@ -7,7 +7,7 @@ use crate::live_record::BuildRecorder;
 use crate::locks::lock_recovering;
 use crate::opponents::{OpponentRow, opponent_row};
 use crate::overlay::Overlay;
-use sc2_live::{ClientApi, GamePhase, LiveGame, LiveState};
+use sc2_live::{ClientApi, GamePhase, LiveError, LiveGame, LiveState};
 use sc2_model::ToonHandle;
 use sc2_store::{LiveBuild, Store};
 use serde::Serialize;
@@ -87,9 +87,19 @@ struct Poller {
     setup: LiveSetup,
 }
 
+/// What the poller keeps between polls, on its own thread.
+struct PollSession {
+    api: ClientApi,
+    announcer: Announcer,
+    store: Option<Store>,
+    my_names: Vec<String>,
+    known_opponents: Vec<OpponentRow>,
+    recorder: BuildRecorder,
+    was_in_game: bool,
+}
+
 impl Poller {
     fn run(self) {
-        let api = ClientApi::default();
         let store = match Store::open(&self.setup.database) {
             Ok(store) => Some(store),
             Err(error) => {
@@ -97,49 +107,70 @@ impl Poller {
                 None
             }
         };
-        let mut announcer =
-            Announcer::new(Arc::clone(&self.setup.cues), self.setup.builds_dir.clone());
-        let mut my_names = Vec::new();
-        let mut known_opponents = Vec::new();
-        let mut recorder = BuildRecorder::default();
-        let mut was_in_game = false;
+        let mut session = PollSession {
+            api: ClientApi::default(),
+            announcer: Announcer::new(Arc::clone(&self.setup.cues), self.setup.builds_dir.clone()),
+            store,
+            my_names: Vec::new(),
+            known_opponents: Vec::new(),
+            recorder: BuildRecorder::default(),
+            was_in_game: false,
+        };
         loop {
-            // Names only matter when a game appears; reloading then picks up newly imported games.
-            let mut state = api.poll(&my_names);
-            let is_in_game = matches!(state, Ok(LiveState::Game(_)));
-            if is_in_game && !was_in_game {
-                my_names = self.load_my_names(store.as_ref());
-                state = api.poll(&my_names);
-                known_opponents = match &state {
-                    Ok(LiveState::Game(game)) => self.look_up_opponent(store.as_ref(), game),
-                    _ => Vec::new(),
-                };
-            }
-            let game = match &state {
-                Ok(LiveState::Game(game)) => Some(game),
-                _ => None,
-            };
-            announcer.tick();
-            match &state {
-                Ok(LiveState::Game(game)) => announcer.on_game(game, store.as_ref()),
-                Ok(_) => announcer.on_no_game(),
-                // A failed poll mid-game is not a new game.
-                Err(_) => {}
-            }
-            self.setup.overlay.set_in_game(game.is_some_and(is_played));
-            if let Some(record) = recorder.observe(game, announcer.build_id(), now_unix()) {
-                save_live_build(store.as_ref(), &record);
-            }
-            let view = match state {
-                Ok(state) => to_view(state, &known_opponents, announcer.loaded_build()),
-                Err(error) => LiveView::Error {
-                    message: error.to_string(),
-                },
-            };
-            was_in_game = is_in_game;
+            let view = self.poll_once(&mut session);
             self.publish(view);
             std::thread::sleep(POLL_INTERVAL);
         }
+    }
+
+    /// One poll: reads the game, speaks what is due, records the build and returns what to show.
+    fn poll_once(&self, session: &mut PollSession) -> LiveView {
+        let state = self.poll_game(session);
+        let game = match &state {
+            Ok(LiveState::Game(game)) => Some(game),
+            _ => None,
+        };
+        let store = session.store.as_ref();
+        session.announcer.tick();
+        match &state {
+            Ok(LiveState::Game(game)) => session.announcer.on_game(game, store),
+            Ok(_) => session.announcer.on_no_game(),
+            // A failed poll mid-game is not a new game.
+            Err(_) => {}
+        }
+        self.setup.overlay.set_in_game(game.is_some_and(is_played));
+        let build_id = session.announcer.build_id();
+        if let Some(record) = session.recorder.observe(game, build_id, now_unix()) {
+            save_live_build(store, &record);
+        }
+        match state {
+            Ok(state) => to_view(
+                state,
+                &session.known_opponents,
+                session.announcer.loaded_build(),
+            ),
+            Err(error) => LiveView::Error {
+                message: error.to_string(),
+            },
+        }
+    }
+
+    /// Polls the Client API. When a game appears, the own names and the opponent are looked up
+    /// (reloading the names picks up newly imported games) and the game is read again with them.
+    fn poll_game(&self, session: &mut PollSession) -> Result<LiveState, LiveError> {
+        let mut state = session.api.poll(&session.my_names);
+        let is_in_game = matches!(state, Ok(LiveState::Game(_)));
+        if is_in_game && !session.was_in_game {
+            let store = session.store.as_ref();
+            session.my_names = self.load_my_names(store);
+            state = session.api.poll(&session.my_names);
+            session.known_opponents = match &state {
+                Ok(LiveState::Game(game)) => self.look_up_opponent(store, game),
+                _ => Vec::new(),
+            };
+        }
+        session.was_in_game = is_in_game;
+        state
     }
 
     fn owners(&self) -> Vec<ToonHandle> {
