@@ -69,9 +69,10 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
 - Cues via `tts`; voice per `cue.voice`, applied by `Announcer::tick` (`speech.rs`). speech-dispatcher's
   `Tts::voice()` panics: never call it; default = a fresh `Tts`. Piper voice names are model paths.
 - Finished morphs are build steps (user); WarpGate, lift-off, siege stay out. Hallucinations/ForceField skipped.
-- Cues: `speak = false` steps shown/checked, not spoken; "Key steps only" (`key_steps.rs`) also on drafts. Steps
-  ≤4 s after a cue join it (mirrored in `cueDensity.ts`); no `say` → short name (`spoken.rs`, via `spoken_step_texts`).
-  Per-build `speak_until` (before `[[steps]]` in TOML). Paste import needs m:ss per line (`parsePastedSteps`).
+- Cues: `speak = false` = shown/checked only; "Key steps only" (`key_steps.rs`, also on drafts); steps ≤4 s after a
+  cue join it (mirrored in `cueDensity.ts`); no `say` → short name (`spoken.rs`); per-build `speak_until`.
+- Build record: `Store::build_games` filters via `planned_build` (agrees with game page); steps checked in the newest
+  20. No "update times from games" (user). Games open inside Builds; App keeps build id + editor tab.
 - Random opponent: Live's matchup is "PvR", loads PvR builds; matches the replay's PvX. Own Random: no build loads.
 
 ## Replay format facts (s2protocol 6.1.0)

@@ -936,3 +936,45 @@ fn opening_games_keep_only_games_matching_the_filters() {
     };
     assert_eq!(count(losers), 0);
 }
+
+#[test]
+fn build_games_are_the_ones_picked_or_recorded_live_with_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    let live = save(&mut store, &stamp("live.SC2Replay", 10), &replay(1000), 1);
+    let picked = save(&mut store, &stamp("picked.SC2Replay", 10), &replay(5000), 1);
+    let repicked = save(
+        &mut store,
+        &stamp("repicked.SC2Replay", 10),
+        &replay(9000),
+        1,
+    );
+    save(&mut store, &stamp("other.SC2Replay", 10), &replay(20000), 1);
+    store
+        .record_live_build(&live_build(1000, 600.0, "PvZ", "PvZ/blink.toml"))
+        .unwrap();
+    store
+        .record_live_build(&live_build(9000, 600.0, "PvZ", "PvZ/blink.toml"))
+        .unwrap();
+    store
+        .pick_game_build(picked, Some("PvZ/blink.toml"))
+        .unwrap();
+    // Recorded live with it, but the user says it was another build.
+    store
+        .pick_game_build(repicked, Some("PvZ/glaives.toml"))
+        .unwrap();
+
+    let games = store.build_games("PvZ/blink.toml").unwrap();
+    let found: Vec<(i64, GameResult, Option<&str>)> = games
+        .iter()
+        .map(|game| (game.game_id, game.owner_result, game.opponent.as_deref()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (picked, GameResult::Win, Some("p1")),
+            (live, GameResult::Win, Some("p1"))
+        ]
+    );
+    assert_eq!(games[0].matchup, "PvZ");
+    assert_eq!(store.build_games("PvZ/glaives.toml").unwrap().len(), 1);
+}

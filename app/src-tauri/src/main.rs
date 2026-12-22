@@ -5,6 +5,7 @@ mod accounts;
 mod army;
 mod build_choice;
 mod build_diff;
+mod build_record;
 mod builds;
 mod close_guard;
 mod commands;
@@ -117,6 +118,8 @@ fn main() {
             builds::known_build_units,
             builds::spoken_step_texts,
             key_steps::key_build_steps,
+            build_record::build_record,
+            build_record::build_results,
             builds::general_reminders,
             builds::save_general_reminders,
             cues::cue_settings,

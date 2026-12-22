@@ -8,7 +8,8 @@ use crate::library::Library;
 use sc2_analysis::{
     PlannedStep, StepCheck, check_build, start_evidence, started_items, supply_count,
 };
-use sc2_live::load_builds;
+use sc2_live::{BuildOrder, load_builds};
+use sc2_model::Replay;
 use sc2_store::PlannedBuild;
 use serde::Serialize;
 use tauri::State;
@@ -48,12 +49,23 @@ pub fn compare_build(
     let player_id = player_id.or_else(|| default_player(&game, &replay, owner));
     let player = shown_player(&replay, owner, player_id)
         .ok_or_else(|| format!("{game}: the replay has no players"))?;
+    let checks = check_steps(&build, &replay, player.player_id);
+    Ok(build
+        .steps
+        .into_iter()
+        .zip(checks)
+        .map(|(step, check)| step_check_view(step, check))
+        .collect())
+}
+
+/// Each of the build's steps checked against what the player did in the replay.
+pub fn check_steps(build: &BuildOrder, replay: &Replay, player_id: u8) -> Vec<StepCheck> {
     let empty = sc2_model::PlayerBuild {
-        player_id: player.player_id,
+        player_id,
         steps: Vec::new(),
         workers_built: 0,
     };
-    let actual = replay.build_of(player.player_id).unwrap_or(&empty);
+    let actual = replay.build_of(player_id).unwrap_or(&empty);
     let planned: Vec<PlannedStep> = build
         .steps
         .iter()
@@ -63,15 +75,9 @@ pub fn compare_build(
             count: step.count,
         })
         .collect();
-    let evidence = start_evidence(&replay, player.player_id);
-    let supply = supply_count(&replay.units, player.player_id, &evidence);
-    let checks = check_build(&planned, &started_items(actual, &evidence, &supply));
-    Ok(build
-        .steps
-        .into_iter()
-        .zip(checks)
-        .map(|(step, check)| step_check_view(step, check))
-        .collect())
+    let evidence = start_evidence(replay, player_id);
+    let supply = supply_count(&replay.units, player_id, &evidence);
+    check_build(&planned, &started_items(actual, &evidence, &supply))
 }
 
 /// The build a game was played with, as far as is known.

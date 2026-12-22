@@ -101,6 +101,9 @@
     delete restoreScrolls[tab];
   }
   let buildsPage = $state<BuildsPage | undefined>();
+  /** The build and editor tab shown on Builds, kept while one of its games is open. */
+  let buildsSelectedId = $state<string | null>(null);
+  let buildsEditorTab = $state<"steps" | "reminders" | "record">("steps");
   /** The player open on the Opponents tab. */
   let opponentToon = $state<string | null>(null);
   /** The Opponents list's search and order, kept while a game page is open in its place. */
@@ -380,7 +383,17 @@
     />
   {/if}
 {:else if tab === "builds"}
-  <BuildsPage bind:this={buildsPage} playedMaps={mapsPlayed} />
+  {#if openGames.builds !== undefined}
+    {@render gamePage(openGames.builds, "Builds")}
+  {:else}
+    <BuildsPage
+      bind:this={buildsPage}
+      bind:selectedId={buildsSelectedId}
+      bind:editorTab={buildsEditorTab}
+      playedMaps={mapsPlayed}
+      onOpenGame={(id) => openGame({ stored: id })}
+    />
+  {/if}
 {:else if tab === "pro"}
   <ProPage
     {status}

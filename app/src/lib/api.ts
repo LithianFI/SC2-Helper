@@ -677,6 +677,43 @@ export const knownBuildUnits = () => invoke<string[]>("known_build_units");
 /** What each step's cue says (its say, else its text in short), as Live speaks it. */
 export const spokenStepTexts = (steps: { text: string; say: string }[]) =>
   invoke<string[]>("spoken_step_texts", { steps });
+export interface BuildGameRow {
+  gameId: number;
+  endedAtUnix: number;
+  map: string;
+  durationSeconds: number;
+  matchup: string;
+  result: string;
+  opponent: string | null;
+}
+
+export interface StepRecord {
+  plannedSeconds: number;
+  text: string;
+  /** The replay check knows what the step makes. */
+  isChecked: boolean;
+  /** Checked games in which it was made. */
+  made: number;
+  /** Checked games in which none were made. */
+  missed: number;
+  /** Median of started minus planned where made; positive is late. */
+  medianDelaySeconds: number | null;
+}
+
+/** The games played with a build (picked on their page, or recorded live), and how its steps went. */
+export interface BuildRecord {
+  games: BuildGameRow[];
+  wins: number;
+  losses: number;
+  /** Newest games whose replays were read for `steps`. */
+  checkedGames: number;
+  unreadableGames: number;
+  /** In the build's order. */
+  steps: StepRecord[];
+}
+export const buildRecord = (buildId: string) => invoke<BuildRecord>("build_record", { buildId });
+/** Wins and losses by build id, for builds with games. */
+export const buildResults = () => invoke<Record<string, { wins: number; losses: number }>>("build_results");
 /** For each step's unit, whether "Key steps only" keeps it spoken. */
 export const keyBuildSteps = (units: string[]) => invoke<boolean[]>("key_build_steps", { units });
 

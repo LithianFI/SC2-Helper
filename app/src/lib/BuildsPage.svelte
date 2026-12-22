@@ -4,6 +4,7 @@
   import ErrorNote from "./ErrorNote.svelte";
   import { describeFailure, type Failure } from "./errors";
   import {
+    buildResults,
     createBuild,
     deleteBuild,
     knownBuildUnits,
@@ -16,6 +17,7 @@
   } from "./api";
   import { draftProblem, emptyStep, isSpoken, normalizeName, stepProblem, toDraft, toEdit, type BuildDraft } from "./buildEdit";
   import { unitName } from "./format";
+  import BuildRecord from "./BuildRecord.svelte";
   import BuildStepsTable from "./BuildStepsTable.svelte";
   import GeneralReminders from "./GeneralReminders.svelte";
   import RemindersTable from "./RemindersTable.svelte";
@@ -25,8 +27,21 @@
   import { buildChoices } from "./buildProgress";
   import MapPicker from "./MapPicker.svelte";
 
-  /** `playedMaps`: maps of own games, newest first, to assign builds to. */
-  let { playedMaps }: { playedMaps: string[] } = $props();
+  type EditorTab = "steps" | "reminders" | "record";
+
+  /** `playedMaps`: maps of own games, newest first, to assign builds to. `selectedId` and
+   * `editorTab` are kept by App, so coming back from a game page shows the same build and tab. */
+  let {
+    playedMaps,
+    selectedId = $bindable(null),
+    editorTab = $bindable("steps"),
+    onOpenGame,
+  }: {
+    playedMaps: string[];
+    selectedId?: string | null;
+    editorTab?: EditorTab;
+    onOpenGame: (gameId: number) => void;
+  } = $props();
   const ANY_MAP = "";
 
   /** Builds are for 1v1s, in `RACE_LETTERS` order. */
@@ -44,8 +59,8 @@
   let draft = $state<BuildDraft | null>(null);
   /** The "Every game" reminders are open instead of a build. */
   let isShowingGeneral = $state(false);
-  /** Which half of the build editor is shown. */
-  let editorTab = $state<"steps" | "reminders">("steps");
+  /** Wins and losses by build id, for builds with games. */
+  let results = $state<Record<string, { wins: number; losses: number }>>({});
   /** The draft as last loaded or saved, to tell whether there are changes. */
   let savedDraft = $state("");
   let pendingSwitch = $state<(() => void) | null>(null);
@@ -79,7 +94,8 @@
       .filter((group) => group.builds.length > 0),
   );
 
-  async function load(selectId: string | null = editing?.id ?? null) {
+  async function load(selectId: string | null = editing?.id ?? selectedId) {
+    loadResults();
     try {
       view = await listBuilds();
       error = null;
@@ -92,9 +108,17 @@
     if (build) open(build);
   }
 
+  function loadResults() {
+    buildResults().then(
+      (loaded) => (results = loaded),
+      (failure) => (error = describeFailure("Could not count the games with each build.", failure)),
+    );
+  }
+
   function open(build: Build) {
     isShowingGeneral = false;
     editing = { id: build.id, matchup: build.matchup };
+    selectedId = build.id;
     setDraft(toDraft(build));
   }
 
@@ -225,7 +249,14 @@
             onclick={() => leaveDraft(() => open(build))}
           >
             <span class="name">{build.name}</span>
-            <span class="muted steps">{build.steps.length}</span>
+            {#if results[build.id]}
+              {@const result = results[build.id]}
+              <span class="steps" title="Your wins and losses with it">
+                <span class="win">{result.wins}</span>–<span class="loss">{result.losses}</span>
+              </span>
+            {:else}
+              <span class="muted steps" title="Steps">{build.steps.length}</span>
+            {/if}
             {#if build.maps.length > 0 || view?.selected[build.matchup] === build.id}
               <span class="chips">
                 {#if view?.selected[build.matchup] === build.id}<span class="chip live" title="Used on the Live tab">Live</span>{/if}
@@ -304,11 +335,20 @@
       <div class="tab-strip editor-tabs" role="tablist">
         {@render editorTabButton("steps", "Steps", draft.steps.length, hasStepProblem)}
         {@render editorTabButton("reminders", "Reminders", draft.reminders.length, hasReminderProblem)}
+        {#if editing.id !== null}
+          {@const result = results[editing.id]}
+          {@render editorTabButton("record", "Record", result ? result.wins + result.losses : 0, false)}
+        {/if}
       </div>
 
       {#if editorTab === "steps"}
         <div class="panel tab-panel" role="tabpanel" id="build-steps" aria-labelledby="build-steps-tab">
           <BuildStepsTable bind:steps={draft.steps} bind:speakUntil={draft.speakUntil} {knownNames} />
+        </div>
+      {:else if editorTab === "record" && editing.id !== null}
+        {@const buildId = editing.id}
+        <div class="panel tab-panel" role="tabpanel" id="build-record" aria-labelledby="build-record-tab">
+          <BuildRecord {buildId} {isDirty} onOpenGame={(gameId) => leaveDraft(() => onOpenGame(gameId))} />
         </div>
       {:else}
         <div class="panel tab-panel reminders" role="tabpanel" id="build-reminders" aria-labelledby="build-reminders-tab">
@@ -348,7 +388,7 @@
   </section>
 </main>
 
-{#snippet editorTabButton(target: "steps" | "reminders", label: string, count: number, hasProblem: boolean)}
+{#snippet editorTabButton(target: EditorTab, label: string, count: number, hasProblem: boolean)}
   <button
     role="tab"
     id="build-{target}-tab"

@@ -1,9 +1,9 @@
 //! Which build a game was played with: the one picked for it on its page, else the one
 //! that ran in live mode, matched to the replay by matchup, length and end time.
 
-use crate::{Store, StoreResult};
+use crate::{MIN_GAME_DURATION, OWN_SOURCE, Store, StoreResult};
 use rusqlite::{OptionalExtension, params};
-use sc2_model::GameLoop;
+use sc2_model::{GameLoop, GameResult};
 
 /// The replay is saved some time after live mode sees the result (score screen, leaving).
 const MAX_END_GAP_SECONDS: i64 = 600;
@@ -21,6 +21,20 @@ pub struct LiveBuild {
     pub matchup: String,
     /// The build's id, its path under the builds folder.
     pub build_id: String,
+}
+
+/// One of the owner's games played with a build, from the owner's side.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BuildGame {
+    pub game_id: i64,
+    pub ended_at_unix: i64,
+    pub map: String,
+    pub duration: GameLoop,
+    /// The owner's matchup, e.g. PvZ.
+    pub matchup: String,
+    pub owner_result: GameResult,
+    /// The first human on another team, if any.
+    pub opponent: Option<String>,
 }
 
 /// Where a game's planned build comes from.
@@ -85,6 +99,56 @@ impl Store {
         Ok(self
             .live_build_near(matchup, ended_at_unix, duration_seconds)?
             .map_or(PlannedBuild::Unknown, PlannedBuild::Live))
+    }
+
+    /// The owner's games played with the build, newest first: picked for it on their page, or
+    /// recorded live with it and not picked otherwise. The same rule as [`Store::planned_build`].
+    pub fn build_games(&self, build_id: &str) -> StoreResult<Vec<BuildGame>> {
+        // Candidates: picked for the build, or ended near a live record of it.
+        let mut statement = self.connection.prepare(
+            "SELECT g.id, g.ended_at_unix, g.map, g.duration_loops, p.matchup, p.result,
+                    (SELECT o.name FROM players o
+                     WHERE o.game_id = g.id AND o.team != p.team AND o.is_human = 1
+                     ORDER BY o.player_id LIMIT 1)
+             FROM games g
+             JOIN players p ON p.game_id = g.id AND p.toon = g.owner_toon
+             WHERE g.source = ?2 AND g.duration_loops >= ?3
+               AND (g.game_key IN (SELECT game_key FROM game_builds WHERE build_id = ?1)
+                    OR EXISTS (SELECT 1 FROM live_builds l
+                               WHERE l.build_id = ?1
+                                 AND l.ended_at_unix BETWEEN g.ended_at_unix - ?4
+                                                         AND g.ended_at_unix + ?4))
+             ORDER BY g.ended_at_unix DESC",
+        )?;
+        let rows = statement.query_map(
+            params![
+                build_id,
+                OWN_SOURCE,
+                MIN_GAME_DURATION.0,
+                MAX_END_GAP_SECONDS
+            ],
+            |row| {
+                Ok(BuildGame {
+                    game_id: row.get(0)?,
+                    ended_at_unix: row.get(1)?,
+                    map: row.get(2)?,
+                    duration: GameLoop(row.get(3)?),
+                    matchup: row.get(4)?,
+                    owner_result: GameResult::from_replay_name(&row.get::<_, String>(5)?),
+                    opponent: row.get(6)?,
+                })
+            },
+        )?;
+        let mut games = Vec::new();
+        for game in rows {
+            let game = game?;
+            let planned = self.planned_build(game.game_id, &game.matchup)?;
+            if matches!(planned, PlannedBuild::Picked(id) | PlannedBuild::Live(id) if id == build_id)
+            {
+                games.push(game);
+            }
+        }
+        Ok(games)
     }
 
     /// `Some(None)` when "None" was picked.

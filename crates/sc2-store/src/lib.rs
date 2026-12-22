@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 pub use opening_builds::{OpeningGame, OpeningQuery};
 pub use opponents::{GameModes, OpponentGame, OpponentSummary};
-pub use planned_builds::{LiveBuild, PlannedBuild};
+pub use planned_builds::{BuildGame, LiveBuild, PlannedBuild};
 pub use rusqlite::Error as StoreError;
 
 /// How long a write waits for another connection's write to finish.
@@ -66,7 +66,7 @@ pub enum GameSource {
     Reference,
 }
 
-const OWN_SOURCE: &str = "own";
+pub(crate) const OWN_SOURCE: &str = "own";
 const REFERENCE_SOURCE: &str = "reference";
 
 impl GameSource {

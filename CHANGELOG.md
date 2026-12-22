@@ -5,6 +5,11 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- A Record tab for each build on the Builds tab: your wins and losses with it, how each step usually went
+  in your last 20 games with it ("18 s late", "missed 5 of 8", worst first, as on a game page's Builds
+  tab), and the games themselves, which open their game page. A game counts when Live had the build
+  loaded, or when you picked the build on the game's page. The build list shows each build's wins and
+  losses.
 - Fewer spoken cues mid-game: each build step can be shown without being spoken (the speaker button on
   the Builds tab, or `speak = false` in the file); it still shows on Live and the overlay and is still
   checked against replays. "Key steps only" keeps tech, expansions, production, upgrades and the first of
