@@ -17,6 +17,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::State;
 
+/// Sent with the new `CueSettings` when the poller changes them (the voice note).
+pub const CUE_SETTINGS_CHANGED_EVENT: &str = "cue-settings-changed";
 const MUTED_SETTING: &str = "cue.muted";
 const LEAD_SETTING: &str = "cue.lead_seconds";
 /// A voice id; empty means the system default.
@@ -250,12 +252,15 @@ impl Announcer {
     }
 
     /// Called on every poll: switches to a newly chosen voice and speaks a requested test.
-    pub fn tick(&mut self) {
+    /// True when the settings changed (a voice was applied), so the UI can be told.
+    pub fn tick(&mut self) -> bool {
         let Some(speech) = &mut self.speech else {
-            return;
+            return false;
         };
         let wanted = self.control.settings().voice;
-        if let Some(note) = speech.use_voice(wanted.as_deref()) {
+        let note = speech.use_voice(wanted.as_deref());
+        let is_voice_applied = note.is_some();
+        if let Some(note) = note {
             self.control.update(|settings| settings.voice_note = note);
         }
         if self
@@ -265,6 +270,7 @@ impl Announcer {
         {
             speech.speak(TEST_PHRASE);
         }
+        is_voice_applied
     }
 
     /// Called when the Client API reports no game (not on a failed poll), so the next is new.

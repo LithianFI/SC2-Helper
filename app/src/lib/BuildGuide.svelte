@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import {
     cueSettings,
+    onCueSettingsChanged,
     generalReminders,
     listBuilds,
     liveBuildOptions,
@@ -161,6 +162,11 @@
       (current) => (buildOptions = current),
       (error) => (loadError = describeFailure("Could not load the map and roulette choice.", error)),
     );
+    // The voice note is known only once the poller has applied the voice.
+    const unlisten = onCueSettingsChanged((current) => (cues = current));
+    return () => {
+      unlisten.then((stop) => stop());
+    };
   });
 </script>
 

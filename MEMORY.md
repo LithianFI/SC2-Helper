@@ -101,7 +101,7 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
 - APM kept out of the review queue. Tilt note after `session.tilt_streak` losses, screen only (user).
 
 ## Known debt
-- Placeholder icon. No navigation history (list scroll kept; Opponents' inner list isn't).
+- Placeholder icon. No navigation history (list scroll kept; Opponents' inner list centres the picked player).
 - Zergling pairs count 2 in drafts. Live build matching on open is unverified.
 - Town hall idle = Nexus + CC summed per town hall (intended); internal names `probe*`/`nexusIdle` kept.
-- Voice note after a change shows only on the next settings load. No frontend unit tests for pure logic.
+- No frontend unit tests for pure logic.

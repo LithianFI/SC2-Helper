@@ -166,6 +166,9 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.
 
 ### Fixed
+- After picking a voice, the note saying it isn't installed or couldn't be switched to shows right away instead
+  of the next time Live opens.
+- Back from a game page on Opponents shows the player you were looking at instead of the top of the list.
 - Benchmarks listed team and free-for-all games' matchups such as "PPvTZ" in the Values table and the Replays
   matchup filter; both show 1v1s only.
 - Chrono Boost is now recognised in replays from before game build 97563 (most pro replay packs), so Chrono

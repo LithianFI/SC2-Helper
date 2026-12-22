@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { listOpponents, opponentGames, type ListSort, type OpponentGameRow, type OpponentRow } from "./api";
   import { OPPONENT_SORT_OPTIONS, sortOpponents } from "./listSort";
   import SortControl from "./SortControl.svelte";
@@ -29,6 +29,7 @@
   let games = $state<OpponentGameRow[]>([]);
   let isLoaded = $state(false);
   let error = $state<Failure | null>(null);
+  let list = $state<HTMLDivElement | undefined>();
 
   const selected = $derived(opponents.find((opponent) => opponent.toon === selectedToon) ?? null);
   const shown = $derived(sortOpponents(opponents.filter((opponent) => matches(opponent, search)), sort));
@@ -41,11 +42,22 @@
     );
   }
 
+  /** The list is rebuilt when a game page closes, losing its own scroll: centre the picked
+   * player instead. Not `scrollIntoView`, which would also scroll the window. */
+  async function showSelected() {
+    await tick();
+    const active = list?.querySelector<HTMLElement>(".active");
+    if (!list || !active) return;
+    const offset = active.offsetTop - list.offsetTop;
+    list.scrollTop = offset - (list.clientHeight - active.offsetHeight) / 2;
+  }
+
   onMount(() => {
     listOpponents().then(
       (loaded) => {
         opponents = loaded;
         isLoaded = true;
+        showSelected();
       },
       (failure) => (error = describeFailure("Could not load your opponents.", failure)),
     );
@@ -74,7 +86,7 @@
     <input class="search" placeholder="Search names, labels, notes" bind:value={search} />
     <SortControl {sort} options={OPPONENT_SORT_OPTIONS} onChange={onSortChange} />
     <p class="muted count">{shown.length} of {opponents.length} players</p>
-    <div class="list">
+    <div class="list" bind:this={list}>
       {#each shown as opponent (opponent.toon)}
         <button
           class="list-item opponent"

@@ -2,7 +2,7 @@
 //! `live-changed` event whenever what it sees changes.
 
 use crate::accounts::SharedFolders;
-use crate::cues::{Announcer, CueControl, LoadedBuild};
+use crate::cues::{Announcer, CUE_SETTINGS_CHANGED_EVENT, CueControl, LoadedBuild};
 use crate::live_record::BuildRecorder;
 use crate::locks::lock_recovering;
 use crate::opponents::{OpponentRow, opponent_row};
@@ -131,7 +131,9 @@ impl Poller {
             _ => None,
         };
         let store = session.store.as_ref();
-        session.announcer.tick();
+        if session.announcer.tick() {
+            self.notify_cue_settings();
+        }
         match &state {
             Ok(LiveState::Game(game)) => session.announcer.on_game(game, store),
             Ok(_) => session.announcer.on_no_game(),
@@ -210,6 +212,15 @@ impl Poller {
                 eprintln!("could not look up the opponent: {error}");
                 Vec::new()
             }
+        }
+    }
+
+    fn notify_cue_settings(&self) {
+        if let Err(error) = self
+            .app
+            .emit(CUE_SETTINGS_CHANGED_EVENT, self.setup.cues.settings())
+        {
+            eprintln!("failed to notify the UI: {error}");
         }
     }
 

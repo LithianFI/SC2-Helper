@@ -741,6 +741,9 @@ export const setCueSettings = (isMuted: boolean, leadSeconds: number) =>
   invoke<CueSettings>("set_cue_settings", { isMuted, leadSeconds });
 /** Takes effect within a poll (about a second). */
 export const setCueVoice = (voice: string | null) => invoke<CueSettings>("set_cue_voice", { voice });
+/** The cue settings after the live poller changed them: a new voice applied, with its note. */
+export const onCueSettingsChanged = (handler: (settings: CueSettings) => void): Promise<UnlistenFn> =>
+  listen<CueSettings>("cue-settings-changed", (event) => handler(event.payload));
 /** Speaks a sample in the chosen voice, even when muted. */
 export const testCueVoice = () => invoke<void>("test_cue_voice");
 
