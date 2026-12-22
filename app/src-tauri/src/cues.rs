@@ -7,8 +7,8 @@ use crate::locks::lock_recovering;
 use crate::setting_values::{flag_text, read_flag};
 use crate::speech::{Speech, VoiceOption};
 use sc2_live::{
-    BuildOrder, CueTracker, GamePhase, LiveGame, Reminder, load_general_reminders,
-    reminder_schedule,
+    BuildOrder, CUE_MERGE_SECONDS, CueTracker, GamePhase, LiveGame, Reminder, joined_phrase,
+    load_general_reminders, reminder_schedule, spoken_text,
 };
 use sc2_store::Store;
 use serde::Serialize;
@@ -155,7 +155,9 @@ pub struct Announcer {
     speech: Option<Speech>,
     tracker: CueTracker,
     build: Option<BuildOrder>,
-    /// When the build's steps are due, for `tracker`.
+    /// The build's spoken steps, as (time, what to say), sorted by time; silent ones left out.
+    spoken_steps: Vec<(f64, String)>,
+    /// When the spoken steps are due, for `tracker`.
     step_times: Vec<f64>,
     /// The build's and the general reminders, as (time, what to say), sorted by time.
     reminders: Vec<(f64, String)>,
@@ -235,6 +237,7 @@ impl Announcer {
             speech,
             tracker: CueTracker::default(),
             build: None,
+            spoken_steps: Vec::new(),
             step_times: Vec::new(),
             reminders: Vec::new(),
             reminder_times: Vec::new(),
@@ -285,30 +288,34 @@ impl Announcer {
         }
         let settings = self.control.settings();
         // Advance even when muted, so unmuting does not read out what was missed.
-        let due_steps =
-            self.tracker
-                .due(&self.step_times, game.display_time, settings.lead_seconds);
+        let due_steps = self.tracker.due(
+            &self.step_times,
+            game.display_time,
+            settings.lead_seconds,
+            CUE_MERGE_SECONDS,
+        );
         // Reminders come at their time: they say when to look, not what to start.
-        let due_reminders = self
-            .reminder_tracker
-            .due(&self.reminder_times, game.display_time, 0.0);
+        let due_reminders =
+            self.reminder_tracker
+                .due(&self.reminder_times, game.display_time, 0.0, 0.0);
         if settings.is_muted {
             return;
         }
-        let steps = self.build.as_ref().map_or(&[][..], |build| &build.steps);
-        let texts = due_steps
+        let step_parts: Vec<String> = due_steps
             .into_iter()
-            .map(|index| steps[index].say.as_deref().unwrap_or(&steps[index].text))
-            .chain(
-                due_reminders
-                    .into_iter()
-                    .map(|index| self.reminders[index].1.as_str()),
-            );
+            .map(|index| self.spoken_steps[index].1.clone())
+            .collect();
+        let step_phrase = (!step_parts.is_empty()).then(|| joined_phrase(&step_parts));
+        let texts = step_phrase.into_iter().chain(
+            due_reminders
+                .into_iter()
+                .map(|index| self.reminders[index].1.clone()),
+        );
         let Some(speech) = &mut self.speech else {
             return;
         };
         for text in texts {
-            speech.speak(text);
+            speech.speak(&text);
         }
     }
 
@@ -337,9 +344,8 @@ impl Announcer {
             (Some(matchup), Some(store)) => self.load_build(store, matchup, game.is_replay),
             _ => None,
         };
-        self.step_times = self.build.as_ref().map_or_else(Vec::new, |build| {
-            build.steps.iter().map(|step| step.at_seconds).collect()
-        });
+        self.spoken_steps = self.build.as_ref().map_or_else(Vec::new, spoken_steps);
+        self.step_times = self.spoken_steps.iter().map(|(time, _)| *time).collect();
         let general = load_general_reminders(&self.builds_dir).unwrap_or_else(|error| {
             eprintln!("could not read the general reminders: {error}");
             Vec::new()
@@ -386,6 +392,27 @@ impl Announcer {
     }
 }
 
+/// The steps that are spoken (marked so, and not after `speak_until`), with what to say, in
+/// the build's (time) order.
+fn spoken_steps(build: &BuildOrder) -> Vec<(f64, String)> {
+    build
+        .steps
+        .iter()
+        .filter(|step| {
+            step.speak
+                && build
+                    .speak_until_seconds
+                    .is_none_or(|until| step.at_seconds <= until)
+        })
+        .map(|step| {
+            (
+                step.at_seconds,
+                spoken_text(&step.text, step.say.as_deref()),
+            )
+        })
+        .collect()
+}
+
 /// Every time a reminder is due, with what to say then, sorted by time.
 fn spoken_schedule(reminders: Vec<Reminder>) -> Vec<(f64, String)> {
     reminder_schedule(&reminders)
@@ -412,5 +439,37 @@ mod tests {
         assert!(games.is_new_game(0.0));
         assert!(!games.is_new_game(1.0));
         assert_eq!(games.number, 3);
+    }
+
+    #[test]
+    fn only_marked_steps_up_to_speak_until_are_spoken_in_short() {
+        let step = |at_seconds: f64, text: &str, speak: bool| sc2_live::BuildOrderStep {
+            at_seconds,
+            text: text.to_owned(),
+            say: None,
+            unit: text.to_owned(),
+            count: 1,
+            supply: None,
+            speak,
+        };
+        let build = BuildOrder {
+            id: "PvZ/x.toml".to_owned(),
+            matchup: "PvZ".to_owned(),
+            name: "x".to_owned(),
+            notes: None,
+            maps: Vec::new(),
+            speak_until_seconds: Some(120.0),
+            steps: vec![
+                step(20.0, "Pylon", false),
+                step(98.0, "Cybernetics Core", true),
+                step(120.0, "Gateway", true),
+                step(140.0, "Twilight Council", true),
+            ],
+            reminders: Vec::new(),
+        };
+        assert_eq!(
+            spoken_steps(&build),
+            [(98.0, "Core".to_owned()), (120.0, "Gate".to_owned())]
+        );
     }
 }

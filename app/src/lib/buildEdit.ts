@@ -12,6 +12,8 @@ export interface StepDraft {
   say: string;
   unit: string;
   count: string;
+  /** Spoken as a cue; a silent step is still shown and checked. */
+  speak: boolean;
 }
 
 export interface BuildDraft {
@@ -19,6 +21,8 @@ export interface BuildDraft {
   notes: string;
   /** Empty means any map. */
   maps: string[];
+  /** m:ss as typed; empty means steps are spoken all game. */
+  speakUntil: string;
   steps: StepDraft[];
   reminders: ReminderDraft[];
 }
@@ -41,7 +45,7 @@ export function effectiveUnit(step: StepDraft): string {
 }
 
 export function emptyStep(time = "0:00"): StepDraft {
-  return { time, supply: "", text: "", say: "", unit: "", count: "" };
+  return { time, supply: "", text: "", say: "", unit: "", count: "", speak: true };
 }
 
 export function toDraft(build: Build): BuildDraft {
@@ -49,6 +53,7 @@ export function toDraft(build: Build): BuildDraft {
     name: build.name,
     notes: build.notes ?? "",
     maps: [...build.maps],
+    speakUntil: build.speakUntilSeconds === null ? "" : gameTime(build.speakUntilSeconds),
     steps: build.steps.map((step) => {
       const [textUnit, textCount] = splitCount(step.text);
       return {
@@ -59,6 +64,7 @@ export function toDraft(build: Build): BuildDraft {
         // Shown empty when they only repeat the text, so editing the text keeps them in step.
         unit: step.unit === textUnit ? "" : step.unit,
         count: step.count === textCount ? "" : String(step.count),
+        speak: step.speak,
       };
     }),
     reminders: build.reminders.map(toReminderDraft),
@@ -68,6 +74,8 @@ export function toDraft(build: Build): BuildDraft {
 /** Why the draft can't be saved, or null if it can. */
 export function draftProblem(draft: BuildDraft): string | null {
   if (draft.name.trim() === "") return "The build needs a name.";
+  if (draft.speakUntil.trim() !== "" && parseGameTime(draft.speakUntil) === null)
+    return "“Speak steps until” must be m:ss, or empty for all game.";
   const index = draft.steps.findIndex((step) => stepProblem(step) !== null);
   if (index >= 0) return `Step ${index + 1}: ${stepProblem(draft.steps[index])}`;
   return remindersProblem(draft.reminders);
@@ -94,6 +102,7 @@ export function toEdit(draft: BuildDraft): BuildEdit {
     name: draft.name,
     notes: draft.notes,
     maps: draft.maps,
+    speakUntilSeconds: draft.speakUntil.trim() === "" ? null : parseGameTime(draft.speakUntil),
     steps: draft.steps.map((step) => ({
       atSeconds: parseGameTime(step.time) ?? 0,
       text: step.text,
@@ -101,7 +110,54 @@ export function toEdit(draft: BuildDraft): BuildEdit {
       unit: step.unit,
       count: step.count.trim() === "" ? splitCount(step.text)[1] : Number(step.count),
       supply: step.supply.trim() === "" ? null : Number(step.supply),
+      speak: step.speak,
     })),
     reminders: draft.reminders.map(toReminder),
   };
+}
+
+/** Moves the steps at or after `fromSeconds` by `bySeconds` (never before 0:00), e.g. when an
+ * early timing changes. Steps whose time doesn't parse stay as typed. */
+export function shiftSteps(steps: StepDraft[], fromSeconds: number, bySeconds: number): StepDraft[] {
+  return steps.map((step) => {
+    const seconds = parseGameTime(step.time);
+    if (seconds === null || seconds < fromSeconds) return step;
+    return { ...step, time: gameTime(Math.max(0, seconds + bySeconds)) };
+  });
+}
+
+export interface PastedSteps {
+  steps: StepDraft[];
+  /** 1-based numbers of non-empty lines with no m:ss time, which can't be cues. */
+  skippedLines: number[];
+}
+
+/** "14  0:18  Pylon": optional supply, a time, then the step, as build order sites list them. */
+const PASTED_LINE = /^\s*(?:(\d{1,3})\s+)?(\d{1,2}:\d{2})\s+(.+?)\s*$/;
+/** Notes in brackets ("(Chrono Boost)") aren't part of what the step makes. */
+const BRACKETED = /\s*[([][^)\]]*[)\]]/g;
+
+/** Steps from pasted text, one per line. Tabs and runs of spaces separate the columns. */
+export function parsePastedSteps(text: string): PastedSteps {
+  const steps: StepDraft[] = [];
+  const skippedLines: number[] = [];
+  text.split(/\r?\n/).forEach((line, index) => {
+    if (line.trim() === "") return;
+    const match = PASTED_LINE.exec(line.replace(/\t/g, " "));
+    const stepText = match?.[3].replace(BRACKETED, "").replace(/\s+/g, " ").trim();
+    if (!match || !stepText || parseGameTime(match[2]) === null) {
+      skippedLines.push(index + 1);
+      return;
+    }
+    steps.push({ ...emptyStep(match[2]), supply: match[1] ?? "", text: stepText });
+  });
+  return { steps, skippedLines };
+}
+
+/** Whether Live speaks the step: marked to speak, and not after the build's "speak until". */
+export function isSpoken(step: StepDraft, speakUntil: string): boolean {
+  if (!step.speak) return false;
+  const until = parseGameTime(speakUntil);
+  const seconds = parseGameTime(step.time);
+  return until === null || seconds === null || seconds <= until;
 }

@@ -14,20 +14,10 @@
     type Build,
     type BuildsView,
   } from "./api";
-  import {
-    draftProblem,
-    effectiveUnit,
-    emptyStep,
-    normalizeName,
-    splitCount,
-    stepProblem,
-    toDraft,
-    toEdit,
-    type BuildDraft,
-  } from "./buildEdit";
+  import { draftProblem, emptyStep, isSpoken, normalizeName, stepProblem, toDraft, toEdit, type BuildDraft } from "./buildEdit";
   import { unitName } from "./format";
+  import BuildStepsTable from "./BuildStepsTable.svelte";
   import GeneralReminders from "./GeneralReminders.svelte";
-  import Info from "./Info.svelte";
   import RemindersTable from "./RemindersTable.svelte";
   import { remindersProblem } from "./reminders";
   import { BUILD_MATCHUPS, matchupsFor } from "./matchups";
@@ -46,7 +36,6 @@
     { letter: "Z", name: "Zerg" },
   ];
   const MATCHUPS = BUILD_MATCHUPS;
-  const UNCHECKED_NOTE = "Not checked against replays: not a unit, structure or upgrade the checker knows";
 
   let view = $state<BuildsView | null>(null);
   let knownUnits = $state<string[]>([]);
@@ -82,6 +71,8 @@
   const hasStepProblem = $derived(draft !== null && draft.steps.some((step) => stepProblem(step) !== null));
   const hasReminderProblem = $derived(draft !== null && remindersProblem(draft.reminders) !== null);
   const maps = $derived(knownMaps(view?.builds ?? [], playedMaps));
+  const spokenCount = $derived(draft?.steps.filter((step) => isSpoken(step, draft!.speakUntil)).length ?? 0);
+  const isLiveBuild = $derived(editing?.id != null && view?.selected[editing.matchup] === editing.id);
   const groups = $derived(
     MATCHUPS.concat([...new Set((view?.builds ?? []).map((build) => build.matchup))].filter((m) => !MATCHUPS.includes(m)))
       .map((matchup) => ({ matchup, builds: buildChoices(view, matchup, mapFilter === ANY_MAP ? null : mapFilter) }))
@@ -131,7 +122,7 @@
     editorTab = "steps";
     editing = { id: null, matchup: newMatchup };
     const maps = mapFilter === ANY_MAP ? [] : [mapFilter];
-    setDraft({ name: "", notes: "", maps, steps: [emptyStep("0:20")], reminders: [] });
+    setDraft({ name: "", notes: "", maps, speakUntil: "", steps: [emptyStep("0:20")], reminders: [] });
     message = null;
   }
 
@@ -187,20 +178,6 @@
     }
   }
 
-  function addStep() {
-    if (draft === null) return;
-    const last = draft.steps.at(-1);
-    draft.steps.push(emptyStep(last?.time ?? "0:00"));
-  }
-
-  function duplicateStep(index: number) {
-    draft?.steps.splice(index + 1, 0, { ...draft.steps[index] });
-  }
-
-  function removeStep(index: number) {
-    draft?.steps.splice(index, 1);
-  }
-
   // Closing the window asks first while this is true; leaving the page drops the edits.
   $effect(() => {
     const report = (failure: unknown) =>
@@ -221,45 +198,46 @@
 <main>
   <aside class="panel">
     <div class="new">
-      <select bind:value={newMatchup}>
+      <select bind:value={newMatchup} aria-label="Matchup of the new build">
         {#each RACES as race (race.letter)}
           <optgroup label={race.name}>
             {#each matchupsFor(race.letter) as matchup (matchup)}<option value={matchup}>{matchup}</option>{/each}
           </optgroup>
         {/each}
       </select>
-      <button onclick={() => leaveDraft(startNew)}>New build</button>
+      <button class="new-button" onclick={() => leaveDraft(startNew)}>New build</button>
     </div>
     <select bind:value={mapFilter} aria-label="Show builds for map">
       <option value={ANY_MAP}>All maps</option>
       {#each maps as map (map)}<option value={map}>{map}</option>{/each}
     </select>
-    <h3 class="heading">Reminders</h3>
-    <button class="list-item" class:active={isShowingGeneral} onclick={() => leaveDraft(showGeneral)}>
-      In every game
-    </button>
-    {#each groups as group (group.matchup)}
-      <h3 class="heading">{group.matchup}</h3>
-      {#each group.builds as build (build.id)}
-        <button
-          class="list-item"
-          class:active={editing?.id === build.id}
-          onclick={() => leaveDraft(() => open(build))}
-        >
-          {build.name}
-          {#if build.maps.length > 0}
-            <span class="chip muted" title={build.maps.join(", ")}>{build.maps.length === 1 ? "1 map" : `${build.maps.length} maps`}</span>
-          {/if}
-          {#if view?.selected[build.matchup] === build.id}<span class="chip muted" title="Used on the Live tab">Live</span>{/if}
-        </button>
+    <div class="list">
+      <h3 class="heading">Reminders</h3>
+      <button class="list-item" class:active={isShowingGeneral} onclick={() => leaveDraft(showGeneral)}>
+        In every game
+      </button>
+      {#each groups as group (group.matchup)}
+        <h3 class="heading">{group.matchup}</h3>
+        {#each group.builds as build (build.id)}
+          <button
+            class="list-item build-item"
+            class:active={editing?.id === build.id}
+            onclick={() => leaveDraft(() => open(build))}
+          >
+            <span class="name">{build.name}</span>
+            <span class="muted steps">{build.steps.length}</span>
+            {#if build.maps.length > 0 || view?.selected[build.matchup] === build.id}
+              <span class="chips">
+                {#if view?.selected[build.matchup] === build.id}<span class="chip live" title="Used on the Live tab">Live</span>{/if}
+                {#if build.maps.length > 0}
+                  <span class="chip muted" title={build.maps.join(", ")}>{build.maps.length === 1 ? build.maps[0] : `${build.maps.length} maps`}</span>
+                {/if}
+              </span>
+            {/if}
+          </button>
+        {/each}
       {/each}
-    {/each}
-    {#if view && view.errors.length > 0}
-      <h3 class="heading warn">Can't be read</h3>
-      {#each view.errors as fileError (fileError.path)}
-        <p class="file-error"><code>{fileError.path}</code><br />{fileError.message}</p>
-      {/each}
-    {/if}
+    </div>
     {#if view}<p class="muted folder">Files: <code>{view.folder}</code></p>{/if}
   </aside>
 
@@ -279,6 +257,9 @@
       </div>
     {/if}
     {#if error}<ErrorNote failure={error} />{/if}
+    {#each view?.errors ?? [] as fileError (fileError.path)}
+      <ErrorNote failure={{ summary: `Could not read ${fileError.path}.`, detail: fileError.message }} />
+    {/each}
     <!-- Always present, so screen readers announce what appears in it. -->
     <div role="status">{#if message}<p class="muted" transition:fade>{message}</p>{/if}</div>
 
@@ -290,15 +271,27 @@
         <button class="link" onclick={showGeneral}>reminders in every game</button>.
       </p>
     {:else}
-      <div class="panel fields">
-        <div class="title">
-          <span class="chip muted">{editing.matchup}</span>
-          {#if editing.id}<code class="muted path">{editing.id}</code>{:else}<span class="muted">new build</span>{/if}
+      <div class="panel card">
+        <div class="title-row">
+          <input class="quiet title" bind:value={draft.name} placeholder="Name the build" aria-label="Build name" />
+          {#if isLiveBuild}<span class="chip live" title="Live follows this build in {editing.matchup}">Live</span>{/if}
         </div>
-        <label>Name <input bind:value={draft.name} /></label>
-        <label>Notes <textarea rows="2" bind:value={draft.notes}></textarea></label>
-        <div class="field-row">
-          <span>Maps</span>
+        <p class="muted meta">
+          <span class="chip">{editing.matchup}</span>
+          {draft.steps.length} {draft.steps.length === 1 ? "step" : "steps"} · {spokenCount} spoken
+          {#if draft.reminders.length > 0}· {draft.reminders.length} {draft.reminders.length === 1 ? "reminder" : "reminders"}{/if}
+          ·
+          {#if editing.id}<span class="file" title="File in the builds folder">{editing.id}</span>{:else}new build, not saved yet{/if}
+        </p>
+        <textarea
+          class="quiet notes"
+          rows="2"
+          bind:value={draft.notes}
+          placeholder="Notes: the plan in a sentence, what to look out for"
+          aria-label="Notes"
+        ></textarea>
+        <div class="maps">
+          <span class="muted">Maps</span>
           <MapPicker bind:maps={draft.maps} knownMaps={maps} />
         </div>
       </div>
@@ -314,71 +307,11 @@
       </div>
 
       {#if editorTab === "steps"}
-        <div class="panel" role="tabpanel" id="build-steps" aria-labelledby="build-steps-tab">
-          <table class="data-table">
-            <colgroup>
-              <col class="time-column" />
-              <col class="supply-column" />
-              <col />
-              <col class="say-column" />
-              <col class="unit-column" />
-              <col class="count-column" />
-              <col class="actions-column" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th><span class="nowrap">Time<Info label="Time" text="Steps are sorted by time when saved." /></span></th>
-                <th>
-                  <span class="nowrap">Supply<Info
-                    label="Supply"
-                    text="Optional: your supply when you start the step, e.g. 14 for “14 Pylon”. Shown in Live and on the overlay, not spoken."
-                  /></span>
-                </th>
-                <th>Text</th>
-                <th><span class="nowrap">Say<Info label="Say" text="Spoken instead of the text, if set." /></span></th>
-                <th>
-                  <span class="nowrap">Unit<Info
-                    label="Unit"
-                    text="What the step is checked against in replays. Empty: taken from the text. ⚠ marks names the checker doesn't know."
-                  /></span>
-                </th>
-                <th><span class="nowrap">Count<Info label="Count" text="Empty: from a ×N at the end of the text, else 1." align="end" /></span></th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each draft.steps as step, index (index)}
-                {@const isChecked = knownNames.has(normalizeName(effectiveUnit(step)))}
-                {@const isUnchecked = step.text.trim() !== "" && !isChecked}
-                <tr class:invalid={stepProblem(step) !== null}>
-                  <td><input bind:value={step.time} placeholder="m:ss" /></td>
-                  <td><input bind:value={step.supply} inputmode="numeric" /></td>
-                  <td><input bind:value={step.text} /></td>
-                  <td><input bind:value={step.say} /></td>
-                  <td class="unit-cell">
-                    <!-- Marked rather than labelled, so rows keep one height. -->
-                    <input
-                      list="known-units"
-                      bind:value={step.unit}
-                      placeholder={splitCount(step.text)[0]}
-                      class:unchecked={isUnchecked}
-                      title={isUnchecked ? UNCHECKED_NOTE : ""}
-                    />
-                    {#if isUnchecked}<span class="flag warn unchecked-mark" aria-hidden="true">⚠&#xFE0E;</span>{/if}
-                  </td>
-                  <td><input bind:value={step.count} placeholder={String(splitCount(step.text)[1])} /></td>
-                  <td class="row-actions">
-                    <button class="icon" title="Duplicate step" aria-label="Duplicate step" onclick={() => duplicateStep(index)}>⧉</button>
-                    <button class="icon" title="Remove step" aria-label="Remove step" onclick={() => removeStep(index)}>✕</button>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-          <button class="add" onclick={addStep}>Add step</button>
+        <div class="panel tab-panel" role="tabpanel" id="build-steps" aria-labelledby="build-steps-tab">
+          <BuildStepsTable bind:steps={draft.steps} bind:speakUntil={draft.speakUntil} {knownNames} />
         </div>
       {:else}
-        <div class="panel reminders" role="tabpanel" id="build-reminders" aria-labelledby="build-reminders-tab">
+        <div class="panel tab-panel reminders" role="tabpanel" id="build-reminders" aria-labelledby="build-reminders-tab">
           <p class="muted hint">
             Spoken at their time while this build runs, e.g. "Scout" at 3:30; not checked against replays. For reminders
             in every game, with or without a build, see
@@ -394,18 +327,22 @@
         </button>
         {#if editing.id !== null}
           <button onclick={saveCopy} disabled={problem !== null}>Save as copy</button>
-          {#if view?.selected[editing.matchup] !== editing.id}
+          {#if !isLiveBuild}
             <button onclick={useInLive} disabled={isDirty} title={isDirty ? "Save first" : ""}>Use in Live</button>
-          {/if}
-          {#if isConfirmingDelete}
-            <span class="warn">Delete the file?</span>
-            <button class="danger" onclick={remove}>Delete</button>
-            <button onclick={() => (isConfirmingDelete = false)}>Cancel</button>
-          {:else}
-            <button onclick={() => (isConfirmingDelete = true)}>Delete…</button>
           {/if}
         {/if}
         {#if problem}<span class="error">{problem}</span>{:else if isDirty}<span class="muted">Unsaved changes</span>{/if}
+        {#if editing.id !== null}
+          <span class="delete">
+            {#if isConfirmingDelete}
+              <span class="warn">Delete the file?</span>
+              <button class="danger" onclick={remove}>Delete</button>
+              <button onclick={() => (isConfirmingDelete = false)}>Cancel</button>
+            {:else}
+              <button onclick={() => (isConfirmingDelete = true)}>Delete…</button>
+            {/if}
+          </span>
+        {/if}
       </div>
     {/if}
   </section>
@@ -437,108 +374,124 @@
     padding: var(--space-2) var(--space-3);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-2);
+    /* The list scrolls inside the window instead of stretching the page, as on Opponents. */
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-2));
+    max-height: calc(100vh - var(--header-height) - 2 * var(--space-2));
+    box-sizing: border-box;
   }
   .new {
     display: flex;
     gap: var(--space-2);
-    margin-bottom: var(--space-2);
+  }
+  .new-button {
+    flex: 1;
+  }
+  .list {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .list .heading {
+    margin: var(--space-2) 0 var(--space-1);
+  }
+  .build-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--space-2);
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .steps {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chips {
+    grid-column: 1 / -1;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .chips .chip {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: bottom;
+  }
+  .chip.live {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .folder {
+    font-size: 12px;
+    margin-top: auto;
+    padding-top: var(--space-2);
+    overflow-wrap: anywhere;
   }
   .editor {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+    min-width: 0;
   }
-  .fields {
+  .card {
     padding: var(--space-3) var(--space-4);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
   }
-  .title {
+  .title-row {
     display: flex;
-    gap: var(--space-3);
-    align-items: center;
-  }
-  label,
-  .field-row {
-    display: grid;
-    grid-template-columns: 60px 1fr;
     align-items: center;
     gap: var(--space-2);
   }
-  .panel:has(table) {
-    padding: var(--space-2) var(--space-3);
-  }
-  th {
-    padding: 4px;
-  }
-  /* Inputs already separate the rows. */
-  td {
+  /* The name as the page's title, as on Opponents, but editable in place. */
+  .title {
+    flex: 1;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 500;
     padding: 2px 4px;
-    border-bottom: none;
+    margin-left: -4px;
   }
-  td input {
-    width: 100%;
-    box-sizing: border-box;
+  .meta {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
-  tr.invalid input {
-    border-color: var(--loss);
+  .meta .chip {
+    margin-right: 0;
   }
-  .row-actions {
-    white-space: nowrap;
+  .file {
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    overflow-wrap: anywhere;
   }
-  input.unchecked {
-    border-color: var(--warn);
-    padding-right: 22px;
+  .notes {
+    padding: 4px;
+    margin-left: -4px;
   }
-  .unit-cell {
-    position: relative;
+  .maps {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
   }
-  .unchecked-mark {
-    position: absolute;
-    right: 11px;
-    top: 50%;
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
-  table {
-    table-layout: fixed;
-  }
-  .time-column {
-    width: 5.5em;
-  }
-  .supply-column {
-    width: 5em;
-  }
-  .say-column {
-    width: 22%;
-  }
-  .unit-column {
-    width: 22%;
-  }
-  .count-column {
-    width: 4.5em;
-  }
-  .actions-column {
-    width: 5.5em;
-  }
-  .add {
-    margin-top: var(--space-2);
+  .tab-panel {
+    padding: var(--space-3) var(--space-4);
   }
   .reminders {
-    padding: var(--space-2) var(--space-3);
     display: flex;
     flex-direction: column;
   }
   .hint {
     font-size: 12px;
     margin-bottom: var(--space-2);
-  }
-  .path {
-    font-size: 12px;
-    margin-left: auto;
-    overflow-wrap: anywhere;
   }
   /* Underlined tabs rather than boxes, so they read as views of one build, not actions. */
   .editor-tabs {
@@ -556,11 +509,16 @@
     background: var(--panel-solid);
   }
   .actions,
-  .confirm {
+  .confirm,
+  .delete {
     display: flex;
     align-items: center;
     gap: var(--space-2);
     flex-wrap: wrap;
+  }
+  /* Away from Save, so a destructive click is never a slip. */
+  .delete {
+    margin-left: auto;
   }
   .confirm {
     /* Sticky so a tab switch from a scrolled-down editor still shows the question. */
@@ -569,17 +527,6 @@
     z-index: 1;
     padding: var(--space-2) var(--space-3);
     background: var(--panel-solid);
-  }
-  .file-error {
-    overflow-wrap: anywhere;
-    font-size: 12px;
-    color: var(--loss);
-    margin: 2px 0;
-  }
-  .folder {
-    font-size: 12px;
-    margin-top: var(--space-3);
-    overflow-wrap: anywhere;
   }
   p {
     margin: 0;

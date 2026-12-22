@@ -5,6 +5,20 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Fewer spoken cues mid-game: each build step can be shown without being spoken (the speaker button on
+  the Builds tab, or `speak = false` in the file); it still shows on Live and the overlay and is still
+  checked against replays. "Key steps only" keeps tech, expansions, production, upgrades and the first of
+  each unit spoken and silences supply, gas, workers, Chrono Boost and repeated units. Builds saved from a
+  game page start that way.
+- "Until" on the Builds tab (`speak_until` in the file): steps after that time are shown on Live and the
+  overlay but not spoken, e.g. once the opening is done. Reminders are still spoken.
+- "Shift times…" on the Builds tab moves every step from a time on by some seconds, for when an early
+  timing changes.
+- "Paste steps…" on the Builds tab reads a build order pasted from a website, one step per line with its
+  time (`14  0:18  Pylon`; the supply is optional, notes in brackets are left out). It replaces the steps
+  or adds to them; only the key steps of what was pasted are spoken.
+- A spoken-cues strip on the Builds tab: one mark per cue across the game's minutes, yellow where cues
+  come less than 8 s apart, so a crowded stretch shows before you play it.
 - Choose the voice cues are spoken in, on the Live tab next to the map choice, with a Test button
   that says a sample cue (even when muted). Lists the voices installed in Windows, or speech-dispatcher's
   on Linux (piper voices included); your language's voices come first. A voice that's no longer
@@ -118,6 +132,13 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   hover it to see which unit fell to which).
 
 ### Changed
+- Steps a few seconds apart are spoken as one cue ("Gate and Gas") instead of a queue of sentences.
+- Steps without their own "say" are spoken in short, as players call them: "Core", "Robo", "Twilight",
+  "Gas", "3 Gates", "Ground Weapons 1".
+- The Builds tab's editor got a refresh: the build's name as an editable title with its matchup, step
+  and spoken counts; steps as a lighter table with a "Spoken as" column showing what each cue says; Unit
+  and Count only when "Replay check columns" is on; the build list stays in view, shows step counts and
+  the map; files that can't be read are reported above the editor.
 - The game page is split into tabs. Summary has the figures, the chance to win's key moments and the fights;
   click a moment or a fight to open it on Timeline. Timeline puts a larger minimap, with play/pause (Space) and
   speed, beside one stack of charts on a shared time axis (lanes, chance to win, army value, workers, supply,

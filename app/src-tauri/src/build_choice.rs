@@ -168,6 +168,7 @@ mod tests {
             name: id.to_owned(),
             notes: None,
             maps: maps.iter().map(|map| (*map).to_owned()).collect(),
+            speak_until_seconds: None,
             steps: Vec::new(),
             reminders: Vec::new(),
         }

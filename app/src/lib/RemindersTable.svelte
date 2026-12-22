@@ -42,11 +42,11 @@
     <tbody>
       {#each reminders as reminder, index (index)}
         <tr class:invalid={reminderProblem(reminder) !== null}>
-          <td><input bind:value={reminder.time} placeholder="m:ss" aria-label="Time" /></td>
-          <td><input bind:value={reminder.every} placeholder="once" aria-label="Every (seconds)" /></td>
-          <td><input bind:value={reminder.until} placeholder="m:ss" aria-label="Until" /></td>
-          <td><input bind:value={reminder.text} aria-label="Text" /></td>
-          <td><input bind:value={reminder.say} aria-label="Say" /></td>
+          <td><input class="quiet" bind:value={reminder.time} placeholder="m:ss" aria-label="Time" /></td>
+          <td><input class="quiet" bind:value={reminder.every} placeholder="once" aria-label="Every (seconds)" /></td>
+          <td><input class="quiet" bind:value={reminder.until} placeholder="m:ss" aria-label="Until" /></td>
+          <td><input class="quiet" bind:value={reminder.text} aria-label="Text" /></td>
+          <td><input class="quiet" bind:value={reminder.say} aria-label="Say" /></td>
           <td>
             <button class="icon" title="Remove reminder" aria-label="Remove reminder" onclick={() => remove(index)}>✕</button>
           </td>
@@ -66,7 +66,7 @@
   }
   /* Inputs already separate the rows. */
   td {
-    padding: 2px 4px;
+    padding: 1px 4px;
     border-bottom: none;
   }
   td input {
@@ -74,7 +74,7 @@
     box-sizing: border-box;
   }
   tr.invalid input {
-    border-color: var(--loss);
+    border-bottom-color: var(--loss);
   }
   .time-column {
     width: 5.5em;

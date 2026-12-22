@@ -5,17 +5,19 @@ mod api;
 mod builds;
 mod cues;
 mod reminders;
+mod spoken;
 
 pub use builds::{
     BuildError, BuildFileError, BuildOrder, BuildOrderStep, NewBuild, NewBuildStep,
     build_file_text, delete_build, is_matchup, load_builds, overwrite_build, parse_build,
     save_new_build,
 };
-pub use cues::CueTracker;
+pub use cues::{CUE_MERGE_SECONDS, CueTracker};
 pub use reminders::{
     MIN_EVERY_SECONDS, REMINDER_HORIZON_SECONDS, Reminder, load_general_reminders,
     reminder_schedule, save_general_reminders,
 };
+pub use spoken::{joined_phrase, spoken_text};
 
 use api::{ApiGame, ApiUi, LOADING_SCREEN, UNDECIDED, USER_PLAYER};
 use sc2_model::Race;

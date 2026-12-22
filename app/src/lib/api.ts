@@ -599,6 +599,8 @@ export interface BuildStep {
   count: number;
   /** Supply to start it at, if the build says. */
   supply: number | null;
+  /** Spoken as a cue; silent steps are still shown and checked. */
+  speak: boolean;
 }
 
 export interface Build {
@@ -609,6 +611,8 @@ export interface Build {
   notes: string | null;
   /** Maps it is for, as replays name them; empty means any map. */
   maps: string[];
+  /** Steps after this are shown, not spoken; null means all game. */
+  speakUntilSeconds: number | null;
   steps: BuildStep[];
   reminders: Reminder[];
 }
@@ -638,6 +642,7 @@ export interface BuildEdit {
   name: string;
   notes: string;
   maps: string[];
+  speakUntilSeconds: number | null;
   steps: {
     atSeconds: number;
     text: string;
@@ -645,6 +650,7 @@ export interface BuildEdit {
     unit: string;
     count: number;
     supply: number | null;
+    speak: boolean;
   }[];
   reminders: Reminder[];
 }
@@ -668,6 +674,11 @@ export const generalReminders = () => invoke<Reminder[]>("general_reminders");
 export const saveGeneralReminders = (reminders: Reminder[]) => invoke<void>("save_general_reminders", { reminders });
 /** Names a step's unit can be checked against. */
 export const knownBuildUnits = () => invoke<string[]>("known_build_units");
+/** What each step's cue says (its say, else its text in short), as Live speaks it. */
+export const spokenStepTexts = (steps: { text: string; say: string }[]) =>
+  invoke<string[]>("spoken_step_texts", { steps });
+/** For each step's unit, whether "Key steps only" keeps it spoken. */
+export const keyBuildSteps = (units: string[]) => invoke<boolean[]>("key_build_steps", { units });
 
 export interface CueSettings {
   isMuted: boolean;

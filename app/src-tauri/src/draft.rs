@@ -4,6 +4,7 @@
 use crate::builds::BuildsFolder;
 use crate::commands::{GameRef, default_player, load_game};
 use crate::detail::{opponent_names, shown_player};
+use crate::key_steps::key_steps;
 use crate::library::Library;
 use sc2_analysis::{
     DraftItem, DraftStep, chrono_casts, draft_build, start_evidence, started_items, supply_count,
@@ -104,7 +105,8 @@ pub fn save_build_from_game(
         notes: Some(notes(&replay, player)),
         // Any map: a build seen on one map is usually played on others too.
         maps: Vec::new(),
-        steps: steps.iter().map(new_build_step).collect(),
+        speak_until_seconds: None,
+        steps: new_build_steps(&steps),
         reminders: Vec::new(),
     };
     save_new_build(&folder.0, &replay.matchup_for(player), &build)
@@ -191,7 +193,25 @@ fn draft_step_view(step: &DraftStep) -> DraftStepView {
     }
 }
 
-fn new_build_step(step: &DraftStep) -> NewBuildStep {
+/// Only the key steps are spoken: a drafted opening lists every unit, too many cues to play by.
+fn new_build_steps(steps: &[DraftStep]) -> Vec<NewBuildStep> {
+    let names: Vec<String> = steps.iter().map(step_name).collect();
+    steps
+        .iter()
+        .zip(key_steps(&names))
+        .map(|(step, speak)| new_build_step(step, speak))
+        .collect()
+}
+
+/// What the key-step rule looks at: the unit, else the text ("Chrono Boost: Nexus").
+fn step_name(step: &DraftStep) -> String {
+    match step.item {
+        DraftItem::Unit(unit) => unit.to_owned(),
+        DraftItem::Chrono(_) => step.text(),
+    }
+}
+
+fn new_build_step(step: &DraftStep, speak: bool) -> NewBuildStep {
     NewBuildStep {
         at_seconds: step.at_seconds,
         text: step.text(),
@@ -207,5 +227,6 @@ fn new_build_step(step: &DraftStep) -> NewBuildStep {
             DraftItem::Chrono(_) => None,
         },
         supply: step.supply,
+        speak,
     }
 }

@@ -28,7 +28,7 @@ mod workers;
 
 pub use build_check::{
     PlannedStep, ResearchCommand, StartEvidence, StartedItem, StepCheck, StepStart, check_build,
-    known_name, known_names, started_items, step_start,
+    is_structure, known_name, known_names, started_items, step_start,
 };
 pub use build_diff::{
     BuildDiff, BuildSide, BuildSplit, DiffRow, FellBehind, ItemKind, PaceContext, PaceSide, Side,

@@ -106,7 +106,8 @@
     {#if draft}
       <p class="muted">
         {draft.steps.length} steps into <code>{draft.matchup}/</code>. Times marked ≈ are research estimated from
-        when it finished, so may be a little early.
+        when it finished, so may be a little early. Only the key steps are spoken (tech, expansions, upgrades, the first
+        of each unit); the rest are shown. Change that on the Builds tab.
       </p>
       <ol>
         {#each draft.steps as step, index (index)}

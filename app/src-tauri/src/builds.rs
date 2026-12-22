@@ -9,7 +9,7 @@ use sc2_analysis::known_names;
 use sc2_live::{
     BuildOrder, NewBuild, NewBuildStep, Reminder, delete_build as delete_build_file, load_builds,
     load_general_reminders, overwrite_build, save_general_reminders as save_general_reminders_file,
-    save_new_build,
+    save_new_build, spoken_text,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -53,6 +53,8 @@ pub struct BuildView {
     pub notes: Option<String>,
     /// Empty means any map.
     pub maps: Vec<String>,
+    /// Steps after this are shown, not spoken; none means all game.
+    pub speak_until_seconds: Option<f64>,
     pub steps: Vec<BuildStepView>,
     pub reminders: Vec<ReminderView>,
 }
@@ -125,6 +127,8 @@ pub struct BuildStepView {
     pub unit: String,
     pub count: u32,
     pub supply: Option<u32>,
+    /// Spoken as a cue; silent steps are still shown and checked.
+    pub speak: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -141,6 +145,7 @@ fn build_view(build: BuildOrder) -> BuildView {
         name: build.name,
         notes: build.notes,
         maps: build.maps,
+        speak_until_seconds: build.speak_until_seconds,
         steps: build
             .steps
             .into_iter()
@@ -151,6 +156,7 @@ fn build_view(build: BuildOrder) -> BuildView {
                 unit: step.unit,
                 count: step.count,
                 supply: step.supply,
+                speak: step.speak,
             })
             .collect(),
         reminders: build
@@ -200,6 +206,7 @@ pub struct BuildEdit {
     pub name: String,
     pub notes: String,
     pub maps: Vec<String>,
+    pub speak_until_seconds: Option<f64>,
     pub steps: Vec<StepEdit>,
     pub reminders: Vec<ReminderView>,
 }
@@ -214,6 +221,7 @@ pub struct StepEdit {
     pub count: u32,
     /// Empty in the form means none.
     pub supply: Option<u32>,
+    pub speak: bool,
 }
 
 /// Longer builds are refused: a mistyped time, not a build order.
@@ -251,14 +259,22 @@ fn new_build(edit: BuildEdit) -> Result<NewBuild, String> {
             &step.unit,
             step.count,
             step.supply,
+            step.speak,
         ));
     }
     steps.sort_by(|a, b| a.at_seconds.total_cmp(&b.at_seconds));
+    if edit
+        .speak_until_seconds
+        .is_some_and(|until| !(0.0..=MAX_STEP_SECONDS).contains(&until))
+    {
+        return Err("\"speak steps until\" is out of range".to_owned());
+    }
     let notes = edit.notes.trim();
     Ok(NewBuild {
         name: name.to_owned(),
         notes: (!notes.is_empty()).then(|| notes.to_owned()),
         maps: edited_maps(edit.maps),
+        speak_until_seconds: edit.speak_until_seconds,
         steps,
         reminders: reminders_from_views(edit.reminders)?,
     })
@@ -332,6 +348,22 @@ pub fn delete_build(
     delete_build_file(&folder.0, &id).map_err(|error| error.to_string())?;
     cues.builds_changed();
     Ok(())
+}
+
+/// A step's wording, for showing what its cue will say.
+#[derive(Debug, Deserialize)]
+pub struct StepWording {
+    pub text: String,
+    pub say: String,
+}
+
+/// What each step's cue says (its `say`, else its text in short), as the announcer speaks it.
+#[tauri::command]
+pub fn spoken_step_texts(steps: Vec<StepWording>) -> Vec<String> {
+    steps
+        .iter()
+        .map(|step| spoken_text(&step.text, Some(&step.say)))
+        .collect()
 }
 
 /// Names a step's `unit` can be checked against, for suggestions and hints.

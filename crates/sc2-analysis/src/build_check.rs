@@ -5,7 +5,9 @@
 //! unit's start is its finish less its training time, worked back through its building's Chrono
 //! Boosts; only research without a command is estimated (finish less research time).
 
-use crate::build_times::{ALIASES, build_seconds, display_name, known_replay_names};
+use crate::build_times::{
+    ALIASES, STRUCTURE_MORPHS, STRUCTURES, build_seconds, display_name, known_replay_names,
+};
 use crate::chrono::{CHRONO_SPEED_MULTIPLIER, work_start};
 use crate::period::Period;
 use crate::supply_count::SupplyCount;
@@ -108,6 +110,12 @@ pub fn known_name(name: &str) -> Option<&'static str> {
         normalize(known) == wanted
             || display_name(known).is_some_and(|shown| normalize(shown) == wanted)
     })
+}
+
+/// Whether a plan's name (replay or in-game) is a structure or add-on, morphed ones included.
+pub fn is_structure(name: &str) -> bool {
+    known_name(name)
+        .is_some_and(|known| STRUCTURES.contains(&known) || STRUCTURE_MORPHS.contains(&known))
 }
 
 /// Something the player started, with its start time on the game clock.

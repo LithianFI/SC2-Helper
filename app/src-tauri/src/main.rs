@@ -14,6 +14,7 @@ mod draft;
 mod export;
 mod game_state;
 mod game_time;
+mod key_steps;
 mod library;
 mod live;
 mod live_record;
@@ -114,6 +115,8 @@ fn main() {
             builds::create_build,
             builds::delete_build,
             builds::known_build_units,
+            builds::spoken_step_texts,
+            key_steps::key_build_steps,
             builds::general_reminders,
             builds::save_general_reminders,
             cues::cue_settings,

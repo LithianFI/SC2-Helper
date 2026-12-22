@@ -126,6 +126,26 @@ select {
   background-position: right 9px center;
 }
 
+/* Fields in editable tables and titles: an underline until hovered or focused, so rows read as
+   data rather than a grid of boxes. The underline keeps the 3:1 control edge. */
+input.quiet,
+textarea.quiet {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--edge-control);
+  border-radius: 0;
+}
+input.quiet:hover,
+textarea.quiet:hover {
+  border-bottom-color: var(--edge-control-hover);
+}
+input.quiet:focus,
+textarea.quiet:focus {
+  background: var(--panel-solid);
+  border-color: var(--edge-control-hover);
+  border-radius: var(--radius);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: var(--muted);

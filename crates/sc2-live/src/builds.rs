@@ -21,6 +21,8 @@ pub struct BuildOrder {
     pub notes: Option<String>,
     /// The maps it is for, as replays name them; empty means any map.
     pub maps: Vec<String>,
+    /// Steps after this are shown, not spoken: cues matter in the opening. None: all game.
+    pub speak_until_seconds: Option<f64>,
     /// Sorted by time.
     pub steps: Vec<BuildOrderStep>,
     pub reminders: Vec<Reminder>,
@@ -40,6 +42,8 @@ pub struct BuildOrderStep {
     pub count: u32,
     /// Supply used when it starts ("14 Pylon"), if the file says; shown, never spoken.
     pub supply: Option<u32>,
+    /// Spoken as a cue; a silent step is still shown and checked.
+    pub speak: bool,
 }
 
 #[derive(Debug)]
@@ -50,6 +54,7 @@ pub enum BuildError {
         step: usize,
         time: String,
     },
+    BadSpeakUntil(String),
     Write(toml::ser::Error),
     BadReminder {
         reminder: usize,
@@ -68,6 +73,7 @@ impl fmt::Display for BuildError {
             Self::BadTime { step, time } => {
                 write!(f, "step {step}: time {time:?} is not m:ss")
             }
+            Self::BadSpeakUntil(time) => write!(f, "speak_until {time:?} is not m:ss"),
             Self::Write(error) => write!(f, "{error}"),
             Self::BadReminder { reminder, problem } => write!(f, "reminder {reminder}: {problem}"),
             Self::NotAMatchup(name) => write!(f, "{name:?} is not a matchup such as PvZ"),
@@ -92,6 +98,7 @@ struct BuildFile {
     notes: Option<String>,
     #[serde(default)]
     maps: Vec<String>,
+    speak_until: Option<String>,
     steps: Vec<StepFile>,
     #[serde(default)]
     reminders: Vec<ReminderFile>,
@@ -106,10 +113,15 @@ struct StepFile {
     unit: Option<String>,
     count: Option<u32>,
     supply: Option<u32>,
+    speak: Option<bool>,
 }
 
 pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, BuildError> {
     let file: BuildFile = toml::from_str(text).map_err(BuildError::Toml)?;
+    let speak_until_seconds = file
+        .speak_until
+        .map(|time| parse_clock(&time).ok_or(BuildError::BadSpeakUntil(time)))
+        .transpose()?;
     let mut steps = file
         .steps
         .into_iter()
@@ -127,6 +139,7 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
                 text: step.text,
                 say: step.say,
                 supply: step.supply,
+                speak: step.speak.unwrap_or(true),
             })
         })
         .collect::<Result<Vec<_>, BuildError>>()?;
@@ -138,6 +151,7 @@ pub fn parse_build(id: &str, matchup: &str, text: &str) -> Result<BuildOrder, Bu
         name: file.name,
         notes: file.notes,
         maps: file.maps,
+        speak_until_seconds,
         steps,
         reminders: reminders::from_files(file.reminders)?,
     })
@@ -150,6 +164,7 @@ pub struct NewBuild {
     pub notes: Option<String>,
     /// Empty means any map.
     pub maps: Vec<String>,
+    pub speak_until_seconds: Option<f64>,
     pub steps: Vec<NewBuildStep>,
     pub reminders: Vec<Reminder>,
 }
@@ -162,6 +177,7 @@ pub struct NewBuildStep {
     pub unit: Option<String>,
     pub count: Option<u32>,
     pub supply: Option<u32>,
+    pub speak: bool,
 }
 
 impl NewBuildStep {
@@ -174,6 +190,7 @@ impl NewBuildStep {
         unit: &str,
         count: u32,
         supply: Option<u32>,
+        speak: bool,
     ) -> Self {
         let text = text.trim();
         let (text_unit, text_count) = split_count(text);
@@ -186,6 +203,7 @@ impl NewBuildStep {
             unit: (unit != text_unit).then(|| non_empty(unit)).flatten(),
             count: (count != text_count).then_some(count),
             supply,
+            speak,
         }
     }
 }
@@ -196,6 +214,9 @@ struct BuildFileOut<'a> {
     notes: Option<&'a str>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     maps: &'a [String],
+    // Before the steps: TOML can't have a plain value after an array of tables.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    speak_until: Option<String>,
     steps: Vec<StepFileOut<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     reminders: Vec<ReminderFile>,
@@ -210,6 +231,9 @@ struct StepFileOut<'a> {
     count: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     supply: Option<u32>,
+    /// Written only for silent steps: spoken is the default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    speak: Option<bool>,
 }
 
 const WRITTEN_HEADER: &str = "# Written by SC2 Helper; edit it as you like. The example build \
@@ -226,6 +250,7 @@ pub fn build_file_text(build: &NewBuild) -> Result<String, BuildError> {
         name: &build.name,
         notes: build.notes.as_deref(),
         maps: &build.maps,
+        speak_until: build.speak_until_seconds.map(format_clock),
         steps: build
             .steps
             .iter()
@@ -236,6 +261,7 @@ pub fn build_file_text(build: &NewBuild) -> Result<String, BuildError> {
                 unit: step.unit.as_deref(),
                 count: step.count,
                 supply: step.supply,
+                speak: (!step.speak).then_some(false),
             })
             .collect(),
         reminders: reminders::to_files(&build.reminders),
@@ -341,7 +367,7 @@ pub(crate) fn format_clock(seconds: f64) -> String {
 }
 
 /// "Gateway ×3" → ("Gateway", 3); text without such a suffix counts once.
-fn split_count(text: &str) -> (&str, u32) {
+pub(crate) fn split_count(text: &str) -> (&str, u32) {
     let trimmed = text.trim();
     let suffix = trimmed.rsplit_once(' ').and_then(|(name, last)| {
         let digits = last.strip_prefix('×').or_else(|| last.strip_prefix('x'))?;
@@ -444,6 +470,15 @@ mod tests {
         assert_eq!(build.steps[0].text, "Pylon");
         assert_eq!(build.steps[0].at_seconds, 17.0);
         assert_eq!(build.steps[1].say.as_deref(), Some("Gate"));
+        assert!(build.steps.iter().all(|step| step.speak));
+        assert_eq!(build.speak_until_seconds, None);
+    }
+
+    #[test]
+    fn bad_speak_until_is_named() {
+        let text = "name = \"x\"\nspeak_until = \"six\"\nsteps = []";
+        let error = parse_build("PvZ/x.toml", "PvZ", text).unwrap_err();
+        assert_eq!(error.to_string(), "speak_until \"six\" is not m:ss");
     }
 
     #[test]
@@ -504,6 +539,7 @@ mod tests {
             name: "herO PvT – Washout LE".to_owned(),
             notes: Some("From herO vs \"Clem\"".to_owned()),
             maps: vec!["Washout LE".to_owned(), "Old Sun Temple LE".to_owned()],
+            speak_until_seconds: Some(360.0),
             steps: vec![
                 NewBuildStep {
                     at_seconds: 19.6,
@@ -512,6 +548,7 @@ mod tests {
                     unit: Some("Pylon".to_owned()),
                     count: Some(1),
                     supply: Some(14),
+                    speak: true,
                 },
                 NewBuildStep {
                     at_seconds: 200.0,
@@ -520,6 +557,7 @@ mod tests {
                     unit: Some("Gateway".to_owned()),
                     count: Some(2),
                     supply: None,
+                    speak: false,
                 },
             ],
             reminders: vec![Reminder {
@@ -559,8 +597,14 @@ mod tests {
             ]
         );
         assert_eq!(text.matches("supply").count(), 1);
+        // Only the silent step says so.
+        assert_eq!(text.matches("speak = false").count(), 1);
+        assert!(!text.contains("speak = true"));
+        let speaks: Vec<bool> = build.steps.iter().map(|step| step.speak).collect();
+        assert_eq!(speaks, [true, false]);
         assert_eq!(build.reminders, new_build().reminders);
         assert_eq!(build.maps, new_build().maps);
+        assert_eq!(build.speak_until_seconds, Some(360.0));
     }
 
     #[test]
@@ -605,16 +649,25 @@ mod tests {
 
     #[test]
     fn edited_steps_leave_out_what_the_text_says() {
-        let step = NewBuildStep::edited(20.0, " Gateway ×3 ", " ", "Gateway", 3, None);
+        let step = NewBuildStep::edited(20.0, " Gateway ×3 ", " ", "Gateway", 3, None, true);
         assert_eq!(
             (step.text.as_str(), step.say, step.unit, step.count),
             ("Gateway ×3", None, None, None)
         );
-        let step = NewBuildStep::edited(20.0, "Warp in DTs", "DTs", "DarkTemplar", 4, Some(40));
+        let step = NewBuildStep::edited(
+            20.0,
+            "Warp in DTs",
+            "DTs",
+            "DarkTemplar",
+            4,
+            Some(40),
+            false,
+        );
         assert_eq!(
             (step.say.as_deref(), step.unit.as_deref(), step.count),
             (Some("DTs"), Some("DarkTemplar"), Some(4))
         );
+        assert!(!step.speak);
     }
 
     #[test]
