@@ -4,13 +4,13 @@
 //! Steps are timed by the game clock: the Client API reports no supply.
 
 use crate::reminders::{self, Reminder, ReminderFile};
+use sc2_model::SECONDS_PER_MINUTE;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const BUILD_EXTENSION: &str = "toml";
-const SECONDS_PER_MINUTE: f64 = 60.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BuildOrder {

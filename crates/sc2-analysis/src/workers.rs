@@ -1,10 +1,10 @@
 //! Worker count and income at fixed game times, comparable across games.
 
+use sc2_model::SECONDS_PER_MINUTE;
 use sc2_model::{GameLoop, StatsSnapshot};
 
 /// Game times at which worker counts and income are reported.
 pub const CHECKPOINT_MINUTES: &[u32] = &[4, 6, 8, 10];
-const SECONDS_PER_MINUTE: f64 = 60.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Checkpoint {

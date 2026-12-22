@@ -86,7 +86,7 @@ pub async fn opening_timings_view(
         .map(|folder| folder.toon)
         .collect();
     // The store stays locked only while reading, not while timing.
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let both_sides = OpeningQuery {
         source: GameSource::Reference,
         matchup: &matchup,

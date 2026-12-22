@@ -10,6 +10,8 @@
 mod linux;
 
 use crate::library::Library;
+use crate::locks::lock_recovering;
+use crate::setting_values::{flag_text, read_flag};
 use sc2_store::{Store, StoreResult};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -176,9 +178,7 @@ pub struct Overlay {
 impl Overlay {
     /// Runs on the main thread, in the app's setup.
     pub fn start(app: &AppHandle, store: &Store) -> StoreResult<Arc<Self>> {
-        let is_enabled = store
-            .setting(ENABLED_SETTING)?
-            .is_some_and(|value| value == "true");
+        let is_enabled = read_flag(store, ENABLED_SETTING)?;
         let corner = OverlayCorner::from_setting(store.setting(CORNER_SETTING)?.as_deref());
         let screen = store.setting(SCREEN_SETTING)?.filter(|key| !key.is_empty());
         #[cfg(target_os = "linux")]
@@ -280,10 +280,7 @@ impl Overlay {
     }
 
     fn ensure_window(self: &Arc<Self>) -> tauri::Result<()> {
-        let _creating = self
-            .window_creation
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _creating = lock_recovering(&self.window_creation);
         if self.lock().window.is_some() {
             return Ok(());
         }
@@ -382,9 +379,7 @@ impl Overlay {
     }
 
     fn lock(&self) -> MutexGuard<'_, OverlayState> {
-        self.state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock_recovering(&self.state)
     }
 }
 
@@ -496,9 +491,8 @@ fn save_settings(
     corner: OverlayCorner,
     screen: Option<&str>,
 ) -> StoreResult<()> {
-    let enabled = if is_enabled { "true" } else { "false" };
     store
-        .set_setting(ENABLED_SETTING, enabled)
+        .set_setting(ENABLED_SETTING, flag_text(is_enabled))
         .and_then(|()| store.set_setting(CORNER_SETTING, corner.to_setting()))
         // Empty means the largest screen.
         .and_then(|()| store.set_setting(SCREEN_SETTING, screen.unwrap_or("")))
@@ -521,7 +515,7 @@ pub async fn set_overlay_settings(
 ) -> Result<OverlaySettings, String> {
     let screen = screen.filter(|key| !key.is_empty());
     {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         save_settings(&store, is_enabled, corner, screen.as_deref())
             .map_err(|error| error.to_string())?;
     }

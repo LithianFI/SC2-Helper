@@ -2,13 +2,13 @@
 //! "70 %" moments are won about 70 % of the time.
 
 use super::{Sample, WinModel};
+use sc2_model::SECONDS_PER_MINUTE;
 
 /// Phase starts in game minutes; the last phase runs to the end.
 pub const PHASE_MINUTES: [u32; 4] = [0, 5, 10, 15];
 /// Calibration groups by the favourite's chance, from 50 % in steps of this.
 const CALIBRATION_STEP_PERCENT: u32 = 10;
 const PERCENT: f64 = 100.0;
-const SECONDS_PER_MINUTE: f64 = 60.0;
 /// Keeps the log loss finite for a sure prediction that went wrong.
 const MIN_PROBABILITY: f64 = 1e-12;
 /// One game in this many is held out for testing.

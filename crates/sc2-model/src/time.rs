@@ -3,7 +3,9 @@ use std::fmt;
 /// Game loops per in-game second at "Faster" speed, which all ladder games use.
 pub const GAME_LOOPS_PER_SECOND: f64 = 22.4;
 
-const SECONDS_PER_MINUTE: u32 = 60;
+pub const SECONDS_PER_MINUTE: f64 = 60.0;
+/// For `m:ss`, in whole seconds.
+const WHOLE_SECONDS_PER_MINUTE: u32 = 60;
 
 /// A point in game time, measured in game loops since the game started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -29,8 +31,8 @@ impl fmt::Display for GameLoop {
         write!(
             f,
             "{}:{:02}",
-            total / SECONDS_PER_MINUTE,
-            total % SECONDS_PER_MINUTE
+            total / WHOLE_SECONDS_PER_MINUTE,
+            total % WHOLE_SECONDS_PER_MINUTE
         )
     }
 }

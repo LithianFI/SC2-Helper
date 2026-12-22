@@ -3,6 +3,7 @@
 
 use crate::commands::{GameRow, TagRow, tag_row, to_row};
 use crate::library::{Library, WorkerEvent};
+use crate::setting_values::{picked_folder, read_folders, write_folders};
 use sc2_store::{ReferenceGame, ReferencePlayer, Store, StoreResult};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,6 @@ const REFERENCE_FOLDERS_SETTING: &str = "library.reference_folders";
 /// Reference rows belong to no profile.
 const REFERENCE_OWNER: &str = "";
 /// Paths may hold commas, but not line breaks in practice.
-const FOLDER_SEPARATOR: char = '\n';
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,26 +39,12 @@ pub struct ReferencePlayerRow {
 }
 
 pub fn saved_folders(store: &Store) -> StoreResult<Vec<PathBuf>> {
-    Ok(store
-        .setting(REFERENCE_FOLDERS_SETTING)?
-        .map(|value| {
-            value
-                .split(FOLDER_SEPARATOR)
-                .filter(|path| !path.is_empty())
-                .map(PathBuf::from)
-                .collect()
-        })
-        .unwrap_or_default())
+    read_folders(store, REFERENCE_FOLDERS_SETTING)
 }
 
 #[tauri::command]
 pub fn add_reference_folder(library: State<'_, Library>, path: String) -> Result<(), String> {
-    let folder = Path::new(&path)
-        .canonicalize()
-        .map_err(|error| format!("{path}: {error}"))?;
-    if !folder.is_dir() {
-        return Err(format!("{path} is not a folder"));
-    }
+    let folder = picked_folder(&path)?;
     let own_folders: Vec<PathBuf> = library
         .found
         .lock()
@@ -98,7 +84,7 @@ pub fn remove_reference_folder(library: State<'_, Library>, path: String) -> Res
 
 #[tauri::command]
 pub fn list_reference_games(library: State<'_, Library>) -> Result<Vec<ReferenceGameRow>, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let games = store.reference_games().map_err(|error| error.to_string())?;
     Ok(games.into_iter().map(reference_game_row).collect())
 }
@@ -106,7 +92,7 @@ pub fn list_reference_games(library: State<'_, Library>) -> Result<Vec<Reference
 /// Every player of every reference game as a row from that player's view, for benchmarks.
 #[tauri::command]
 pub fn list_reference_rows(library: State<'_, Library>) -> Result<Vec<GameRow>, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let games = store
         .reference_player_games()
         .map_err(|error| error.to_string())?;
@@ -126,22 +112,10 @@ fn change_folders(
     library: &Library,
     change: impl FnOnce(&mut Vec<PathBuf>) -> Result<(), String>,
 ) -> Result<(), String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let mut folders = saved_folders(&store).map_err(|error| error.to_string())?;
     change(&mut folders)?;
-    if folders
-        .iter()
-        .any(|folder| folder.to_string_lossy().contains(FOLDER_SEPARATOR))
-    {
-        return Err("folder names with line breaks are not supported".to_owned());
-    }
-    let value = folders
-        .iter()
-        .map(|folder| folder.to_string_lossy())
-        .collect::<Vec<_>>()
-        .join(&FOLDER_SEPARATOR.to_string());
-    store
-        .set_setting(REFERENCE_FOLDERS_SETTING, &value)
+    write_folders(&store, REFERENCE_FOLDERS_SETTING, &folders)
         .map_err(|error| error.to_string())?;
     library
         .worker

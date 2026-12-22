@@ -5,6 +5,7 @@ use crate::commands::{GameRef, default_player, load_game};
 use crate::cues::CueControl;
 use crate::detail::shown_player;
 use crate::library::Library;
+use crate::setting_values::{flag_text, read_flag};
 use sc2_analysis::{
     PlannedStep, StepCheck, check_build, known_names, start_evidence, started_items, supply_count,
 };
@@ -60,9 +61,7 @@ fn load_live_build_options(store: &Store) -> StoreResult<LiveBuildOptions> {
     let map = store
         .setting(LIVE_MAP_SETTING)?
         .filter(|map| !map.is_empty());
-    let is_roulette = store
-        .setting(ROULETTE_SETTING)?
-        .is_some_and(|value| value == "true");
+    let is_roulette = read_flag(store, ROULETTE_SETTING)?;
     Ok(LiveBuildOptions { map, is_roulette })
 }
 
@@ -148,7 +147,7 @@ fn random_number() -> u64 {
 
 #[tauri::command]
 pub fn live_build_options(library: State<'_, Library>) -> Result<LiveBuildOptions, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     load_live_build_options(&store).map_err(|error| error.to_string())
 }
 
@@ -159,15 +158,10 @@ pub fn set_live_build_options(
     options: LiveBuildOptions,
 ) -> Result<(), String> {
     let map = options.map.as_deref().map(str::trim).unwrap_or("");
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(LIVE_MAP_SETTING, map)
-        .and_then(|()| {
-            store.set_setting(
-                ROULETTE_SETTING,
-                if options.is_roulette { "true" } else { "false" },
-            )
-        })
+        .and_then(|()| store.set_setting(ROULETTE_SETTING, flag_text(options.is_roulette)))
         .map_err(|error| error.to_string())?;
     cues.builds_changed();
     Ok(())
@@ -308,7 +302,7 @@ pub fn list_builds(
 ) -> Result<BuildsView, String> {
     let (builds, errors) = load_builds(&folder.0);
     cues.builds_changed();
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let mut selected = HashMap::new();
     for build in &builds {
         if selected.contains_key(&build.matchup) {
@@ -342,7 +336,7 @@ pub fn select_build(
     if !is_matchup(&matchup) {
         return Err(format!("not a 1v1 matchup: {matchup:?}"));
     }
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(&format!("{SELECTED_SETTING_PREFIX}{matchup}"), &id)
         .map_err(|error| error.to_string())?;
@@ -575,7 +569,7 @@ pub fn planned_build(
     game_id: i64,
     matchup: String,
 ) -> Result<PlannedBuildView, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let planned = store
         .planned_build(game_id, &matchup)
         .map_err(|error| error.to_string())?;
@@ -614,7 +608,7 @@ pub fn pick_game_build(
             return Err(format!("build {build_id} not found"));
         }
     }
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .pick_game_build(game_id, build_id.as_deref())
         .map_err(|error| format!("game {game_id}: {error}"))

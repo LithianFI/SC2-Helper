@@ -3,6 +3,7 @@
 
 use crate::library::Library;
 use crate::reference;
+use crate::setting_values::{picked_folder, read_folders, write_folders};
 use sc2_analysis::win_model::{CalibrationBin, Evaluation, Scores, WinModel};
 use sc2_library::{
     Comparison, MIN_TRAINING_GAMES, TrainingReport, read_training_games, replay_files, train,
@@ -17,7 +18,6 @@ const WEIGHTS_SETTING: &str = "win_model.weights";
 const REPORT_SETTING: &str = "win_model.report";
 const TRAINING_FOLDERS_SETTING: &str = "win_model.training_folders";
 /// Paths may hold commas, but not line breaks in practice.
-const FOLDER_SEPARATOR: char = '\n';
 /// Progress reaches the UI every this many files, not after each.
 const PROGRESS_EVERY: usize = 25;
 
@@ -90,7 +90,7 @@ pub struct BinView {
 
 #[tauri::command]
 pub fn win_model_status(library: State<'_, Library>) -> Result<WinModelStatus, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let (_, is_custom) = active_model(&store).map_err(|error| error.to_string())?;
     let has_saved_model = store
         .setting(WEIGHTS_SETTING)
@@ -118,13 +118,8 @@ pub fn win_model_status(library: State<'_, Library>) -> Result<WinModelStatus, S
 
 #[tauri::command]
 pub fn add_training_folder(library: State<'_, Library>, path: String) -> Result<(), String> {
-    let folder = Path::new(&path)
-        .canonicalize()
-        .map_err(|error| format!("{path}: {error}"))?;
-    if !folder.is_dir() {
-        return Err(format!("{path} is not a folder"));
-    }
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let folder = picked_folder(&path)?;
+    let store = library.store()?;
     let mut folders = training_folders(&store).map_err(|error| error.to_string())?;
     if !folders.contains(&folder) {
         folders.push(folder);
@@ -134,7 +129,7 @@ pub fn add_training_folder(library: State<'_, Library>, path: String) -> Result<
 
 #[tauri::command]
 pub fn remove_training_folder(library: State<'_, Library>, path: String) -> Result<(), String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let mut folders = training_folders(&store).map_err(|error| error.to_string())?;
     folders.retain(|folder| folder != Path::new(&path));
     save_training_folders(&store, &folders).map_err(|error| error.to_string())
@@ -143,7 +138,7 @@ pub fn remove_training_folder(library: State<'_, Library>, path: String) -> Resu
 /// Back to the built-in model; the last report goes too, as it was about the refitted one.
 #[tauri::command]
 pub fn reset_win_model(library: State<'_, Library>) -> Result<(), String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .remove_setting(WEIGHTS_SETTING)
         .and_then(|()| store.remove_setting(REPORT_SETTING))
@@ -184,7 +179,7 @@ fn training_files(library: &Library) -> Result<(Vec<PathBuf>, Vec<sc2_model::Too
         .map_err(|error| error.to_string())?
         .clone();
     let (reference, training) = {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         (
             reference::saved_folders(&store).map_err(|error| error.to_string())?,
             training_folders(&store).map_err(|error| error.to_string())?,
@@ -212,7 +207,7 @@ fn recalibrate(
     });
     // The UI reads through this store, so it is not held while fitting.
     let (previous, _) = {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         active_model(&store).map_err(|error| error.to_string())?
     };
     let report = train(&data, &previous, WinModel::builtin().spec).ok_or_else(|| {
@@ -223,7 +218,7 @@ fn recalibrate(
         )
     })?;
     let view = report_view(&report, now_unix());
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(WEIGHTS_SETTING, &report.model.to_text())
         .and_then(|()| store.set_setting(REPORT_SETTING, &report_text::write(&view)))
@@ -237,27 +232,11 @@ fn now_unix() -> i64 {
 }
 
 fn training_folders(store: &Store) -> StoreResult<Vec<PathBuf>> {
-    Ok(store
-        .setting(TRAINING_FOLDERS_SETTING)?
-        .map(|value| {
-            value
-                .split(FOLDER_SEPARATOR)
-                .filter(|path| !path.is_empty())
-                .map(PathBuf::from)
-                .collect()
-        })
-        .unwrap_or_default())
+    read_folders(store, TRAINING_FOLDERS_SETTING)
 }
 
 fn save_training_folders(store: &Store, folders: &[PathBuf]) -> StoreResult<()> {
-    let text: Vec<String> = folders
-        .iter()
-        .map(|path| path.display().to_string())
-        .collect();
-    store.set_setting(
-        TRAINING_FOLDERS_SETTING,
-        &text.join(&FOLDER_SEPARATOR.to_string()),
-    )
+    write_folders(store, TRAINING_FOLDERS_SETTING, folders)
 }
 
 fn report_view(report: &TrainingReport, trained_at_unix: i64) -> ReportView {

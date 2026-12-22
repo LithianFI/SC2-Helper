@@ -129,9 +129,9 @@ fn add_economy(stats: &mut [MinuteStats], snapshots: &[&StatsSnapshot], game_end
             .last()
     };
     for (index, minute) in stats.iter_mut().enumerate() {
-        let start = GameLoop::from_seconds(index as f64 * period::SECONDS_PER_MINUTE);
-        let end =
-            GameLoop::from_seconds((index + 1) as f64 * period::SECONDS_PER_MINUTE).min(game_end);
+        let start = GameLoop::from_seconds(index as f64 * sc2_model::SECONDS_PER_MINUTE);
+        let end = GameLoop::from_seconds((index + 1) as f64 * sc2_model::SECONDS_PER_MINUTE)
+            .min(game_end);
         let (before, after) = (latest(start), latest(end));
         minute.workers = after.map_or(0, |snapshot| snapshot.workers_active);
         let total = |snapshot: Option<&&StatsSnapshot>, value: fn(&StatsSnapshot) -> i32| {

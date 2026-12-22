@@ -3,6 +3,8 @@
 
 use crate::builds::{read_live_build_options, roulette_build, selected_build};
 use crate::library::Library;
+use crate::locks::lock_recovering;
+use crate::setting_values::{flag_text, read_flag};
 use crate::speech::{Speech, VoiceOption};
 use sc2_live::{
     BuildOrder, CueTracker, GamePhase, LiveGame, Reminder, load_general_reminders,
@@ -54,9 +56,7 @@ pub struct CueControl {
 
 impl CueControl {
     pub fn load(store: &Store) -> sc2_store::StoreResult<Self> {
-        let is_muted = store
-            .setting(MUTED_SETTING)?
-            .is_some_and(|value| value == "true");
+        let is_muted = read_flag(store, MUTED_SETTING)?;
         let lead_seconds = store
             .setting(LEAD_SETTING)?
             .and_then(|value| value.parse().ok())
@@ -79,19 +79,11 @@ impl CueControl {
     }
 
     pub fn settings(&self) -> CueSettings {
-        self.settings
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        lock_recovering(&self.settings).clone()
     }
 
     fn update(&self, change: impl FnOnce(&mut CueSettings)) {
-        change(
-            &mut self
-                .settings
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        );
+        change(&mut lock_recovering(&self.settings));
     }
 
     pub fn builds_changed(&self) {
@@ -119,9 +111,9 @@ pub fn set_cue_settings(
         return Err(format!("lead time must be 0–{MAX_LEAD_SECONDS} seconds"));
     }
     {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         store
-            .set_setting(MUTED_SETTING, if is_muted { "true" } else { "false" })
+            .set_setting(MUTED_SETTING, flag_text(is_muted))
             .and_then(|()| store.set_setting(LEAD_SETTING, &lead_seconds.to_string()))
             .map_err(|error| error.to_string())?;
     }
@@ -141,7 +133,7 @@ pub fn set_cue_voice(
 ) -> Result<CueSettings, String> {
     let voice = voice.filter(|id| !id.is_empty());
     {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         store
             .set_setting(VOICE_SETTING, voice.as_deref().unwrap_or(""))
             .map_err(|error| error.to_string())?;

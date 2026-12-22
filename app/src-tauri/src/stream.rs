@@ -5,10 +5,12 @@
 use crate::export::PNG_SIGNATURE;
 use crate::library::Library;
 use crate::live::{LiveView, SharedLiveView};
+use crate::locks::lock_recovering;
+use crate::setting_values::{flag_text, is_flag_on};
 use sc2_store::{Store, StoreResult};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tauri::State;
@@ -68,7 +70,7 @@ impl StreamSettings {
     /// Missing or unreadable values fall back to the defaults.
     fn from_values(read: impl Fn(&str) -> Option<String>) -> Self {
         let defaults = Self::default();
-        let flag = |key, default| read(key).map_or(default, |value| value == "true");
+        let flag = |key, default| read(key).map_or(default, |value| is_flag_on(Some(&value)));
         Self {
             is_enabled: flag(ENABLED_SETTING, defaults.is_enabled),
             port: read(PORT_SETTING)
@@ -88,7 +90,7 @@ impl StreamSettings {
     }
 
     fn to_values(&self) -> [(&'static str, String); 8] {
-        let flag = |value: bool| value.to_string();
+        let flag = |value: bool| flag_text(value).to_owned();
         [
             (ENABLED_SETTING, flag(self.is_enabled)),
             (PORT_SETTING, self.port.to_string()),
@@ -175,12 +177,6 @@ impl CardSlot {
 }
 
 type SharedCard = Arc<Mutex<CardSlot>>;
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
 
 /// The HTTP server on its own thread. Dropping the last `Server` closes the port.
 struct RunningServer {
@@ -293,10 +289,10 @@ fn respond(request: Request, port: u16, card: &SharedCard) {
     let (status, content_type, body): (u16, &str, Vec<u8>) = match route {
         Route::Page => (200, "text/html; charset=utf-8", PAGE.into()),
         Route::State => {
-            let json = lock(card).state_json(Instant::now());
+            let json = lock_recovering(card).state_json(Instant::now());
             (200, "application/json", json.into_bytes())
         }
-        Route::Card => match lock(card).png.clone() {
+        Route::Card => match lock_recovering(card).png.clone() {
             Some(png) => (200, "image/png", png.to_vec()),
             None => (404, "text/plain", b"no card yet".to_vec()),
         },
@@ -355,7 +351,7 @@ impl StreamCard {
     }
 
     fn status(&self) -> StreamStatus {
-        let state = lock(&self.state);
+        let state = lock_recovering(&self.state);
         StreamStatus {
             settings: state.settings.clone(),
             address: state
@@ -368,7 +364,7 @@ impl StreamCard {
 
     /// Starts, stops or moves the server to match `settings`. On a failure the card is left off.
     fn apply(&self, settings: StreamSettings) -> Result<(), String> {
-        let mut state = lock(&self.state);
+        let mut state = lock_recovering(&self.state);
         let running_port = state.server.as_ref().map(|server| server.port);
         let wanted_port = settings.is_enabled.then_some(settings.port);
         state.settings = settings;
@@ -399,12 +395,12 @@ impl StreamCard {
 
     /// Whether the card was taken: not while the feature is off.
     fn show(&self, png: Vec<u8>) -> bool {
-        let state = lock(&self.state);
+        let state = lock_recovering(&self.state);
         if state.server.is_none() {
             return false;
         }
         let duration = Duration::from_secs(u64::from(state.settings.seconds));
-        lock(&self.card).show(png, duration, Instant::now());
+        lock_recovering(&self.card).show(png, duration, Instant::now());
         true
     }
 }
@@ -431,7 +427,7 @@ pub fn set_stream_settings(
     let applied = stream.apply(settings);
     let saved = stream.status().settings;
     {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         saved.save(&store).map_err(|error| error.to_string())?;
     }
     applied.map(|()| stream.status())
@@ -578,7 +574,7 @@ mod tests {
     #[test]
     fn serves_the_page_and_state_and_refuses_other_hosts_and_methods() {
         let card = SharedCard::default();
-        lock(&card).show(
+        lock_recovering(&card).show(
             PNG_SIGNATURE.to_vec(),
             Duration::from_secs(20),
             Instant::now(),

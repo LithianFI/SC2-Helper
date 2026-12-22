@@ -1,6 +1,7 @@
 //! Half-open time ranges `[start, end)` and set operations on sorted, merged lists of them.
 
 use sc2_model::GameLoop;
+use sc2_model::SECONDS_PER_MINUTE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Period {
@@ -78,8 +79,6 @@ pub fn intersect(left: &[Period], right: &[Period]) -> Vec<Period> {
     }
     result
 }
-
-pub const SECONDS_PER_MINUTE: f64 = 60.0;
 
 /// How many minute buckets a game of this length has: the last one may be partial.
 pub fn minute_count(game_end: GameLoop) -> usize {

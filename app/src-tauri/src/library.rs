@@ -4,6 +4,7 @@
 //! the `library-changed` event.
 
 use crate::accounts::SharedFolders;
+use crate::locks::lock_recovering;
 use sc2_analysis::AnalysisSettings;
 use sc2_library::{
     ImportOutcome, LibraryFolder, NewReplay, ReplayFolder, ReplayWatcher, import_file, import_files,
@@ -12,7 +13,7 @@ use sc2_store::Store;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
@@ -79,6 +80,12 @@ pub struct Library {
 }
 
 impl Library {
+    /// The store, for a command. A poisoned lock is an error rather than recovered: the panic may
+    /// have left a write half done.
+    pub fn store(&self) -> Result<MutexGuard<'_, Store>, String> {
+        self.store.lock().map_err(|error| error.to_string())
+    }
+
     /// Applies a change to the shared status and tells the UI, for work outside the import
     /// worker; returns what `change` returns.
     pub fn change_status<T>(
@@ -87,10 +94,7 @@ impl Library {
         change: impl FnOnce(&mut LibraryStatus) -> T,
     ) -> T {
         let (result, snapshot) = {
-            let mut status = self
-                .status
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut status = lock_recovering(&self.status);
             let result = change(&mut status);
             (result, status.clone())
         };
@@ -354,19 +358,12 @@ impl Worker {
 
     /// Applies a change to the shared status without telling the UI.
     fn change_status(&self, change: impl FnOnce(&mut LibraryStatus)) {
-        let mut status = self
-            .status
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut status = lock_recovering(&self.status);
         change(&mut status);
     }
 
     fn tell_ui(&self) {
-        let snapshot = self
-            .status
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let snapshot = lock_recovering(&self.status).clone();
         if let Err(error) = self.app.emit(LIBRARY_CHANGED_EVENT, snapshot) {
             eprintln!("failed to notify the UI: {error}");
         }

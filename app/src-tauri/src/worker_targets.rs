@@ -36,7 +36,7 @@ pub struct MatchupTargets {
 
 #[tauri::command]
 pub fn worker_targets(library: State<'_, Library>) -> Result<Vec<MatchupTargets>, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let saved = store
         .setting(WORKER_TARGETS_SETTING)
         .map_err(|error| error.to_string())?;
@@ -51,7 +51,7 @@ pub fn set_worker_targets(
     for matchup in &targets {
         validate(matchup)?;
     }
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(WORKER_TARGETS_SETTING, &to_setting(&targets))
         .map_err(|error| error.to_string())

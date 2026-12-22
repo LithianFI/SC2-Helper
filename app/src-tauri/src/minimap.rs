@@ -163,7 +163,7 @@ pub async fn map_image(
         .filter(|handle| is_cache_hash(handle))
         .collect();
     let starcraft_dirs: Vec<_> = {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         crate::accounts::find(&store, library.documents_dir.as_deref())
             .map_err(|error| error.to_string())?
             .starcraft_dirs

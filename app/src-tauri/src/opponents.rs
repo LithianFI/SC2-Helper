@@ -98,7 +98,7 @@ fn with_store<T>(
     library: &Library,
     action: impl FnOnce(&mut Store) -> sc2_store::StoreResult<T>,
 ) -> Result<T, String> {
-    let mut store = library.store.lock().map_err(|error| error.to_string())?;
+    let mut store = library.store()?;
     action(&mut store).map_err(|error| error.to_string())
 }
 

@@ -4,6 +4,7 @@
 //! games from the library (the files stay), and including it again re-imports them.
 
 use crate::library::{Library, WorkerEvent};
+use crate::setting_values::{check_storable, read_folders, write_folders};
 use sc2_library::{
     ReplayFolder, default_starcraft_dirs, is_starcraft_dir, profile_name, replay_folders,
 };
@@ -18,7 +19,6 @@ const EXCLUDED_ACCOUNTS_SETTING: &str = "library.excluded_accounts";
 const ACCOUNT_SEPARATOR: char = ',';
 /// StarCraft II documents folders added by hand, for when the usual places do not have it.
 const STARCRAFT_FOLDERS_SETTING: &str = "library.starcraft_folders";
-const FOLDER_SEPARATOR: char = '\n';
 /// What a picked Documents folder holds the game's folder as.
 const STARCRAFT_DIR: &str = "StarCraft II";
 
@@ -115,7 +115,7 @@ pub fn included(store: &Store, found: &FoundFolders) -> StoreResult<Vec<ReplayFo
 #[tauri::command]
 pub async fn list_accounts(library: State<'_, Library>) -> Result<AccountsView, String> {
     let (found, excluded) = {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         let found =
             find(&store, library.documents_dir.as_deref()).map_err(|error| error.to_string())?;
         (
@@ -166,11 +166,9 @@ pub fn add_starcraft_folder(library: State<'_, Library>, path: String) -> Result
                 picked.display()
             )
         })?;
-    if folder.to_string_lossy().contains(FOLDER_SEPARATOR) {
-        return Err("folder names with line breaks are not supported".to_owned());
-    }
+    check_storable(&folder)?;
     let reference = {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         crate::reference::saved_folders(&store).map_err(|error| error.to_string())?
     };
     if let Some(overlap) = reference.iter().find(|reference| {
@@ -218,7 +216,7 @@ fn change_settings(
     library: &Library,
     change: impl FnOnce(&Store) -> StoreResult<Result<(), String>>,
 ) -> Result<(), String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     change(&store).map_err(|error| error.to_string())??;
     let found =
         find(&store, library.documents_dir.as_deref()).map_err(|error| error.to_string())?;
@@ -245,25 +243,11 @@ fn excluded_accounts(store: &Store) -> StoreResult<Vec<String>> {
 }
 
 fn added_dirs(store: &Store) -> StoreResult<Vec<PathBuf>> {
-    Ok(store
-        .setting(STARCRAFT_FOLDERS_SETTING)?
-        .map(|value| {
-            value
-                .split(FOLDER_SEPARATOR)
-                .filter(|path| !path.is_empty())
-                .map(PathBuf::from)
-                .collect()
-        })
-        .unwrap_or_default())
+    read_folders(store, STARCRAFT_FOLDERS_SETTING)
 }
 
 fn save_added_dirs(store: &Store, dirs: &[PathBuf]) -> StoreResult<()> {
-    let value = dirs
-        .iter()
-        .map(|dir| dir.to_string_lossy())
-        .collect::<Vec<_>>()
-        .join(&FOLDER_SEPARATOR.to_string());
-    store.set_setting(STARCRAFT_FOLDERS_SETTING, &value)
+    write_folders(store, STARCRAFT_FOLDERS_SETTING, dirs)
 }
 
 /// Links and differently written paths count as the same folder.

@@ -4,6 +4,7 @@ use crate::detail::GameDetail;
 use crate::library::{Library, LibraryStatus};
 use crate::live::{LiveView, SharedLiveView};
 use sc2_analysis::MinuteStats;
+use sc2_model::SECONDS_PER_MINUTE;
 use sc2_model::{GameLoop, Replay, ToonHandle};
 use sc2_store::{GameKind, GameSource, GameSummary, SummaryTag};
 use serde::{Deserialize, Serialize};
@@ -190,8 +191,6 @@ fn seconds_of(at: Option<GameLoop>) -> Option<f64> {
     at.map(GameLoop::as_seconds)
 }
 
-const SECONDS_PER_MINUTE: f64 = 60.0;
-
 fn checkpoint_row(checkpoint: &sc2_analysis::Checkpoint) -> CheckpointRow {
     CheckpointRow {
         minute: (checkpoint.at.as_seconds() / SECONDS_PER_MINUTE).round() as u32,
@@ -203,7 +202,7 @@ fn checkpoint_row(checkpoint: &sc2_analysis::Checkpoint) -> CheckpointRow {
 /// All games of every included profile, newest first.
 #[tauri::command]
 pub fn list_games(library: State<'_, Library>) -> Result<Vec<GameRow>, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let mut rows = Vec::new();
     let folders = library
         .folders
@@ -273,7 +272,7 @@ pub fn load_game(
 
 fn load_stored_game(library: &Library, id: i64) -> Result<(Replay, Option<ToonHandle>), String> {
     let file = {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         store.game_file(id).map_err(|error| error.to_string())?
     }
     .ok_or_else(|| format!("game {id} is not in the library"))?;
@@ -315,7 +314,7 @@ pub fn game_detail(
     let (replay, owner) = load_game(&library, &game)?;
     let player_id = player_id.or_else(|| default_player(&game, &replay, owner));
     let (model, is_custom_model) = {
-        let store = library.store.lock().map_err(|error| error.to_string())?;
+        let store = library.store()?;
         crate::win_model::active_model(&store).map_err(|error| error.to_string())?
     };
     crate::detail::game_detail(&replay, owner, player_id, (&model, is_custom_model))

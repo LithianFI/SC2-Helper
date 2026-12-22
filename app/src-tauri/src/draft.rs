@@ -9,13 +9,13 @@ use sc2_analysis::{
     DraftItem, DraftStep, chrono_casts, draft_build, start_evidence, started_items, supply_count,
 };
 use sc2_live::{NewBuild, NewBuildStep, save_new_build};
+use sc2_model::SECONDS_PER_MINUTE;
 use sc2_model::{Player, Race, Replay};
 use serde::Serialize;
 use tauri::State;
 
 /// Longer cut-offs are refused: past the opening it is no longer a build order.
 const MAX_CUTOFF_MINUTES: f64 = 20.0;
-const SECONDS_PER_MINUTE: f64 = 60.0;
 const MAX_NAME_CHARS: usize = 100;
 const ESTIMATE_NOTE: &str =
     "Times are when each step started; research with no command in the replay is estimated.";

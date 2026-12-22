@@ -4,6 +4,7 @@
 use crate::accounts::SharedFolders;
 use crate::cues::{Announcer, CueControl, LoadedBuild};
 use crate::live_record::BuildRecorder;
+use crate::locks::lock_recovering;
 use crate::opponents::{OpponentRow, opponent_row};
 use crate::overlay::Overlay;
 use sc2_live::{ClientApi, GamePhase, LiveGame, LiveState};
@@ -142,11 +143,7 @@ impl Poller {
     }
 
     fn owners(&self) -> Vec<ToonHandle> {
-        let folders = self
-            .setup
-            .owners
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let folders = lock_recovering(&self.setup.owners);
         folders.iter().map(|folder| folder.toon).collect()
     }
 
@@ -187,10 +184,7 @@ impl Poller {
 
     fn publish(&self, view: LiveView) {
         {
-            let mut shared = self
-                .shared
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut shared = lock_recovering(&self.shared);
             if *shared == view {
                 return;
             }

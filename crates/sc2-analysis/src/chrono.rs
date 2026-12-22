@@ -85,7 +85,7 @@ pub fn chrono_usage(nexuses: &[&UnitLife], casts: &[&Command], game_end: GameLoo
     let mut unexplained_casts = 0;
     // Advancing at each minute's end too keeps every stretch of regeneration within one minute.
     let mut minute_ends = (1..minutes)
-        .map(|minute| GameLoop::from_seconds(minute as f64 * period::SECONDS_PER_MINUTE))
+        .map(|minute| GameLoop::from_seconds(minute as f64 * sc2_model::SECONDS_PER_MINUTE))
         .peekable();
     for cast in casts {
         while let Some(end) = minute_ends.next_if(|end| *end <= cast.at) {

@@ -15,11 +15,13 @@ mod game_time;
 mod library;
 mod live;
 mod live_record;
+mod locks;
 mod minimap;
 mod opening_timings;
 mod opponents;
 mod overlay;
 mod reference;
+mod setting_values;
 mod settings;
 mod speech;
 mod stream;
@@ -44,15 +46,15 @@ fn main() {
             let library = library::start(app.handle(), &data_dir, documents_dir)?;
             let builds_folder = builds::prepare(&data_dir)?;
             let cues = {
-                let store = library.store.lock().map_err(|error| error.to_string())?;
+                let store = library.store()?;
                 Arc::new(cues::CueControl::load(&store)?)
             };
             let overlay = {
-                let store = library.store.lock().map_err(|error| error.to_string())?;
+                let store = library.store()?;
                 overlay::Overlay::start(app.handle(), &store)?
             };
             let stream = {
-                let store = library.store.lock().map_err(|error| error.to_string())?;
+                let store = library.store()?;
                 Arc::new(stream::StreamCard::start(&store)?)
             };
             let live = live::start(

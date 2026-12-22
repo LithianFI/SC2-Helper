@@ -6,6 +6,7 @@
 
 use crate::game_time::{GamePhases, GameTime};
 use crate::library::Library;
+use crate::setting_values::{flag_text, is_flag_on, read_flag};
 use sc2_store::{GameModes, Store, StoreResult};
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -91,23 +92,18 @@ impl Recency {
 
 /// Whether team games count, for the opponent database (filtered in the backend).
 pub fn game_modes(store: &Store) -> StoreResult<GameModes> {
-    let include = store.setting(INCLUDE_TEAM_GAMES_SETTING)?;
-    Ok(if is_on(include.as_deref()) {
+    Ok(if read_flag(store, INCLUDE_TEAM_GAMES_SETTING)? {
         GameModes::WithTeamGames
     } else {
         GameModes::OneVsOneOnly
     })
 }
 
-fn is_on(value: Option<&str>) -> bool {
-    value == Some("true")
-}
-
 #[tauri::command]
 pub fn game_filters(library: State<'_, Library>) -> Result<GameFilters, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let read = |key| store.setting(key).map_err(|error| error.to_string());
-    let include_team_games = is_on(read(INCLUDE_TEAM_GAMES_SETTING)?.as_deref());
+    let include_team_games = is_flag_on(read(INCLUDE_TEAM_GAMES_SETTING)?.as_deref());
     let hidden_matchups = read(HIDDEN_MATCHUPS_SETTING)?
         .map(|value| {
             value
@@ -155,12 +151,8 @@ pub fn set_game_filters(library: State<'_, Library>, filters: GameFilters) -> Re
             "the late game must start after the mid game, which starts after minute 0".to_owned(),
         );
     }
-    let store = library.store.lock().map_err(|error| error.to_string())?;
-    let include = if filters.include_team_games {
-        "true"
-    } else {
-        "false"
-    };
+    let store = library.store()?;
+    let include = flag_text(filters.include_team_games);
     let hidden = filters.hidden_matchups.join(&LIST_SEPARATOR.to_string());
     store
         .set_setting(INCLUDE_TEAM_GAMES_SETTING, include)
@@ -200,7 +192,7 @@ impl LiveAlign {
 
 #[tauri::command]
 pub fn live_align(library: State<'_, Library>) -> Result<LiveAlign, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let value = store
         .setting(LIVE_ALIGN_SETTING)
         .map_err(|error| error.to_string())?;
@@ -209,7 +201,7 @@ pub fn live_align(library: State<'_, Library>) -> Result<LiveAlign, String> {
 
 #[tauri::command]
 pub fn set_live_align(library: State<'_, Library>, align: LiveAlign) -> Result<(), String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(LIVE_ALIGN_SETTING, align.to_setting())
         .map_err(|error| error.to_string())
@@ -224,7 +216,7 @@ fn tilt_streak_from_setting(text: Option<&str>) -> u32 {
 
 #[tauri::command]
 pub fn tilt_streak(library: State<'_, Library>) -> Result<u32, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let value = store
         .setting(TILT_STREAK_SETTING)
         .map_err(|error| error.to_string())?;
@@ -236,7 +228,7 @@ pub fn set_tilt_streak(library: State<'_, Library>, count: u32) -> Result<(), St
     if count > MAX_TILT_STREAK {
         return Err(format!("losses in a row must be 0–{MAX_TILT_STREAK}"));
     }
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(TILT_STREAK_SETTING, &count.to_string())
         .map_err(|error| error.to_string())
@@ -292,7 +284,7 @@ impl FocusGoal {
 
 #[tauri::command]
 pub fn focus_goal(library: State<'_, Library>) -> Result<Option<FocusGoal>, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let value = store
         .setting(FOCUS_GOAL_SETTING)
         .map_err(|error| error.to_string())?;
@@ -306,7 +298,7 @@ pub fn set_focus_goal(library: State<'_, Library>, goal: Option<FocusGoal>) -> R
         goal.validate()?;
     }
     let value = goal.as_ref().map(FocusGoal::to_setting).unwrap_or_default();
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(FOCUS_GOAL_SETTING, &value)
         .map_err(|error| error.to_string())
@@ -391,7 +383,7 @@ fn sort_to_setting(sort: &ListSort) -> String {
 
 #[tauri::command]
 pub fn list_sorts(library: State<'_, Library>) -> Result<ListSorts, String> {
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     let read = |list: SortedList| -> Result<ListSort, String> {
         let value = store
             .setting(list.setting())
@@ -413,7 +405,7 @@ pub fn set_list_sort(
     if !list.is_valid(&sort) {
         return Err(format!("not a way to sort that list: {:?}", sort.key));
     }
-    let store = library.store.lock().map_err(|error| error.to_string())?;
+    let store = library.store()?;
     store
         .set_setting(list.setting(), &sort_to_setting(&sort))
         .map_err(|error| error.to_string())
