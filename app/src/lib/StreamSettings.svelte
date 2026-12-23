@@ -126,6 +126,10 @@
         In OBS, add a Browser Source with this address, then place and size it. The card shows after a 1v1 once its
         replay is saved, unless the next game has already started; the page is empty otherwise.
       </p>
+      <p class="muted hint">
+        Start this app before OBS. If OBS was opened first, refresh the Browser Source (its properties have a
+        refresh button) once the app is running, or no card will show.
+      </p>
     {/if}
     {#if status.problem}<p class="error hint">{status.problem}</p>{/if}
     {#if note}<p class="muted hint">{note}</p>{/if}
