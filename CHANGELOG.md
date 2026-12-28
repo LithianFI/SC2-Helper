@@ -2,7 +2,7 @@
 
 Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-28
 
 ### Added
 - A Record tab for each build on the Builds tab: your wins and losses with it, how each step usually went
@@ -99,6 +99,38 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   and close games get no line.
 - The latest game card's "Best"/"Worst" are now "Went well"/"Cost you", only for figures at least 10 %
   off your usual, and "Cost you" gets ⚠ when it is also worse than three in four pro games.
+
+### Changed
+- The app is a smaller download: the program itself is about 40 % smaller.
+- Steps a few seconds apart are spoken as one cue ("Gate and Gas") instead of a queue of sentences.
+- Steps without their own "say" are spoken in short, as players call them: "Core", "Robo", "Twilight",
+  "Gas", "3 Gates", "Ground Weapons 1".
+- The Builds tab's editor got a refresh: the build's name as an editable title with its matchup, step
+  and spoken counts; steps as a lighter table with a "Spoken as" column showing what each cue says; Unit
+  and Count only when "Replay check columns" is on; the build list stays in view, shows step counts and
+  the map; files that can't be read are reported above the editor.
+- The game page is split into tabs. Summary has the figures, the chance to win's key moments and the fights;
+  click a moment or a fight to open it on Timeline. Timeline puts a larger minimap, with play/pause (Space) and
+  speed, beside one stack of charts on a shared time axis (lanes, chance to win, army value, workers, supply,
+  bank), each reading out its values at the chosen moment; click or drag on any chart to move it. Builds shows
+  both builds side by side, the planned build's times and differences in your own build instead of a separate
+  table, repeats started together as one row ("Zergling ×4"), a rule at each minute, and where the timeline's
+  moment is. Structures and upgrades in the game
+  state are folded away until asked for. The page reopens on the tab you used last.
+
+### Fixed
+- After picking a voice, the note saying it isn't installed or couldn't be switched to shows right away instead
+  of the next time Live opens.
+- Back from a game page on Opponents shows the player you were looking at instead of the top of the list.
+- Benchmarks listed team and free-for-all games' matchups such as "PPvTZ" in the Values table and the Replays
+  matchup filter; both show 1v1s only.
+- Chrono Boost is now recognised in replays from before game build 97563 (most pro replay packs), so Chrono
+  stats, Benchmarks and the start times of trained units are right for those games too. Your games are
+  re-analysed once.
+
+## [0.2.0] - 2026-12-17
+
+### Added
 - The status bar shows import progress ("Importing replays… 1,234 / 7,104"), and games appear in the
   lists while a large import runs instead of all at once at the end.
 - Zerg openings "Hatch first" and "3 Hatch before pool". Most Zerg players used to have no opening tag;
@@ -137,22 +169,6 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   hover it to see which unit fell to which).
 
 ### Changed
-- The app is a smaller download: the program itself is about 40 % smaller.
-- Steps a few seconds apart are spoken as one cue ("Gate and Gas") instead of a queue of sentences.
-- Steps without their own "say" are spoken in short, as players call them: "Core", "Robo", "Twilight",
-  "Gas", "3 Gates", "Ground Weapons 1".
-- The Builds tab's editor got a refresh: the build's name as an editable title with its matchup, step
-  and spoken counts; steps as a lighter table with a "Spoken as" column showing what each cue says; Unit
-  and Count only when "Replay check columns" is on; the build list stays in view, shows step counts and
-  the map; files that can't be read are reported above the editor.
-- The game page is split into tabs. Summary has the figures, the chance to win's key moments and the fights;
-  click a moment or a fight to open it on Timeline. Timeline puts a larger minimap, with play/pause (Space) and
-  speed, beside one stack of charts on a shared time axis (lanes, chance to win, army value, workers, supply,
-  bank), each reading out its values at the chosen moment; click or drag on any chart to move it. Builds shows
-  both builds side by side, the planned build's times and differences in your own build instead of a separate
-  table, repeats started together as one row ("Zergling ×4"), a rule at each minute, and where the timeline's
-  moment is. Structures and upgrades in the game
-  state are folded away until asked for. The page reopens on the tab you used last.
 - Closing the window with unsaved build edits asks first, as switching tabs already did.
 - Importing is about 10× faster on a multi-core PC: replays are read on several threads (all but two).
 - A large import no longer makes the app stutter: progress updates only the status bar, and the game
@@ -166,14 +182,6 @@ Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://kee
   play in (e.g. pro replay packs) are listed as observed games, hidden unless "Show observed games" is on.
 
 ### Fixed
-- After picking a voice, the note saying it isn't installed or couldn't be switched to shows right away instead
-  of the next time Live opens.
-- Back from a game page on Opponents shows the player you were looking at instead of the top of the list.
-- Benchmarks listed team and free-for-all games' matchups such as "PPvTZ" in the Values table and the Replays
-  matchup filter; both show 1v1s only.
-- Chrono Boost is now recognised in replays from before game build 97563 (most pro replay packs), so Chrono
-  stats, Benchmarks and the start times of trained units are right for those games too. Your games are
-  re-analysed once.
 - Games from a non-English StarCraft II client showed the players' race as "Unknown", which broke their
   matchup, filters and benchmarks. Races are now read from each player's starting town hall; your games are
   re-analysed once.
