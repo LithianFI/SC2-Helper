@@ -2986,14 +2986,14 @@ dependencies = [
 
 [[package]]
 name = "sc2-analysis"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "sc2-model",
 ]
 
 [[package]]
 name = "sc2-helper-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "gtk",
  "libloading 0.8.9",
@@ -3014,7 +3014,7 @@ dependencies = [
 
 [[package]]
 name = "sc2-library"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "notify",
  "sc2-analysis",
@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "sc2-live"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "sc2-model",
  "serde",
@@ -3036,11 +3036,11 @@ dependencies = [
 
 [[package]]
 name = "sc2-model"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "sc2-obs"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -3051,7 +3051,7 @@ dependencies = [
 
 [[package]]
 name = "sc2-parse"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "s2protocol",
  "sc2-model",
@@ -3061,7 +3061,7 @@ dependencies = [
 
 [[package]]
 name = "sc2-store"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "rusqlite",
  "sc2-analysis",
