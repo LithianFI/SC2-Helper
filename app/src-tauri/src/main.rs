@@ -21,6 +21,7 @@ mod live;
 mod live_record;
 mod locks;
 mod minimap;
+mod obs;
 mod opening_timings;
 mod opponents;
 mod overlay;
@@ -62,6 +63,10 @@ fn main() {
                 let store = library.store()?;
                 Arc::new(stream::StreamCard::start(&store)?)
             };
+            let obs = {
+                let store = library.store()?;
+                obs::ObsLink::start(&store, library::database_path(&data_dir))?
+            };
             let live = live::start(
                 app.handle(),
                 live::LiveSetup {
@@ -70,6 +75,8 @@ fn main() {
                     cues: Arc::clone(&cues),
                     builds_dir: builds_folder.0.clone(),
                     overlay: Arc::clone(&overlay),
+                    obs: Arc::clone(&obs),
+                    stream: Arc::clone(&stream),
                 },
             );
             app.manage(library);
@@ -78,6 +85,7 @@ fn main() {
             app.manage(cues);
             app.manage(overlay);
             app.manage(stream);
+            app.manage(obs);
             Ok(())
         })
         .manage(close_guard::UnsavedEdits::default())
@@ -144,6 +152,12 @@ fn main() {
             stream::stream_status,
             stream::set_stream_settings,
             stream::show_stream_card,
+            stream::set_stream_session,
+            obs::obs_status,
+            obs::set_obs_settings,
+            obs::obs_scene_names,
+            obs::game_recording,
+            obs::open_game_recording,
             export::save_export,
             accounts::list_accounts,
             accounts::set_account_included,

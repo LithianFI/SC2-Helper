@@ -14,11 +14,17 @@ sc2-analysis.workspace = true
 sc2-store.workspace = true
 sc2-library.workspace = true
 sc2-live.workspace = true
+sc2-obs.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 serde.workspace = true
+# JSON for the stream pages, whose names and build steps need proper escaping.
+serde_json.workspace = true
 tts.workspace = true
 tiny_http.workspace = true
+
+[dev-dependencies]
+sc2-obs = { workspace = true, features = ["fake"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk.workspace = true

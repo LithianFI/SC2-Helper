@@ -1014,10 +1014,26 @@ export interface StreamSettings {
   showsFigures: boolean;
   showsWentWell: boolean;
   showsCostYou: boolean;
+  /** The session score page (`/session`). */
+  isSessionEnabled: boolean;
+  showsSessionMmr: boolean;
+  showsSessionStreak: boolean;
+  /** The opponent card page (`/opponent`). */
+  isOpponentEnabled: boolean;
+  /** The build panel page (`/build`). */
+  isBuildEnabled: boolean;
+}
+export interface StreamSessionSummary {
+  wins: number;
+  losses: number;
+  lastEndedUnix: number;
+  /** Rating going into the newest 1v1 against the session's first; needs two. */
+  mmrChange: number | null;
+  streak: { isWin: boolean; count: number } | null;
 }
 export interface StreamStatus {
   settings: StreamSettings;
-  /** The page OBS loads, while the server runs. */
+  /** The server's address while it runs; each page is a path under it. */
   address: string | null;
   /** Why the server isn't running although the card is on. */
   problem: string | null;
@@ -1027,9 +1043,45 @@ export const streamStatus = () => invoke<StreamStatus>("stream_status");
 export const setStreamSettings = (settings: StreamSettings) =>
   invoke<StreamStatus>("set_stream_settings", { settings });
 /** Whether it was shown: not while off, nor (outside a test) while a game is loading or played. */
+export const setStreamSession = (session: StreamSessionSummary | null) =>
+  invoke<void>("set_stream_session", { session });
 export const showStreamCard = (png: Uint8Array, isTest: boolean) =>
   // As a plain array: invoke sends arguments as JSON, which has no byte arrays.
   invoke<boolean>("show_stream_card", { png: Array.from(png), isTest });
+export interface ObsSettings {
+  isEnabled: boolean;
+  host: string;
+  port: number;
+  password: string;
+  /** Empty: don't switch for that moment. */
+  outOfGameScene: string;
+  inGameScene: string;
+  /** Empty: the in-game scene. */
+  loadingScene: string;
+  /** How long a game that ended stays on stream. */
+  holdSeconds: number;
+  switchesForReplays: boolean;
+  /** Record each played game, from its loading screen until the hold after it ends. */
+  recordsGames: boolean;
+}
+export interface ObsConnection {
+  isConnected: boolean;
+  /** The last thing that went wrong, until something works again. */
+  problem: string | null;
+}
+export interface ObsStatus {
+  settings: ObsSettings;
+  connection: ObsConnection;
+}
+export const obsStatus = () => invoke<ObsStatus>("obs_status");
+export const setObsSettings = (settings: ObsSettings) => invoke<ObsStatus>("set_obs_settings", { settings });
+/** Connects with these settings, saved or not, and lists OBS's scenes. */
+export const obsSceneNames = (settings: ObsSettings) => invoke<string[]>("obs_scene_names", { settings });
+/** The file name of the OBS recording this app made of the game, if it's still there. */
+export const gameRecording = (endedAtUnix: number, durationSeconds: number) =>
+  invoke<string | null>("game_recording", { endedAtUnix, durationSeconds });
+export const openGameRecording = (endedAtUnix: number, durationSeconds: number) =>
+  invoke<void>("open_game_recording", { endedAtUnix, durationSeconds });
 /** In the overlay window: it is being shown, so builds may have changed since it last was. */
 export const onOverlayShown = (handler: (previewMatchup: string | null) => void): Promise<UnlistenFn> =>
   listen<{ previewMatchup: string | null }>("overlay-shown", (event) => handler(event.payload.previewMatchup));

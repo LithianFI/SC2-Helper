@@ -5,8 +5,10 @@ use crate::accounts::SharedFolders;
 use crate::cues::{Announcer, CUE_SETTINGS_CHANGED_EVENT, CueControl, LoadedBuild};
 use crate::live_record::BuildRecorder;
 use crate::locks::lock_recovering;
+use crate::obs::ObsLink;
 use crate::opponents::{OpponentRow, opponent_row};
 use crate::overlay::Overlay;
+use crate::stream::StreamCard;
 use sc2_live::{ClientApi, GamePhase, LiveError, LiveGame, LiveState};
 use sc2_model::ToonHandle;
 use sc2_store::{LiveBuild, Store};
@@ -68,6 +70,8 @@ pub struct LiveSetup {
     pub cues: Arc<CueControl>,
     pub builds_dir: PathBuf,
     pub overlay: Arc<Overlay>,
+    pub obs: Arc<ObsLink>,
+    pub stream: Arc<StreamCard>,
 }
 
 pub fn start(app: &AppHandle, setup: LiveSetup) -> SharedLiveView {
@@ -118,6 +122,9 @@ impl Poller {
         };
         loop {
             let view = self.poll_once(&mut session);
+            self.setup
+                .stream
+                .observe_live(&view, session.announcer.build());
             self.publish(view);
             std::thread::sleep(POLL_INTERVAL);
         }
@@ -141,6 +148,7 @@ impl Poller {
             Err(_) => {}
         }
         self.setup.overlay.set_in_game(game.is_some_and(is_played));
+        self.setup.obs.observe(&state);
         let build_id = session.announcer.build_id();
         if let Some(record) = session.recorder.observe(game, build_id, now_unix()) {
             save_live_build(store, &record);
@@ -252,7 +260,7 @@ fn save_live_build(store: Option<&Store>, record: &LiveBuild) {
     }
 }
 
-fn now_unix() -> i64 {
+pub fn now_unix() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs() as i64)

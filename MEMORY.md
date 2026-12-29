@@ -8,8 +8,8 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
 - Rust workspace `crates/`: `sc2-model`, `sc2-parse` (only `s2protocol` user), `sc2-analysis`, `sc2-store` (SQLite,
   summaries only), `sc2-library` (discovery incl. Wine/Proton, import, watcher), `sc2-live` (Client API, builds).
   Tauri 2 + Svelte 5/TS (pnpm) in `app/`. Pins: Tauri 2.x, TypeScript 6 (svelte-check lacks TS 7).
-- Checks: `cargo test -q`, `cargo clippy -q --all-targets`, `cargo fmt --check` (clean), `pnpm check`. No serde_json
-  in the app crate. CI `checks.yml` runs them on Windows (clippy `-D warnings`). Dev profile optimises deps
+- Checks: `cargo test -q`, `cargo clippy -q --all-targets`, `cargo fmt --check` (clean), `pnpm check`. serde_json
+  in the app crate only for the stream pages' JSON (user, 0.4.0). CI `checks.yml` runs them on Windows (clippy `-D warnings`). Dev profile optimises deps
   (~6x faster parsing); release has no `panic = "abort"` (import catches panics). Frontend has no formatter:
   don't run `npx prettier` (it fetched one and reformatted api.ts).
 - `CHANGELOG.md` (Keep a Changelog, user-facing wording): add each change under `[Unreleased]` as made (user).
@@ -46,13 +46,24 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
   the 2026-12-21 compare; more data barely helps). Bump `FEATURE_VERSION` on input changes and regenerate with
   `--example train_win_model -- --write`. Swings before 3:00 dropped (early noise).
 
-## Overlay (`overlay.rs`) and stream card (`stream.rs`)
+## Overlay (`overlay.rs`) and stream pages (`stream.rs`, `stream/`)
 - Overlay only while a game (not replay) runs, plus 6 s Preview. Linux: `libgtk-layer-shell.so.0` via
   `libloading`, GTK on the main thread; missing lib → always-on-top. First show needs a configure after map
   (`linux.rs`). Verified on KDE Wayland/gamescope; Windows untested. Closing the main window quits.
 - Stream card off by default (no port while off). `tiny_http` on 127.0.0.1:`stream.port` (47119); own Host only,
   GET only. Main window draws the PNG. Sent for a new played 1v1 ended ≤10 min ago (never the first recap at app
   start), not while Live is loading/playing. Restart on a just-freed port retries 1 s.
+- Pages `/` card, `/session`, `/opponent`, `/build` (+ `.json`), each its own switch; server runs while any is on,
+  off pages 404. Settings live in `Feeds` (read by the server thread). Session summary pushed by App.svelte
+  (`streamSessionSummary`); opponent/build from the poller's `observe_live`. Pages render via textContent only.
+
+- OBS scenes (`obs.rs`, crate `sc2-obs`: obs-websocket v5, tungstenite, sync): own thread, off by default, no
+  connection while off. Switches only when the wanted scene changes; first state after start/enable never switches;
+  hold after a game ends. Password stored plain in settings, redacted from Debug. Recording: starts at loading,
+  stops after the hold; never stops a recording OBS already had (declined). `recordings` table matched like
+  `live_builds`; game page "Open recording" looks the path up by end time + length (never takes a path from the
+  UI), video extensions only, opened via xdg-open/explorer/open. Tests use `sc2-obs` feature `fake` (FakeObs).
+  0.4.0 stream features: each optional, default off (user). No chat commands (user).
 
 ## Library, accounts, opponents
 - "Me" = toon handle (profile folder above `Replays/`). Own folders: Documents + usual places + Wine/Proton +

@@ -1,0 +1,123 @@
+<!doctype html>
+<!-- The build panel for an OBS Browser Source: the step being done and the next few, while a game is
+     played with a build. Restyle with the Browser Source's Custom CSS, e.g. `:root { --font-size: 18px; }`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SC2 Helper build</title>
+    <style>
+      :root {
+        --text: #ffffff;
+        --muted: #c5cbd6;
+        --current: #ffd866;
+        --panel: rgba(10, 14, 22, 0.7);
+        --font: "Segoe UI", "Noto Sans", system-ui, sans-serif;
+        --font-size: 20px;
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+        font-family: var(--font);
+        color: var(--text);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      }
+      .panel {
+        display: inline-block;
+        padding: 0.5em 0.9em;
+        border-radius: 0.5em;
+        background: var(--panel);
+        font-size: var(--font-size);
+        opacity: 0;
+        transition: opacity 300ms ease;
+      }
+      .panel.shown {
+        opacity: 1;
+      }
+      .name {
+        font-size: 0.75em;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        margin-bottom: 0.3em;
+      }
+      .step {
+        display: flex;
+        gap: 0.7em;
+        line-height: 1.5;
+      }
+      .time,
+      .supply {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        min-width: 2.6em;
+      }
+      .supply {
+        min-width: 1.6em;
+        text-align: right;
+      }
+      .step.current {
+        color: var(--current);
+        font-weight: 700;
+      }
+      .step.current .time,
+      .step.current .supply {
+        color: var(--current);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel" id="panel">
+      <div class="name" id="name"></div>
+      <div id="steps"></div>
+    </div>
+    <script>
+      const POLL_MS = 1000;
+      const element = (id) => document.getElementById(id);
+
+      function cell(className, text) {
+        const span = document.createElement("span");
+        span.className = className;
+        span.textContent = text;
+        return span;
+      }
+
+      function stepRow(step) {
+        const row = document.createElement("div");
+        row.className = step.isCurrent ? "step current" : "step";
+        row.append(
+          cell("time", step.time),
+          cell("supply", step.supply === null ? "" : String(step.supply)),
+          cell("text", step.text),
+        );
+        return row;
+      }
+
+      function render(build) {
+        const panel = element("panel");
+        if (!build.isShown) {
+          panel.classList.remove("shown");
+          return;
+        }
+        element("name").textContent = build.name;
+        element("steps").replaceChildren(...build.steps.map(stepRow));
+        panel.classList.add("shown");
+      }
+
+      async function poll() {
+        try {
+          const response = await fetch("/build.json", { cache: "no-store" });
+          if (!response.ok) throw new Error(String(response.status));
+          render(await response.json());
+        } catch {
+          // The app is closed or the page is off: show nothing, and nothing that looks like an error.
+          element("panel").classList.remove("shown");
+        }
+      }
+
+      poll();
+      setInterval(poll, POLL_MS);
+    </script>
+  </body>
+</html>

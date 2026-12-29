@@ -4,7 +4,7 @@ use rusqlite::Connection;
 /// Add a step here when the schema changes.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
-    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14,
+    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15,
 ];
 
 #[cfg(test)]
@@ -264,6 +264,17 @@ CREATE TABLE game_builds_v14 (
 INSERT INTO game_builds_v14 (game_key, build_id) SELECT game_key, build_id FROM game_builds;
 DROP TABLE game_builds;
 ALTER TABLE game_builds_v14 RENAME TO game_builds;
+";
+
+/// OBS recordings the app made of live games, matched to replays like `live_builds`.
+const SCHEMA_V15: &str = "
+CREATE TABLE recordings (
+    path             TEXT NOT NULL,
+    started_at_unix  INTEGER NOT NULL,
+    ended_at_unix    INTEGER NOT NULL,
+    duration_seconds REAL NOT NULL
+);
+CREATE INDEX recordings_by_time ON recordings (ended_at_unix);
 ";
 
 /// Runs the steps the database has not had, in one transaction so a failing step leaves

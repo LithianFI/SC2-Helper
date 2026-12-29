@@ -326,6 +326,10 @@ impl Announcer {
     }
 
     /// The build loaded for the game on screen, if any.
+    pub fn build(&self) -> Option<&BuildOrder> {
+        self.build.as_ref()
+    }
+
     pub fn build_id(&self) -> Option<&str> {
         self.build.as_ref().map(|build| build.id.as_str())
     }

@@ -16,6 +16,7 @@
     storedId,
     setGameFilters,
     setListSort,
+    setStreamSession,
     setTiltStreak,
     setWorkerTargets,
     workerTargets as loadWorkerTargets,
@@ -51,7 +52,7 @@
   import { streamNewGame } from "./lib/streamTrigger";
   import { benchmarkLookup } from "./lib/trends";
   import RecentPage from "./lib/RecentPage.svelte";
-  import { DEFAULT_TILT_STREAK, latestSession } from "./lib/session";
+  import { DEFAULT_TILT_STREAK, latestSession, streamSessionSummary } from "./lib/session";
 
   const ALL_MATCHUPS = "all";
   const ALL_OPENINGS = "all";
@@ -163,6 +164,12 @@
   $effect(() => {
     // Nowhere on screen to show a failure: the stream simply gets no card.
     streamNewGame(recap, Date.now() / 1000).catch((error) => console.error("stream card failed:", error));
+  });
+  $effect(() => {
+    // Kept current whether or not the session page is on, so turning it on shows the score at once.
+    setStreamSession(streamSessionSummary(includedWholeGames)).catch((error) =>
+      console.error("stream session failed:", error),
+    );
   });
   let tiltStreak = $state(DEFAULT_TILT_STREAK);
   /** Ticks so a session stops counting as ongoing while the app sits open. */

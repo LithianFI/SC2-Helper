@@ -1,6 +1,6 @@
 // The latest playing session: games played close together, how they went, and a nudge to take a
 // break after a losing streak.
-import type { GameRow } from "./api";
+import type { GameRow, StreamSessionSummary } from "./api";
 import { RECAP_MIN_GAMES, cardFigures } from "./recap";
 import { average, compare, difference, type Comparison, type TrendMetric } from "./trends";
 
@@ -79,6 +79,23 @@ export function latestSession(games: GameRow[], nowUnix: number, tiltStreak: num
     figures: FIGURES.flatMap(({ label, metric, unit }) => figure(label, metric, unit, session, baseline)),
     shouldSuggestBreak:
       isOngoing && tiltStreak > 0 && streak?.result === "Loss" && streak.count >= tiltStreak,
+  };
+}
+
+/** The latest session in short, for the stream's session page; null without played games. The app
+ * decides when it's over (`SESSION_GAP_SECONDS`, mirrored there). */
+export function streamSessionSummary(games: GameRow[]): StreamSessionSummary | null {
+  const played = games.filter((game) => game.kind === "played");
+  if (played.length === 0) return null;
+  const session = played.slice(0, sessionLength(played));
+  const rated = session.filter((game) => game.mmr !== null);
+  const streak = currentStreak(session);
+  return {
+    wins: session.filter((game) => game.result === "Win").length,
+    losses: session.filter((game) => game.result === "Loss").length,
+    lastEndedUnix: session[0].endedAtUnix,
+    mmrChange: rated.length >= 2 ? (rated[0].mmr ?? 0) - (rated[rated.length - 1].mmr ?? 0) : null,
+    streak: streak && { isWin: streak.result === "Win", count: streak.count },
   };
 }
 

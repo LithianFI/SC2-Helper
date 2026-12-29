@@ -5,6 +5,7 @@ mod minutes;
 mod opening_builds;
 mod opponents;
 mod planned_builds;
+mod recordings;
 mod save;
 mod schema;
 mod summaries;
@@ -17,6 +18,7 @@ use std::path::{Path, PathBuf};
 pub use opening_builds::{OpeningGame, OpeningQuery};
 pub use opponents::{GameModes, OpponentGame, OpponentSummary};
 pub use planned_builds::{BuildGame, LiveBuild, PlannedBuild};
+pub use recordings::Recording;
 pub use rusqlite::Error as StoreError;
 
 /// How long a write waits for another connection's write to finish.

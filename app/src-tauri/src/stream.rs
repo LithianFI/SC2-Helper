@@ -1,12 +1,17 @@
-//! The post-game card on stream: a small page on 127.0.0.1 that OBS (or any streaming app) adds as a
-//! Browser Source. The main window draws the card as PNG and hands it over; this only stores it and
-//! serves it for a set time. Off by default, and while off no server runs and no port is open.
+//! Pages on stream, served on 127.0.0.1 for OBS (or any streaming app) to add as Browser Sources:
+//! the post-game card (the main window draws it as PNG and hands it over; this stores it and serves
+//! it for a set time), the session's score, the opponent while a game loads, and the build being
+//! played. Each is off by default; while all are off no server runs and no port is open.
+
+mod feeds;
 
 use crate::export::PNG_SIGNATURE;
 use crate::library::Library;
-use crate::live::{LiveView, SharedLiveView};
+use crate::live::{LiveView, SharedLiveView, now_unix};
 use crate::locks::lock_recovering;
 use crate::setting_values::{flag_text, is_flag_on};
+use feeds::{SessionParts, SessionSummary, StreamBuild, build_json, opponent_json, session_json};
+use sc2_live::BuildOrder;
 use sc2_store::{Store, StoreResult};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,6 +29,11 @@ const SHOW_MMR_SETTING: &str = "stream.show_mmr";
 const SHOW_FIGURES_SETTING: &str = "stream.show_figures";
 const SHOW_WENT_WELL_SETTING: &str = "stream.show_went_well";
 const SHOW_COST_YOU_SETTING: &str = "stream.show_cost_you";
+const SESSION_ENABLED_SETTING: &str = "stream.session_enabled";
+const SESSION_SHOW_MMR_SETTING: &str = "stream.session_show_mmr";
+const SESSION_SHOW_STREAK_SETTING: &str = "stream.session_show_streak";
+const OPPONENT_ENABLED_SETTING: &str = "stream.opponent_enabled";
+const BUILD_ENABLED_SETTING: &str = "stream.build_enabled";
 /// Near SC2's 6119 to be easy to remember, but not used by it.
 const DEFAULT_PORT: u16 = 47119;
 const MIN_PORT: u16 = 1024;
@@ -32,6 +42,9 @@ const MIN_SECONDS: u32 = 5;
 const MAX_SECONDS: u32 = 120;
 const LOCAL_ADDRESS: &str = "127.0.0.1";
 const PAGE: &str = include_str!("stream_page.html");
+const SESSION_PAGE: &str = include_str!("stream/session_page.html");
+const OPPONENT_PAGE: &str = include_str!("stream/opponent_page.html");
+const BUILD_PAGE: &str = include_str!("stream/build_page.html");
 /// A stopped server's listener closes on tiny_http's own thread a moment later, so a restart on the
 /// same port retries for this long before calling it taken.
 const PORT_RELEASE_WAIT: Duration = Duration::from_secs(1);
@@ -40,6 +53,7 @@ const PORT_RETRY_INTERVAL: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamSettings {
+    /// The post-game card is on.
     pub is_enabled: bool,
     pub port: u16,
     /// How long a card shows.
@@ -49,6 +63,11 @@ pub struct StreamSettings {
     pub shows_figures: bool,
     pub shows_went_well: bool,
     pub shows_cost_you: bool,
+    pub is_session_enabled: bool,
+    pub shows_session_mmr: bool,
+    pub shows_session_streak: bool,
+    pub is_opponent_enabled: bool,
+    pub is_build_enabled: bool,
 }
 
 impl Default for StreamSettings {
@@ -62,6 +81,11 @@ impl Default for StreamSettings {
             shows_figures: true,
             shows_went_well: true,
             shows_cost_you: true,
+            is_session_enabled: false,
+            shows_session_mmr: true,
+            shows_session_streak: true,
+            is_opponent_enabled: false,
+            is_build_enabled: false,
         }
     }
 }
@@ -86,10 +110,15 @@ impl StreamSettings {
             shows_figures: flag(SHOW_FIGURES_SETTING, defaults.shows_figures),
             shows_went_well: flag(SHOW_WENT_WELL_SETTING, defaults.shows_went_well),
             shows_cost_you: flag(SHOW_COST_YOU_SETTING, defaults.shows_cost_you),
+            is_session_enabled: flag(SESSION_ENABLED_SETTING, defaults.is_session_enabled),
+            shows_session_mmr: flag(SESSION_SHOW_MMR_SETTING, defaults.shows_session_mmr),
+            shows_session_streak: flag(SESSION_SHOW_STREAK_SETTING, defaults.shows_session_streak),
+            is_opponent_enabled: flag(OPPONENT_ENABLED_SETTING, defaults.is_opponent_enabled),
+            is_build_enabled: flag(BUILD_ENABLED_SETTING, defaults.is_build_enabled),
         }
     }
 
-    fn to_values(&self) -> [(&'static str, String); 8] {
+    fn to_values(&self) -> [(&'static str, String); 13] {
         let flag = |value: bool| flag_text(value).to_owned();
         [
             (ENABLED_SETTING, flag(self.is_enabled)),
@@ -100,7 +129,40 @@ impl StreamSettings {
             (SHOW_FIGURES_SETTING, flag(self.shows_figures)),
             (SHOW_WENT_WELL_SETTING, flag(self.shows_went_well)),
             (SHOW_COST_YOU_SETTING, flag(self.shows_cost_you)),
+            (SESSION_ENABLED_SETTING, flag(self.is_session_enabled)),
+            (SESSION_SHOW_MMR_SETTING, flag(self.shows_session_mmr)),
+            (SESSION_SHOW_STREAK_SETTING, flag(self.shows_session_streak)),
+            (OPPONENT_ENABLED_SETTING, flag(self.is_opponent_enabled)),
+            (BUILD_ENABLED_SETTING, flag(self.is_build_enabled)),
         ]
+    }
+
+    fn is_page_on(&self, page: StreamPage) -> bool {
+        match page {
+            StreamPage::Card => self.is_enabled,
+            StreamPage::Session => self.is_session_enabled,
+            StreamPage::Opponent => self.is_opponent_enabled,
+            StreamPage::Build => self.is_build_enabled,
+        }
+    }
+
+    /// The server runs while any page is on.
+    fn needs_server(&self) -> bool {
+        StreamPage::ALL.iter().any(|page| self.is_page_on(*page))
+    }
+
+    fn turn_pages_off(&mut self) {
+        self.is_enabled = false;
+        self.is_session_enabled = false;
+        self.is_opponent_enabled = false;
+        self.is_build_enabled = false;
+    }
+
+    fn session_parts(&self) -> SessionParts {
+        SessionParts {
+            shows_mmr: self.shows_session_mmr,
+            shows_streak: self.shows_session_streak,
+        }
     }
 
     fn validate(&self) -> Result<(), String> {
@@ -139,7 +201,7 @@ impl StreamSettings {
 #[serde(rename_all = "camelCase")]
 pub struct StreamStatus {
     pub settings: StreamSettings,
-    /// The page OBS loads, while the server runs.
+    /// The server's address while it runs; each page is a path under it.
     pub address: Option<String>,
     /// Why the server isn't running although the card is on (e.g. the port is taken at start).
     pub problem: Option<String>,
@@ -176,7 +238,52 @@ impl CardSlot {
     }
 }
 
-type SharedCard = Arc<Mutex<CardSlot>>;
+/// The game on screen and the build loaded for it, as the live poller last saw them.
+#[derive(Debug, Default)]
+struct LiveFeed {
+    view: Option<LiveView>,
+    build: Option<StreamBuild>,
+}
+
+/// Everything the server thread reads: which pages are on, and what they show.
+#[derive(Debug, Default)]
+struct Feeds {
+    settings: Mutex<StreamSettings>,
+    card: Mutex<CardSlot>,
+    session: Mutex<Option<SessionSummary>>,
+    live: Mutex<LiveFeed>,
+}
+
+impl Feeds {
+    fn is_page_on(&self, page: StreamPage) -> bool {
+        lock_recovering(&self.settings).is_page_on(page)
+    }
+
+    fn data_json(&self, page: StreamPage) -> String {
+        let json = match page {
+            StreamPage::Card => return lock_recovering(&self.card).state_json(Instant::now()),
+            StreamPage::Session => {
+                let parts = lock_recovering(&self.settings).session_parts();
+                let session = lock_recovering(&self.session);
+                serde_json::to_string(&session_json(session.as_ref(), parts, now_unix()))
+            }
+            StreamPage::Opponent => {
+                let live = lock_recovering(&self.live);
+                let view = live.view.as_ref().unwrap_or(&LiveView::Offline);
+                serde_json::to_string(&opponent_json(view))
+            }
+            StreamPage::Build => {
+                let live = lock_recovering(&self.live);
+                let view = live.view.as_ref().unwrap_or(&LiveView::Offline);
+                serde_json::to_string(&build_json(view, live.build.as_ref()))
+            }
+        };
+        json.unwrap_or_else(|error| {
+            eprintln!("stream page data: {error}");
+            "{}".to_owned()
+        })
+    }
+}
 
 /// The HTTP server on its own thread. Dropping the last `Server` closes the port.
 struct RunningServer {
@@ -188,7 +295,7 @@ struct RunningServer {
 
 impl RunningServer {
     /// `wait_for_port`: how long to retry while the port is still held, e.g. by a server just stopped.
-    fn start(port: u16, card: SharedCard, wait_for_port: Duration) -> Result<Self, String> {
+    fn start(port: u16, feeds: Arc<Feeds>, wait_for_port: Duration) -> Result<Self, String> {
         let server = bind(port, wait_for_port).map(Arc::new)?;
         // The bound port, which differs when asked for 0 (any free port).
         let port = server
@@ -201,7 +308,7 @@ impl RunningServer {
             let is_stopping = Arc::clone(&is_stopping);
             std::thread::Builder::new()
                 .name("stream-card".to_owned())
-                .spawn(move || serve(&server, port, &card, &is_stopping))
+                .spawn(move || serve(&server, port, &feeds, &is_stopping))
                 .map_err(|error| format!("could not start the stream card server: {error}"))?
         };
         Ok(Self {
@@ -236,10 +343,10 @@ fn bind(port: u16, wait_for_port: Duration) -> Result<Server, String> {
     }
 }
 
-fn serve(server: &Server, port: u16, card: &SharedCard, is_stopping: &AtomicBool) {
+fn serve(server: &Server, port: u16, feeds: &Feeds, is_stopping: &AtomicBool) {
     loop {
         match server.recv() {
-            Ok(request) => respond(request, port, card),
+            Ok(request) => respond(request, port, feeds),
             Err(_) if is_stopping.load(Ordering::Relaxed) => return,
             Err(error) => eprintln!("stream card server: {error}"),
         }
@@ -247,10 +354,32 @@ fn serve(server: &Server, port: u16, card: &SharedCard, is_stopping: &AtomicBool
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Route {
-    Page,
-    State,
+enum StreamPage {
     Card,
+    Session,
+    Opponent,
+    Build,
+}
+
+impl StreamPage {
+    const ALL: [Self; 4] = [Self::Card, Self::Session, Self::Opponent, Self::Build];
+
+    fn html(self) -> &'static str {
+        match self {
+            Self::Card => PAGE,
+            Self::Session => SESSION_PAGE,
+            Self::Opponent => OPPONENT_PAGE,
+            Self::Build => BUILD_PAGE,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Route {
+    Page(StreamPage),
+    /// What the page shows now, as JSON.
+    Data(StreamPage),
+    CardImage,
     NotFound,
     MethodNotAllowed,
     /// Another site reaching 127.0.0.1 through its own name (DNS rebinding).
@@ -267,9 +396,15 @@ fn route(method: &Method, url: &str, host: Option<&str>, port: u16) -> Route {
     // The page adds "?s=N" to the card so OBS never shows a cached one.
     let path = url.split_once('?').map_or(url, |(path, _)| path);
     match path {
-        "/" => Route::Page,
-        "/state" => Route::State,
-        "/card.png" => Route::Card,
+        "/" => Route::Page(StreamPage::Card),
+        "/state" => Route::Data(StreamPage::Card),
+        "/card.png" => Route::CardImage,
+        "/session" => Route::Page(StreamPage::Session),
+        "/session.json" => Route::Data(StreamPage::Session),
+        "/opponent" => Route::Page(StreamPage::Opponent),
+        "/opponent.json" => Route::Data(StreamPage::Opponent),
+        "/build" => Route::Page(StreamPage::Build),
+        "/build.json" => Route::Data(StreamPage::Build),
         _ => Route::NotFound,
     }
 }
@@ -279,20 +414,32 @@ fn is_own_host(host: &str, port: u16) -> bool {
     host == format!("{LOCAL_ADDRESS}:{port}") || host == format!("localhost:{port}")
 }
 
-fn respond(request: Request, port: u16, card: &SharedCard) {
+/// The page a route belongs to, if any.
+fn page_of(route: Route) -> Option<StreamPage> {
+    match route {
+        Route::Page(page) | Route::Data(page) => Some(page),
+        Route::CardImage => Some(StreamPage::Card),
+        _ => None,
+    }
+}
+
+fn respond(request: Request, port: u16, feeds: &Feeds) {
     let host = request
         .headers()
         .iter()
         .find(|header| header.field.equiv("Host"))
         .map(|header| header.value.as_str().to_owned());
     let route = route(request.method(), request.url(), host.as_deref(), port);
+    let is_off = page_of(route).is_some_and(|page| !feeds.is_page_on(page));
     let (status, content_type, body): (u16, &str, Vec<u8>) = match route {
-        Route::Page => (200, "text/html; charset=utf-8", PAGE.into()),
-        Route::State => {
-            let json = lock_recovering(card).state_json(Instant::now());
-            (200, "application/json", json.into_bytes())
-        }
-        Route::Card => match lock_recovering(card).png.clone() {
+        _ if is_off => (
+            404,
+            "text/plain",
+            b"this page is off in SC2 Helper".to_vec(),
+        ),
+        Route::Page(page) => (200, "text/html; charset=utf-8", page.html().into()),
+        Route::Data(page) => (200, "application/json", feeds.data_json(page).into_bytes()),
+        Route::CardImage => match lock_recovering(&feeds.card).png.clone() {
             Some(png) => (200, "image/png", png.to_vec()),
             None => (404, "text/plain", b"no card yet".to_vec()),
         },
@@ -315,25 +462,29 @@ fn header(name: &str, value: &str) -> Header {
 }
 
 struct StreamState {
-    settings: StreamSettings,
     server: Option<RunningServer>,
     problem: Option<String>,
 }
 
-/// Tauri state: the settings, the server while it runs, and the card it serves.
+/// Tauri state: the server while it runs, and what its pages show (with the settings).
 pub struct StreamCard {
     state: Mutex<StreamState>,
-    card: SharedCard,
+    feeds: Arc<Feeds>,
 }
 
 impl StreamCard {
-    /// Starts the server when the card was left on. A taken port leaves it off for this run,
-    /// with the reason shown in Settings; the saved choice stays on.
+    /// Starts the server when a page was left on. A taken port leaves it off for this run,
+    /// with the reason shown in Settings; the saved choices stay on.
     pub fn start(store: &Store) -> StoreResult<Self> {
         let settings = StreamSettings::load(store)?;
-        let card = SharedCard::default();
-        let (server, problem) = if settings.is_enabled {
-            match RunningServer::start(settings.port, Arc::clone(&card), Duration::ZERO) {
+        let needs_server = settings.needs_server();
+        let port = settings.port;
+        let feeds = Arc::new(Feeds {
+            settings: Mutex::new(settings),
+            ..Feeds::default()
+        });
+        let (server, problem) = if needs_server {
+            match RunningServer::start(port, Arc::clone(&feeds), Duration::ZERO) {
                 Ok(server) => (Some(server), None),
                 Err(error) => (None, Some(error)),
             }
@@ -341,19 +492,19 @@ impl StreamCard {
             (None, None)
         };
         Ok(Self {
-            state: Mutex::new(StreamState {
-                settings,
-                server,
-                problem,
-            }),
-            card,
+            state: Mutex::new(StreamState { server, problem }),
+            feeds,
         })
+    }
+
+    fn settings(&self) -> StreamSettings {
+        lock_recovering(&self.feeds.settings).clone()
     }
 
     fn status(&self) -> StreamStatus {
         let state = lock_recovering(&self.state);
         StreamStatus {
-            settings: state.settings.clone(),
+            settings: self.settings(),
             address: state
                 .server
                 .as_ref()
@@ -362,12 +513,12 @@ impl StreamCard {
         }
     }
 
-    /// Starts, stops or moves the server to match `settings`. On a failure the card is left off.
+    /// Starts, stops or moves the server to match `settings`. On a failure every page is left off.
     fn apply(&self, settings: StreamSettings) -> Result<(), String> {
         let mut state = lock_recovering(&self.state);
         let running_port = state.server.as_ref().map(|server| server.port);
-        let wanted_port = settings.is_enabled.then_some(settings.port);
-        state.settings = settings;
+        let wanted_port = settings.needs_server().then_some(settings.port);
+        *lock_recovering(&self.feeds.settings) = settings;
         state.problem = None;
         if running_port == wanted_port {
             return Ok(());
@@ -381,27 +532,39 @@ impl StreamCard {
         let Some(port) = wanted_port else {
             return Ok(());
         };
-        match RunningServer::start(port, Arc::clone(&self.card), wait_for_port) {
+        match RunningServer::start(port, Arc::clone(&self.feeds), wait_for_port) {
             Ok(server) => {
                 state.server = Some(server);
                 Ok(())
             }
             Err(error) => {
-                state.settings.is_enabled = false;
+                lock_recovering(&self.feeds.settings).turn_pages_off();
                 Err(error)
             }
         }
     }
 
-    /// Whether the card was taken: not while the feature is off.
+    /// Whether the card was taken: not while the card is off.
     fn show(&self, png: Vec<u8>) -> bool {
         let state = lock_recovering(&self.state);
-        if state.server.is_none() {
+        let settings = self.settings();
+        if state.server.is_none() || !settings.is_enabled {
             return false;
         }
-        let duration = Duration::from_secs(u64::from(state.settings.seconds));
-        lock_recovering(&self.card).show(png, duration, Instant::now());
+        let duration = Duration::from_secs(u64::from(settings.seconds));
+        lock_recovering(&self.feeds.card).show(png, duration, Instant::now());
         true
+    }
+
+    /// Called on every live poll with what it shows and the build the cues follow.
+    pub fn observe_live(&self, view: &LiveView, build: Option<&BuildOrder>) {
+        let mut live = lock_recovering(&self.feeds.live);
+        live.view = Some(view.clone());
+        let is_same_build = live.build.as_ref().map(|kept| kept.id.as_str())
+            == build.map(|build| build.id.as_str());
+        if !is_same_build {
+            live.build = build.map(StreamBuild::from);
+        }
     }
 }
 
@@ -455,6 +618,12 @@ pub fn show_stream_card(
     Ok(stream.show(png))
 }
 
+/// The main window's view of the latest session, for the session page; `None` without one.
+#[tauri::command]
+pub fn set_stream_session(stream: State<'_, Arc<StreamCard>>, session: Option<SessionSummary>) {
+    *lock_recovering(&stream.feeds.session) = session;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -470,6 +639,10 @@ mod tests {
             port: 50000,
             seconds: 30,
             shows_mmr: false,
+            is_session_enabled: true,
+            shows_session_streak: false,
+            is_opponent_enabled: true,
+            is_build_enabled: true,
             ..StreamSettings::default()
         };
         let stored: HashMap<_, _> = changed.to_values().into_iter().collect();
@@ -526,9 +699,20 @@ mod tests {
     #[test]
     fn routes_only_get_from_the_own_host() {
         let get = |url, host| route(&Method::Get, url, host, PORT);
-        assert_eq!(get("/", Some(HOST)), Route::Page);
-        assert_eq!(get("/state", Some("LOCALHOST:47119")), Route::State);
-        assert_eq!(get("/card.png?s=3", Some(HOST)), Route::Card);
+        assert_eq!(get("/", Some(HOST)), Route::Page(StreamPage::Card));
+        assert_eq!(
+            get("/state", Some("LOCALHOST:47119")),
+            Route::Data(StreamPage::Card)
+        );
+        assert_eq!(get("/card.png?s=3", Some(HOST)), Route::CardImage);
+        assert_eq!(
+            get("/session", Some(HOST)),
+            Route::Page(StreamPage::Session)
+        );
+        assert_eq!(
+            get("/build.json", Some(HOST)),
+            Route::Data(StreamPage::Build)
+        );
         assert_eq!(get("/other", Some(HOST)), Route::NotFound);
         assert_eq!(get("/", Some("evil.example:47119")), Route::Forbidden);
         assert_eq!(get("/", Some("127.0.0.1:1234")), Route::Forbidden);
@@ -541,7 +725,7 @@ mod tests {
 
     #[test]
     fn a_taken_port_is_an_error_and_a_stopped_server_frees_its_port() {
-        let card = SharedCard::default();
+        let card = Arc::new(Feeds::default());
         let first = RunningServer::start(0, Arc::clone(&card), Duration::ZERO)
             .expect("port 0 picks a free port");
         let port = first
@@ -573,8 +757,15 @@ mod tests {
 
     #[test]
     fn serves_the_page_and_state_and_refuses_other_hosts_and_methods() {
-        let card = SharedCard::default();
-        lock_recovering(&card).show(
+        let card = Arc::new(Feeds {
+            settings: Mutex::new(StreamSettings {
+                is_enabled: true,
+                is_build_enabled: true,
+                ..StreamSettings::default()
+            }),
+            ..Feeds::default()
+        });
+        lock_recovering(&card.card).show(
             PNG_SIGNATURE.to_vec(),
             Duration::from_secs(20),
             Instant::now(),
@@ -603,6 +794,13 @@ mod tests {
         let (status, body) = get("/card.png?s=1", &format!("localhost:{port}"));
         assert!(status.contains("200") && body.starts_with(PNG_SIGNATURE));
         assert!(get("/", "evil.example").0.contains("403"));
+        assert!(
+            get("/session", &own).0.contains("404"),
+            "the session page is off"
+        );
+        let (status, body) = text(get("/build.json", &own));
+        assert!(status.contains("200"), "{status}");
+        assert!(body.contains(r#""isShown":false"#), "{body}");
         let post = format!("POST /state HTTP/1.0\r\nHost: {own}\r\nContent-Length: 0\r\n\r\n");
         assert!(fetch(port, &post).0.contains("405"));
     }

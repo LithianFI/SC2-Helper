@@ -9,6 +9,7 @@
   import { REPLAY_MATCHUPS } from "./matchups";
   import ReplayFolderSettings from "./ReplayFolderSettings.svelte";
   import WinModelSettings from "./WinModelSettings.svelte";
+  import ObsSettings from "./ObsSettings.svelte";
   import StreamSettings from "./StreamSettings.svelte";
   import type { Recap } from "./recap";
   import { MAX_TILT_STREAK } from "./session";
@@ -187,6 +188,8 @@
   </section>
 
   <StreamSettings {recap} />
+
+  <ObsSettings />
 
   <WinModelSettings {status} />
 

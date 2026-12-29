@@ -1,0 +1,138 @@
+<!doctype html>
+<!-- The opponent card for an OBS Browser Source: shows while a 1v1 loads and early in the game.
+     Restyle with the Browser Source's Custom CSS, e.g. `:root { --panel: transparent; }`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SC2 Helper opponent</title>
+    <style>
+      :root {
+        --text: #ffffff;
+        --muted: #c5cbd6;
+        --win: #7ee08a;
+        --loss: #ff8a80;
+        --panel: rgba(10, 14, 22, 0.7);
+        --font: "Segoe UI", "Noto Sans", system-ui, sans-serif;
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+        font-family: var(--font);
+        color: var(--text);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      }
+      .card {
+        display: inline-flex;
+        flex-direction: column;
+        gap: 0.25em;
+        padding: 0.6em 1em;
+        border-radius: 0.5em;
+        background: var(--panel);
+        font-size: 22px;
+        opacity: 0;
+        transition: opacity 300ms ease;
+      }
+      .card.shown {
+        opacity: 1;
+      }
+      .heading {
+        font-size: 0.75em;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .name {
+        font-size: 1.4em;
+        font-weight: 700;
+      }
+      .race,
+      .mmr {
+        color: var(--muted);
+        font-weight: 600;
+        margin-left: 0.5em;
+        font-size: 0.7em;
+      }
+      .wins {
+        color: var(--win);
+        font-weight: 700;
+      }
+      .losses {
+        color: var(--loss);
+        font-weight: 700;
+      }
+      .openings {
+        color: var(--muted);
+        font-size: 0.85em;
+      }
+      :empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card" id="card">
+      <div class="heading">Opponent</div>
+      <div><span class="name" id="name"></span><span class="race" id="race"></span><span class="mmr" id="mmr"></span></div>
+      <div class="record" id="record"></div>
+      <div class="openings" id="openings"></div>
+    </div>
+    <script>
+      const POLL_MS = 1000;
+      const element = (id) => document.getElementById(id);
+
+      /** "You 4–2 against them", wins and losses coloured; built from text nodes only. */
+      function renderRecord(opponent) {
+        const record = element("record");
+        record.replaceChildren();
+        if (opponent.games === 0) {
+          record.textContent = "First meeting";
+          return;
+        }
+        const part = (className, text) => {
+          const span = document.createElement("span");
+          span.className = className;
+          span.textContent = text;
+          return span;
+        };
+        record.append(
+          "You ",
+          part("wins", String(opponent.wins)),
+          "–",
+          part("losses", String(opponent.losses)),
+          " against them",
+        );
+      }
+
+      function render(opponent) {
+        const card = element("card");
+        if (!opponent.isShown) {
+          card.classList.remove("shown");
+          return;
+        }
+        element("name").textContent = opponent.name;
+        element("race").textContent = opponent.race;
+        element("mmr").textContent = opponent.mmr === null ? "" : opponent.mmr + " MMR";
+        renderRecord(opponent);
+        element("openings").textContent =
+          opponent.openings.length === 0 ? "" : "Usually: " + opponent.openings.join(" · ");
+        card.classList.add("shown");
+      }
+
+      async function poll() {
+        try {
+          const response = await fetch("/opponent.json", { cache: "no-store" });
+          if (!response.ok) throw new Error(String(response.status));
+          render(await response.json());
+        } catch {
+          // The app is closed or the page is off: show nothing, and nothing that looks like an error.
+          element("card").classList.remove("shown");
+        }
+      }
+
+      poll();
+      setInterval(poll, POLL_MS);
+    </script>
+  </body>
+</html>

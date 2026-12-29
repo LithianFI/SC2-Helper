@@ -6,10 +6,10 @@ use rusqlite::{OptionalExtension, params};
 use sc2_model::{GameLoop, GameResult};
 
 /// The replay is saved some time after live mode sees the result (score screen, leaving).
-const MAX_END_GAP_SECONDS: i64 = 600;
+pub(crate) const MAX_END_GAP_SECONDS: i64 = 600;
 /// Live mode polls once a second and sees the clock when the result is in; a replay ends
 /// within a few seconds of that.
-const MAX_LENGTH_GAP_SECONDS: f64 = 5.0;
+pub(crate) const MAX_LENGTH_GAP_SECONDS: f64 = 5.0;
 
 /// A live game that ran with a build loaded.
 #[derive(Debug, Clone, PartialEq)]

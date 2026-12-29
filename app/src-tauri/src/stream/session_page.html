@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- The session score for an OBS Browser Source: wins and losses this session, MMR change, streak.
+     Restyle with the Browser Source's Custom CSS, e.g. `:root { --text: gold; }`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SC2 Helper session</title>
+    <style>
+      :root {
+        --text: #ffffff;
+        --win: #7ee08a;
+        --loss: #ff8a80;
+        --panel: rgba(10, 14, 22, 0.6);
+        --font: "Segoe UI", "Noto Sans", system-ui, sans-serif;
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+        font-family: var(--font);
+        color: var(--text);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      }
+      .panel {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.8em;
+        padding: 0.3em 0.8em;
+        border-radius: 0.4em;
+        background: var(--panel);
+        font-size: 28px;
+        font-weight: 700;
+        opacity: 0;
+        transition: opacity 300ms ease;
+      }
+      .panel.shown {
+        opacity: 1;
+      }
+      .wins {
+        color: var(--win);
+      }
+      .losses {
+        color: var(--loss);
+      }
+      .detail {
+        font-size: 0.7em;
+        font-weight: 600;
+      }
+      .detail:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="panel" id="panel">
+      <span class="record"><span class="wins" id="wins">0</span>–<span class="losses" id="losses">0</span></span>
+      <span class="detail mmr" id="mmr"></span>
+      <span class="detail streak" id="streak"></span>
+    </div>
+    <script>
+      const POLL_MS = 1000;
+      const element = (id) => document.getElementById(id);
+
+      function signed(value) {
+        return (value > 0 ? "+" : value < 0 ? "−" : "±") + Math.abs(value);
+      }
+
+      function render(session) {
+        element("wins").textContent = String(session.wins);
+        element("losses").textContent = String(session.losses);
+        element("mmr").textContent = session.mmrChange === null ? "" : "MMR " + signed(session.mmrChange);
+        const streak = session.streak;
+        element("streak").textContent =
+          streak && streak.count >= 2 ? streak.count + " " + (streak.isWin ? "wins" : "losses") + " in a row" : "";
+        element("panel").classList.add("shown");
+      }
+
+      async function poll() {
+        try {
+          const response = await fetch("/session.json", { cache: "no-store" });
+          if (!response.ok) throw new Error(String(response.status));
+          render(await response.json());
+        } catch {
+          // The app is closed or the page is off: show nothing, and nothing that looks like an error.
+          element("panel").classList.remove("shown");
+        }
+      }
+
+      poll();
+      setInterval(poll, POLL_MS);
+    </script>
+  </body>
+</html>

@@ -2,6 +2,25 @@
 
 Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- OBS scene switching (Settings → OBS, off by default): OBS changes to your in-game scene when a
+  game starts and back to your out-of-game scene after it ends (the game stays on stream for a few
+  seconds first, so viewers see the result). A separate loading-screen scene can cover the loading
+  screen, keeping your opponent's name off stream. Scenes change only when the game's state does, so a
+  scene you pick by hand stays until then. Uses OBS's own WebSocket server (OBS 28 or later); "Test
+  connection" lists OBS's scenes to pick from. Replays can switch scenes too, if you choose.
+- Record each game with OBS (Settings → OBS, off by default): recording starts at the loading screen and
+  stops once the game has ended, and the game's page gets "Open recording" to watch it next to its
+  figures. A recording you started yourself in OBS is never stopped. Replays aren't recorded.
+- Three more stream pages (Settings → Stream, each off by default), added in OBS as Browser Sources like
+  the post-game card: the session score (wins and losses this session, with MMR change and streak if
+  you like; back to 0–0 an hour after the last game), an opponent card while a 1v1 loads and for its
+  first 20 seconds (their name, race, MMR, your record against them and their usual openings; your notes
+  and labels never show), and a build panel while you play with a build (the step you're on and the
+  next three). Each page can be restyled with the Browser Source's Custom CSS.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

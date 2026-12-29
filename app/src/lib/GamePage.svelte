@@ -15,7 +15,9 @@
   import { save } from "@tauri-apps/plugin-dialog";
   import {
     gameDetail,
+    gameRecording,
     listOpponents,
+    openGameRecording,
     saveExport,
     storedId,
     type ExportKind,
@@ -123,6 +125,31 @@
     const timer = setTimeout(() => (message = null), MESSAGE_MILLISECONDS);
     return () => clearTimeout(timer);
   });
+
+  /** The file name of this game's OBS recording, when there is one. */
+  let recording = $state<string | null>(null);
+
+  $effect(() => {
+    recording = null;
+    if (detail === null) return;
+    const { endedAtUnix, durationSeconds } = detail;
+    gameRecording(endedAtUnix, durationSeconds).then(
+      (found) => {
+        if (detail?.endedAtUnix === endedAtUnix) recording = found;
+      },
+      (error) => console.error("could not look for the game's recording:", error),
+    );
+  });
+
+  async function openRecording() {
+    if (detail === null) return;
+    try {
+      await openGameRecording(detail.endedAtUnix, detail.durationSeconds);
+      exportError = null;
+    } catch (error) {
+      exportError = describeFailure("Could not open the recording.", error);
+    }
+  }
 
   /** Asks where to save, then writes the summary card or the figures there. */
   async function exportAs(kind: ExportKind) {
@@ -235,6 +262,9 @@
         <span class={detail.result.toLowerCase()}>{detail.result}</span>
       </h2>
       <div class="actions">
+        {#if recording}
+          <button onclick={openRecording} title={`OBS recorded this game: ${recording}`}>Open recording</button>
+        {/if}
         <button onclick={() => exportAs("png")} title="A summary card to share, e.g. in chat">Export image…</button>
         <button onclick={() => exportAs("json")} title="All of this game's figures, for tools">Export JSON…</button>
         {#if !isPickingCompare}<button onclick={() => (isPickingCompare = true)}>Compare with…</button>{/if}

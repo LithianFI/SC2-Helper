@@ -166,7 +166,7 @@ const UNDO_VERSION_5: &str = "DROP TABLE player_build_items; DROP TABLE player_m
     ALTER TABLE player_metrics ADD COLUMN average_unspent REAL;
     ALTER TABLE player_metrics ADD COLUMN average_income REAL;
     ALTER TABLE player_metrics ADD COLUMN spending_quotient REAL;
-    DROP TABLE live_builds; DROP TABLE game_builds;
+    DROP TABLE live_builds; DROP TABLE game_builds; DROP TABLE recordings;
     DROP TABLE opponent_notes; DROP TABLE opponent_labels; DROP TABLE player_tags;
     DROP INDEX games_by_source; ALTER TABLE games DROP COLUMN source;";
 
