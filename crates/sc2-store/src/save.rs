@@ -131,15 +131,16 @@ fn insert_analysis(
 ) -> StoreResult<()> {
     let timings = &analysis.timings;
     transaction.execute(
-        "INSERT INTO player_metrics (game_id, player_id, second_base_loop, third_base_loop, first_gas_loop,
-                                     cybernetics_core_loop, first_fight_loop, first_upgrade_loop,
-                                     second_level_upgrade_loop)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO player_metrics (game_id, player_id, second_base_loop, third_base_loop, fourth_base_loop,
+                                     first_gas_loop, cybernetics_core_loop, first_fight_loop,
+                                     first_upgrade_loop, second_level_upgrade_loop)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             game_id,
             analysis.player_id,
             timings.second_base.map(|at| at.0),
             timings.third_base.map(|at| at.0),
+            timings.fourth_base.map(|at| at.0),
             timings.first_gas.map(|at| at.0),
             timings.cybernetics_core.map(|at| at.0),
             timings.first_fight.map(|at| at.0),

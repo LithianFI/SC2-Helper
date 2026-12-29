@@ -16,6 +16,7 @@ export type MetricKey =
   | "incomeAt8"
   | "secondBase"
   | "thirdBase"
+  | "fourthBase"
   | "firstUpgrade"
   | "secondLevelUpgrade"
   | "apm"
@@ -131,6 +132,13 @@ export const METRICS: Record<MetricKey, TrendMetric> = {
     key: "thirdBase",
     label: "3rd base",
     value: (game) => game.thirdBaseSeconds,
+    format: gameTime,
+    isHigherBetter: false,
+  },
+  fourthBase: {
+    key: "fourthBase",
+    label: "4th base",
+    value: (game) => game.fourthBaseSeconds,
     format: gameTime,
     isHigherBetter: false,
   },

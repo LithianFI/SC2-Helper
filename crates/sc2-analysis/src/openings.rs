@@ -6,7 +6,8 @@
 //! production building found was 80+ cells from its owner's main.
 
 use crate::build_draft::readable_name;
-use sc2_model::{BuildStepKind, GameLoop, MapPoint, Race, Replay, UnitLife};
+use sc2_model::{BuildStepKind, GameLoop, MapPoint, Race, Replay, UnitLife, UnitTag};
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpeningTag {
@@ -25,6 +26,11 @@ pub const SPINE_RUSH: &str = "Spine rush";
 pub const EARLY_POOL: &str = "Early pool";
 pub const ONE_BASE: &str = "One base";
 pub const NEXUS_FIRST: &str = "Nexus first";
+pub const GATE_EXPAND: &str = "Gate expand";
+pub const FORGE_FAST_EXPAND: &str = "Forge fast expand";
+/// Proxied Gateways and Forge: the PvP cheese jokingly called unbeatable (user).
+pub const UNBEATABLE_BUILD: &str = "Unbeatable build";
+pub const WORKER_RUSH: &str = "Worker rush";
 pub const CC_FIRST: &str = "CC first";
 pub const RAX_EXPAND: &str = "Rax expand";
 pub const FACTORY_EXPAND: &str = "Factory expand";
@@ -45,7 +51,10 @@ pub const EARLY_BANELING_NEST: &str = "Early Baneling Nest";
 pub const FAST_LAIR: &str = "Fast Lair";
 
 const TOWN_HALLS: &[&str] = &["Nexus", "CommandCenter", "Hatchery"];
-const PROXY_PRODUCTION: &[&str] = &[
+const WORKERS: &[&str] = &["Probe", "SCV", "Drone"];
+/// A proxied Forge goes with proxied Gateways (the Unbeatable build); a cannon rush's is at home.
+const PROXY_STRUCTURES: &[&str] = &[
+    "Forge",
     "Gateway",
     "Barracks",
     "Factory",
@@ -87,6 +96,17 @@ const DARK_SHRINE_SECONDS: f64 = 300.0;
 const EARLY_RESEARCH_SECONDS: f64 = 360.0;
 const THREE_RAX_SECONDS: f64 = 210.0;
 const THREE_RAX_COUNT: usize = 3;
+const UNBEATABLE_MIN_GATEWAYS: usize = 2;
+/// A Forge fast expand puts the Nexus down ~25–45 s after the Forge; a cannon rusher's Forge is
+/// followed by a Nexus minutes later.
+const FFE_MAX_NEXUS_DELAY_SECONDS: f64 = 60.0;
+/// Shorter games say nothing about bases: a leaver or a rush decided them before any expansion.
+const ONE_BASE_MIN_GAME_SECONDS: f64 = 120.0;
+/// A worker rush: this many of the player's workers fighting in an enemy main before this time.
+/// One or two are a scout or a Probe harassing; a rush brings most of them.
+const WORKER_RUSH_MIN_WORKERS: usize = 6;
+const WORKER_RUSH_END_SECONDS: f64 = 120.0;
+const WORKER_RUSH_RADIUS: f64 = 25.0;
 
 /// Opening tags for one player, earliest first, one per tag name. Empty when the player
 /// has no starting town hall (e.g. not a player in the replay).
@@ -95,6 +115,7 @@ pub fn opening_tags(replay: &Replay, player_id: u8) -> Vec<OpeningTag> {
         return Vec::new();
     };
     let mut tags = context.placement_tags();
+    tags.extend(context.worker_rush_tag(replay));
     tags.extend(context.expansion_tags());
     tags.extend(match context.race {
         Race::Protoss => context.protoss_tags(replay),
@@ -198,7 +219,7 @@ impl<'a> Context<'a> {
     fn placement_tags(&self) -> Vec<OpeningTag> {
         let mut tags = Vec::new();
         for unit in self.opening() {
-            if PROXY_PRODUCTION.contains(&unit.unit_type.as_str()) && self.is_forward(unit) {
+            if PROXY_STRUCTURES.contains(&unit.unit_type.as_str()) && self.is_forward(unit) {
                 tags.push(self.placement_tag(PROXY, unit));
             }
             let rush = RUSH_STRUCTURES
@@ -227,13 +248,21 @@ impl<'a> Context<'a> {
     fn expansion_tags(&self) -> Vec<OpeningTag> {
         let expansion = self.expansions().next();
         let Some(expansion) = expansion else {
-            let end = GameLoop::from_seconds(OPENING_END_SECONDS);
-            // A game over before then says nothing about the plan.
-            if self.game_end <= end {
+            if self.game_end < GameLoop::from_seconds(ONE_BASE_MIN_GAME_SECONDS) {
                 return Vec::new();
             }
+            // A game over before the opening ends was played on one base all along.
+            let end = GameLoop::from_seconds(OPENING_END_SECONDS).min(self.game_end);
             return vec![tag(ONE_BASE, end, format!("No second base by {end}"))];
         };
+        // Replaces Nexus first (Forge, Nexus, Gateway) as the Forge came before both.
+        if let Some((forge, nexus)) = self.forge_fast_expand() {
+            let detail = format!(
+                "Forge at {}, Nexus at {}, before a Gateway",
+                forge.created_at, nexus.created_at
+            );
+            return vec![tag(FORGE_FAST_EXPAND, nexus.created_at, detail)];
+        }
         let first_production = match self.race {
             Race::Protoss => self.first("Gateway"),
             Race::Terran => self.first("Barracks"),
@@ -280,6 +309,20 @@ impl<'a> Context<'a> {
                 .find(|(unit_type, _)| *unit_type == unit.unit_type)
                 .map(|(_, name)| (unit, *name))
         });
+        let expansion = self.expansions().next().map(|unit| unit.created_at);
+        // Like Rax expand: a Gateway, then the Nexus before any tech building.
+        if let (Some(gateway), Some(nexus)) = (self.first("Gateway"), expansion)
+            && self.forge_fast_expand().is_none()
+            && gateway.created_at < nexus
+            && first_tech.is_none_or(|(tech, _)| nexus < tech.created_at)
+        {
+            tags.push(tag(
+                GATE_EXPAND,
+                nexus,
+                format!("Nexus at {nexus}, after a Gateway and before any tech"),
+            ));
+        }
+        tags.extend(self.unbeatable_build_tag());
         if let Some((unit, name)) = first_tech {
             let detail = format!(
                 "{} at {}, the first tech building",
@@ -403,6 +446,75 @@ impl<'a> Context<'a> {
     }
 
     /// Also looks past the opening, for tech that still counts as early after 4:00.
+    /// A Forge at home before the first Gateway, soon followed by the Nexus, and no cheese: a
+    /// cannon rush also starts with a Forge.
+    fn forge_fast_expand(&self) -> Option<(&'a UnitLife, &'a UnitLife)> {
+        let nexus = self.expansions().next()?;
+        let forge = self
+            .first("Forge")
+            .filter(|forge| !self.is_forward(forge))?;
+        let gateway = self.first("Gateway");
+        let nexus_delay = nexus.created_at.as_seconds() - forge.created_at.as_seconds();
+        let is_ffe = (0.0..=FFE_MAX_NEXUS_DELAY_SECONDS).contains(&nexus_delay)
+            && gateway.is_none_or(|gateway| forge.created_at < gateway.created_at)
+            && self.placement_tags().is_empty();
+        is_ffe.then_some((forge, nexus))
+    }
+
+    /// At least two Gateways and a Forge, all proxied; tagged once the last of them is started.
+    fn unbeatable_build_tag(&self) -> Option<OpeningTag> {
+        let forward = |unit_type: &str| -> Vec<&'a UnitLife> {
+            self.opening()
+                .filter(|unit| unit.unit_type == unit_type && self.is_forward(unit))
+                .collect()
+        };
+        let gateways = forward("Gateway");
+        let forge = *forward("Forge").first()?;
+        let last_gateway = gateways.get(UNBEATABLE_MIN_GATEWAYS - 1)?;
+        let at = forge.created_at.max(last_gateway.created_at);
+        let detail = format!(
+            "{} Gateways and a Forge proxied by {at}, the Forge {:.0} cells from the enemy's main",
+            gateways.len(),
+            self.distance_from_enemy(forge).unwrap_or_default(),
+        );
+        Some(tag(UNBEATABLE_BUILD, at, detail))
+    }
+
+    /// From where the player's workers were seen: the replay records units that dealt or took
+    /// damage, so workers that only mined or scouted quietly don't count.
+    fn worker_rush_tag(&self, replay: &Replay) -> Option<OpeningTag> {
+        let player = self.starting_hall.owner;
+        let end = GameLoop::from_seconds(WORKER_RUSH_END_SECONDS);
+        let workers: HashSet<UnitTag> = replay
+            .units
+            .iter()
+            .filter(|unit| unit.owner == player && WORKERS.contains(&unit.unit_type.as_str()))
+            .map(|unit| unit.tag)
+            .collect();
+        let mut seen = HashSet::new();
+        for sighting in &replay.map_record.sightings {
+            if sighting.at > end {
+                break;
+            }
+            let is_at_enemy = self
+                .enemy_mains
+                .iter()
+                .any(|main| sighting.point.distance_to(*main) <= WORKER_RUSH_RADIUS);
+            if is_at_enemy && workers.contains(&sighting.tag) {
+                seen.insert(sighting.tag);
+            }
+            if seen.len() >= WORKER_RUSH_MIN_WORKERS {
+                let detail = format!(
+                    "{} workers fighting in the enemy's main by {}",
+                    seen.len(),
+                    sighting.at
+                );
+                return Some(tag(WORKER_RUSH, sighting.at, detail));
+            }
+        }
+        None
+    }
+
     fn started_before(&self, unit_type: &str, seconds: f64) -> Option<&'a UnitLife> {
         self.structures
             .iter()
@@ -438,7 +550,7 @@ fn started_tag(name: &str, unit: &UnitLife) -> OpeningTag {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sc2_model::{BuildStep, GameResult, Player, PlayerBuild, ToonHandle, UnitTag};
+    use sc2_model::{BuildStep, GameResult, Player, PlayerBuild, Sighting, ToonHandle};
 
     const PLAYER: u8 = 1;
     const ENEMY: u8 = 2;
@@ -550,14 +662,177 @@ mod tests {
                 structure(PLAYER, "TwilightCouncil", 150.0, OWN_MAIN),
             ],
         );
-        assert_eq!(names(&game), [STARGATE]);
+        assert_eq!(names(&game), [GATE_EXPAND, STARGATE]);
     }
 
     #[test]
-    fn short_games_are_not_one_base() {
+    fn very_short_games_are_not_one_base() {
+        let mut game = replay(Race::Protoss, "Nexus", vec![]);
+        game.duration = GameLoop::from_seconds(100.0);
+        assert!(names(&game).is_empty());
+    }
+
+    #[test]
+    fn a_game_over_before_the_opening_ends_is_one_base_at_its_end() {
         let mut game = replay(Race::Protoss, "Nexus", vec![]);
         game.duration = GameLoop::from_seconds(200.0);
-        assert!(names(&game).is_empty());
+        let tags = opening_tags(&game, PLAYER);
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].name, ONE_BASE);
+        assert_eq!(tags[0].at, game.duration);
+    }
+
+    #[test]
+    fn gate_expand_needs_the_nexus_before_tech() {
+        let tech_first = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Gateway", 40.0, OWN_MAIN),
+                structure(PLAYER, "Stargate", 100.0, OWN_MAIN),
+                structure(PLAYER, "Nexus", 130.0, NATURAL),
+            ],
+        );
+        assert_eq!(names(&tech_first), [STARGATE]);
+        let nexus_first = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Nexus", 50.0, NATURAL),
+                structure(PLAYER, "Gateway", 70.0, OWN_MAIN),
+            ],
+        );
+        assert_eq!(names(&nexus_first), [NEXUS_FIRST]);
+    }
+
+    #[test]
+    fn forge_fast_expand_replaces_nexus_and_gate_expand() {
+        let forge_nexus_gate = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Forge", 40.0, OWN_MAIN),
+                structure(PLAYER, "Nexus", 60.0, NATURAL),
+                structure(PLAYER, "Gateway", 75.0, NATURAL),
+            ],
+        );
+        assert_eq!(names(&forge_nexus_gate), [FORGE_FAST_EXPAND]);
+        let forge_gate_nexus = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Forge", 40.0, NATURAL),
+                structure(PLAYER, "Gateway", 60.0, NATURAL),
+                structure(PLAYER, "Nexus", 80.0, NATURAL),
+            ],
+        );
+        assert_eq!(names(&forge_gate_nexus), [FORGE_FAST_EXPAND]);
+        let defensive_forge = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Gateway", 40.0, OWN_MAIN),
+                structure(PLAYER, "Forge", 60.0, OWN_MAIN),
+                structure(PLAYER, "Nexus", 80.0, NATURAL),
+            ],
+        );
+        assert_eq!(names(&defensive_forge), [GATE_EXPAND]);
+        let cannon_rush_then_nexus = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Forge", 40.0, OWN_MAIN),
+                structure(PLAYER, "PhotonCannon", 80.0, NEAR_ENEMY),
+                structure(PLAYER, "Nexus", 95.0, NATURAL),
+            ],
+        );
+        assert_eq!(names(&cannon_rush_then_nexus), [CANNON_RUSH, NEXUS_FIRST]);
+        let late_nexus = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Forge", 40.0, OWN_MAIN),
+                structure(PLAYER, "Nexus", 150.0, NATURAL),
+            ],
+        );
+        assert_eq!(names(&late_nexus), [NEXUS_FIRST]);
+    }
+
+    #[test]
+    fn unbeatable_build_proxies_two_gateways_and_a_forge() {
+        let unbeatable = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Pylon", 38.0, NEAR_ENEMY),
+                structure(PLAYER, "Gateway", 58.0, NEAR_ENEMY),
+                structure(PLAYER, "Gateway", 62.0, NEAR_ENEMY),
+                structure(PLAYER, "Forge", 66.0, NEAR_ENEMY),
+            ],
+        );
+        let tags = opening_tags(&unbeatable, PLAYER);
+        assert_eq!(
+            tags.iter().map(|tag| tag.name.as_str()).collect::<Vec<_>>(),
+            [PROXY, UNBEATABLE_BUILD, ONE_BASE]
+        );
+        assert_eq!(
+            tags[1].detail,
+            "2 Gateways and a Forge proxied by 1:06, the Forge 35 cells from the enemy's main"
+        );
+        let gateways_only = replay(
+            Race::Protoss,
+            "Nexus",
+            vec![
+                structure(PLAYER, "Gateway", 58.0, NEAR_ENEMY),
+                structure(PLAYER, "Gateway", 62.0, NEAR_ENEMY),
+                structure(PLAYER, "Forge", 66.0, OWN_MAIN),
+            ],
+        );
+        assert_eq!(names(&gateways_only), [PROXY, ONE_BASE]);
+    }
+
+    /// The player's `count` Probes, each seen at `point` at `seconds`.
+    fn probes_seen(game: &mut Replay, count: u32, point: MapPoint, seconds: f64) {
+        for index in 0..count {
+            let tag = UnitTag(100 + index);
+            let mut probe = structure(PLAYER, "Probe", 12.0, OWN_MAIN);
+            probe.tag = tag;
+            game.units.push(probe);
+            game.map_record.sightings.push(Sighting {
+                at: GameLoop::from_seconds(seconds),
+                tag,
+                point,
+            });
+        }
+    }
+
+    #[test]
+    fn worker_rush_takes_most_workers_into_the_enemy_main() {
+        let mut rush = replay(Race::Protoss, "Nexus", vec![]);
+        rush.duration = GameLoop::from_seconds(100.0);
+        probes_seen(&mut rush, 8, ENEMY_MAIN, 55.0);
+        let tags = opening_tags(&rush, PLAYER);
+        assert_eq!(
+            tags.iter().map(|tag| tag.name.as_str()).collect::<Vec<_>>(),
+            [WORKER_RUSH]
+        );
+        assert_eq!(
+            tags[0].detail,
+            "6 workers fighting in the enemy's main by 0:55"
+        );
+
+        let mut harass = replay(Race::Protoss, "Nexus", vec![]);
+        harass.duration = GameLoop::from_seconds(100.0);
+        probes_seen(&mut harass, 2, ENEMY_MAIN, 55.0);
+        assert!(names(&harass).is_empty(), "a scout or two is no rush");
+
+        let mut at_home = replay(Race::Protoss, "Nexus", vec![]);
+        at_home.duration = GameLoop::from_seconds(100.0);
+        probes_seen(&mut at_home, 8, OWN_MAIN, 55.0);
+        assert!(
+            names(&at_home).is_empty(),
+            "defending with workers is no rush"
+        );
     }
 
     #[test]
@@ -684,7 +959,7 @@ mod tests {
         }];
         assert_eq!(
             names(&blink),
-            [BLINK],
+            [GATE_EXPAND, BLINK],
             "Charge finished too late to be the plan"
         );
     }

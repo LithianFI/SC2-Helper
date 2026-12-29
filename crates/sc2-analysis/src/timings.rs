@@ -22,6 +22,7 @@ pub struct KeyTimings {
     /// Starting bases are not in the build, so the first base built is the second base.
     pub second_base: Option<GameLoop>,
     pub third_base: Option<GameLoop>,
+    pub fourth_base: Option<GameLoop>,
     pub first_gas: Option<GameLoop>,
     /// Protoss only.
     pub cybernetics_core: Option<GameLoop>,
@@ -46,6 +47,7 @@ pub fn key_timings(build: &PlayerBuild) -> KeyTimings {
     KeyTimings {
         second_base: started(BASES, 0),
         third_base: started(BASES, 1),
+        fourth_base: started(BASES, 2),
         first_gas: started(GAS_BUILDINGS, 0),
         cybernetics_core: started(&[CYBERNETICS_CORE], 0),
         ..KeyTimings::default()
@@ -103,6 +105,7 @@ mod tests {
                 step(300, "Nexus"),
                 step(400, "CyberneticsCore"),
                 step(900, "Nexus"),
+                step(1500, "Nexus"),
             ],
             workers_built: 0,
         };
@@ -111,6 +114,7 @@ mod tests {
             KeyTimings {
                 second_base: Some(GameLoop(300)),
                 third_base: Some(GameLoop(900)),
+                fourth_base: Some(GameLoop(1500)),
                 first_gas: Some(GameLoop(200)),
                 cybernetics_core: Some(GameLoop(400)),
                 ..KeyTimings::default()

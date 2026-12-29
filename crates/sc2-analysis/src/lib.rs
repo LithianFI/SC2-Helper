@@ -61,7 +61,7 @@ use sc2_model::{Command, GameLoop, Race, Replay, StatsSnapshot, UnitLife, UnitTa
 use std::collections::{HashMap, HashSet};
 
 /// Bump whenever a metric's calculation changes, so stored games get re-analysed.
-pub const ANALYSIS_VERSION: u32 = 16;
+pub const ANALYSIS_VERSION: u32 = 17;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnalysisSettings {

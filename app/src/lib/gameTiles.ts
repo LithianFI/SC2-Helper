@@ -153,6 +153,7 @@ export function gameTiles(
   for (const [label, seconds, metric] of [
     ["2nd base", detail.secondBaseSeconds, METRICS.secondBase],
     ["3rd base", detail.thirdBaseSeconds, METRICS.thirdBase],
+    ["4th base", detail.fourthBaseSeconds, METRICS.fourthBase],
   ] as const) {
     if (seconds !== null) tiles.push(tile(label, "Timings", gameTime(seconds), { metric, metricValue: compared(seconds) }));
   }

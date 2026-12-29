@@ -4,7 +4,7 @@ use rusqlite::Connection;
 /// Add a step here when the schema changes.
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
-    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15,
+    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V13, SCHEMA_V14, SCHEMA_V15, SCHEMA_V16,
 ];
 
 #[cfg(test)]
@@ -275,6 +275,11 @@ CREATE TABLE recordings (
     duration_seconds REAL NOT NULL
 );
 CREATE INDEX recordings_by_time ON recordings (ended_at_unix);
+";
+
+/// Filled by the re-import the analysis version bump that came with this triggers.
+const SCHEMA_V16: &str = "
+ALTER TABLE player_metrics ADD COLUMN fourth_base_loop INTEGER;
 ";
 
 /// Runs the steps the database has not had, in one transaction so a failing step leaves

@@ -18,6 +18,7 @@
     type Reminder,
   } from "./api";
   import { knownMaps } from "./buildMaps";
+  import { isOneVsOne } from "./filters";
   import { describeSchedule } from "./reminders";
   import {
     SOON_SECONDS,
@@ -34,7 +35,8 @@
   /** `liveMatchup`, `clock` and `liveBuild` come from the running game; null outside one (`liveBuild`
    * is the build the cues follow). `align` is the Live tab's layout, chosen here with the other Live
    * options (the page arranges itself by it). `playedMaps`: maps of own games, newest first.
-   * `shownMatchup` reports the matchup on screen, for the overlay's preview. */
+   * `shownMatchup` reports the matchup on screen, for the overlay's preview. `lastMatchup`: the latest
+   * own game's matchup, shown outside a game (even without builds) rather than another race's build. */
   let {
     liveMatchup,
     clock,
@@ -43,6 +45,7 @@
     align,
     onAlignChange,
     shownMatchup = $bindable(null),
+    lastMatchup,
   }: {
     liveMatchup: string | null;
     clock: number | null;
@@ -51,6 +54,7 @@
     align: LiveAlign;
     onAlignChange: (next: LiveAlign) => void;
     shownMatchup?: string | null;
+    lastMatchup: string | null;
   } = $props();
 
   const MAX_LEAD_SECONDS = 30;
@@ -65,8 +69,11 @@
   let pickedIds = $state<Record<string, string>>({});
   let list = $state<HTMLOListElement | null>(null);
 
-  const matchups = $derived([...new Set(view?.builds.map((build) => build.matchup) ?? [])].sort());
-  const matchup = $derived(liveMatchup ?? previewMatchup ?? matchups[0] ?? null);
+  const ownMatchup = $derived(lastMatchup !== null && isOneVsOne(lastMatchup) ? lastMatchup : null);
+  const matchups = $derived(
+    [...new Set([...(view?.builds.map((build) => build.matchup) ?? []), ...(ownMatchup ? [ownMatchup] : [])])].sort(),
+  );
+  const matchup = $derived(liveMatchup ?? previewMatchup ?? ownMatchup ?? matchups[0] ?? null);
   // The chosen map stays listed even if no game or build names it any more.
   const maps = $derived(knownMaps(view?.builds ?? [], [...playedMaps, ...(buildOptions.map ? [buildOptions.map] : [])]));
   const choices = $derived(buildChoices(view, matchup, buildOptions.map));

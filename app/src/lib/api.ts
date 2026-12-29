@@ -21,6 +21,7 @@ export interface GameRecord {
   minutes: MinuteRow[];
   secondBaseSeconds: number | null;
   thirdBaseSeconds: number | null;
+  fourthBaseSeconds: number | null;
   firstGasSeconds: number | null;
   cyberneticsCoreSeconds: number | null;
   /** When the armies first lost a fight's worth between them (400 resources within 30 s). */
@@ -426,6 +427,7 @@ export interface GameDetail {
   minutes: MinuteRow[];
   secondBaseSeconds: number | null;
   thirdBaseSeconds: number | null;
+  fourthBaseSeconds: number | null;
   tags: OpeningTag[];
   /** What each player had at any moment, the shown player's team first. */
   gameState: PlayerState[];

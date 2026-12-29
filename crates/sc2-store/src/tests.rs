@@ -156,6 +156,7 @@ const UNDO_VERSION_5: &str = "DROP TABLE player_build_items; DROP TABLE player_m
     ALTER TABLE player_metrics DROP COLUMN first_fight_loop;
     ALTER TABLE player_metrics DROP COLUMN first_upgrade_loop;
     ALTER TABLE player_metrics DROP COLUMN second_level_upgrade_loop;
+    ALTER TABLE player_metrics DROP COLUMN fourth_base_loop;
     ALTER TABLE player_metrics ADD COLUMN supply_blocked_seconds REAL;
     ALTER TABLE player_metrics ADD COLUMN supply_block_count INTEGER;
     ALTER TABLE player_metrics ADD COLUMN chrono_casts INTEGER;

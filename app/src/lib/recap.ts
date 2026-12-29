@@ -50,6 +50,7 @@ const CARD_FIGURES: Partial<Record<MetricKey, { label: string; unit: string }>> 
   workersAt6: { label: "Workers at 6:00", unit: "" },
   incomeAt8: { label: "Income at 8:00", unit: "/min" },
   secondBase: { label: "2nd base", unit: "" },
+  thirdBase: { label: "3rd base", unit: "" },
   spendingQuotient: { label: "Spending quotient", unit: "" },
 };
 
@@ -72,6 +73,7 @@ const FIGURES = cardFigures([
   "workersAt6",
   "incomeAt8",
   "secondBase",
+  "thirdBase",
 ]);
 
 interface Scored {

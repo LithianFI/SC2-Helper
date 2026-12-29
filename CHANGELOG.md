@@ -2,6 +2,24 @@
 
 Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- 4th base timing, compared with pros like the 2nd and 3rd: on the game page, in Benchmarks → Values and
+  in My stats. The library is re-read once after updating to fill it in for older games.
+- The latest-game card on Live and the post-game stream card show the 3rd base timing.
+- New opening tags: "Gate expand" (Protoss: a Gateway, then a Nexus before any tech building) and
+  "Worker rush" (most workers taken to fight in the enemy's main in the first two minutes).
+- More opening tags: "Unbeatable build" (two Gateways and a Forge, all proxied) and "Forge fast expand"
+  (a Forge before the Gateway, then the Nexus within a minute). A proxied Forge now counts as a proxy.
+
+### Changed
+- Outside a game, Live shows the builds for the matchup of your latest game instead of the first
+  matchup with builds, so a Terran player no longer sees the example PvZ build. With no builds for that
+  matchup yet, it says so.
+- "One base" is now also given in games that end before 4:00 without an expansion (from 2:00 on), so
+  short all-ins are tagged.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added

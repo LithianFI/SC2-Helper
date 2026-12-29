@@ -77,6 +77,7 @@
       {align}
       onAlignChange={changeAlign}
       bind:shownMatchup={guideMatchup}
+      lastMatchup={recap?.game.matchup ?? null}
     />
   </div>
 

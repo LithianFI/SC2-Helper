@@ -16,11 +16,11 @@ const GAME_SUMMARY_COLUMNS: &str =
     p.race, p.result, p.matchup,
     m.game_id IS NOT NULL,
     m.second_base_loop, m.third_base_loop, m.first_gas_loop, m.cybernetics_core_loop,
-    m.first_fight_loop, m.first_upgrade_loop, m.second_level_upgrade_loop,
+    m.first_fight_loop, m.first_upgrade_loop, m.second_level_upgrade_loop, m.fourth_base_loop,
     CASE WHEN (SELECT COUNT(*) FROM players o WHERE o.game_id = g.id) = 2 THEN p.mmr END";
 
 /// Columns selected after these start at this index.
-const GAME_SUMMARY_COLUMN_COUNT: usize = 18;
+const GAME_SUMMARY_COLUMN_COUNT: usize = 19;
 
 /// A tag with its player's id and team.
 type PlayerTag = (u8, u8, OpeningTag);
@@ -301,6 +301,7 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
                 first_fight: row.get::<_, Option<u32>>(14)?.map(GameLoop),
                 first_upgrade: row.get::<_, Option<u32>>(15)?.map(GameLoop),
                 second_level_upgrade: row.get::<_, Option<u32>>(16)?.map(GameLoop),
+                fourth_base: row.get::<_, Option<u32>>(17)?.map(GameLoop),
             },
             checkpoints: Vec::new(),
             minutes: Vec::new(),
@@ -321,7 +322,7 @@ fn game_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<GameSummar
         owner_metrics,
         tags: Vec::new(),
         opponent_names: Vec::new(),
-        owner_mmr: row.get(17)?,
+        owner_mmr: row.get(18)?,
     })
 }
 

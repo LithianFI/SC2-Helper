@@ -32,7 +32,7 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
 - Tabs: Live, Recent, Games (list only), My stats (`TrendsPage`), Opponents, Benchmarks (`ProPage`; "Pro" sounded
   paid), Builds, Settings. A game page opens inside its tab; Back returns there.
 - Live never shows a game page (must stay ready); its latest-game card (vs own previous 20 in matchup, ≥5, not
-  pros) opens games on Recent. Overlay is the only second window. Live keeps cue/align/voice controls; all folder
+  pros) opens games on Recent. Outside a game the guide shows the latest game's matchup (listed even without builds). Overlay is the only second window. Live keeps cue/align/voice controls; all folder
   settings in Settings. Opponent lookup shown, not spoken.
 - Recent: session card, last 5, review queue = 5 worst losses of last 30 (`flags.ts`). No "reviewed" mark yet.
 - Game page tabs: Summary, Timeline (map+playback left, compact charts right via `COMPACT_AXIS_WIDTH`), Builds
@@ -103,6 +103,10 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
 - Inject uptime whole game (user). Spending quotient as % of pros, not recalibrated (user). Time metrics stored
   per game minute; the frontend sums a span. Game time filter applies to lists/stats/game page, not recap cards.
 - Opening tags: lone forward Pylons aren't proxies; cancelled Proxy Hatcheries left unmarked (user).
+  Structure-based except Worker rush (≥6 workers sighted in an enemy main by 2:00; 1 hit in the library, no
+  false positives). Every 1v1 player in the library gets ≥1 tag (2026-12-29). "Unbeatable build" = in-joke
+  name (user) for ≥2 proxied Gateways + proxied Forge. FFE kept as a curiosity (0 hits; cannon rushers excluded).
+  Home 2-Gate Zealot / late Forge = cannon rush defence, not tagged (user).
 - Fights: ~7 s runs ≥150 lost, ≥400 total (30 s windows chained pro skirmishes). Exploded Banelings aren't in
   `army_lost`. Turning point: lead = ∫income − banked − lost; went well/cost you ≥10 % off own usual.
 - Production idle only explains the bank fact (≥60 % idle / ≤30 % busy): it didn't separate winners at the
@@ -112,6 +116,8 @@ Help a Protoss player (and teammates, Windows + Linux) improve at SC2: build ord
 - APM kept out of the review queue. Tilt note after `session.tilt_streak` losses, screen only (user).
 
 ## Known debt
+- Base timings = nth town hall started anywhere (no positions): macro Hatcheries / in-base CCs count, skewing
+  Zerg 3rd/4th.
 - Placeholder icon. No navigation history (list scroll kept; Opponents' inner list centres the picked player).
 - Zergling pairs count 2 in drafts. Live build matching on open is unverified.
 - Town hall idle = Nexus + CC summed per town hall (intended); internal names `probe*`/`nexusIdle` kept.

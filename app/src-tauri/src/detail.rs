@@ -58,6 +58,7 @@ pub struct GameDetail {
     pub minutes: Vec<MinuteRow>,
     pub second_base_seconds: Option<f64>,
     pub third_base_seconds: Option<f64>,
+    pub fourth_base_seconds: Option<f64>,
     /// Opening tags of the shown player and their opponents, by time.
     pub tags: Vec<TagRow>,
     /// What each player had at any moment, the shown player's team first.
@@ -211,6 +212,9 @@ pub fn game_detail(
             .map(GameLoop::as_seconds),
         third_base_seconds: timings
             .and_then(|timings| timings.third_base)
+            .map(GameLoop::as_seconds),
+        fourth_base_seconds: timings
+            .and_then(|timings| timings.fourth_base)
             .map(GameLoop::as_seconds),
         tags: tags_seen_by(replay, player, analysis.as_ref())
             .iter()
