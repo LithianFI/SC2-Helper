@@ -2,7 +2,7 @@
 
 Notable changes to SC2 Helper. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-29
 
 ### Added
 - OBS scene switching (Settings → OBS, off by default): OBS changes to your in-game scene when a
